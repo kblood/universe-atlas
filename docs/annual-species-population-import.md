@@ -57,6 +57,46 @@ causation, historical verification or a population provider.
 
 ## Import the four originals together
 
+### Import a complete Civ starter in one selection
+
+The selected planet's **Civilization observations** panel offers **Importér Civ
+Species → Atlas starter samlet**. Select exactly these six original files from
+one Civ starter v2/v3 output in the same file-picker action:
+
+- `manifest.json`
+- `atlas-envelope.json`
+- `annual-body.json`
+- `refinement.json`
+- `species-composition-ledger.json`
+- `composition-source.json`
+
+Atlas requires a complete `civ-species-atlas-starter-manifest-2` or `-3`, the
+declared envelope/base prerequisites, the exact four ordered `atlasImportFiles`
+descriptors and matching SHA-256/byte-length pins for all five selected output
+originals. The manifest is limited to 1 MiB with strict UTF-8, no BOM and no
+duplicate JSON keys. Other starter outputs are not selected or verified by this
+route. Manifest completion, receipt, authenticity and verification claims remain
+source declarations.
+
+Atlas independently reviews the original envelope and annual body through its
+ordinary body selector, canonical pin and declared planet/time binding. It then
+runs the same annual attachment reader used by the four-file route, rebuilding
+the ledger/refinement and comparing the manifest's complete target and anchor
+plus composition record, decision and refinement identities to those results.
+Only after both reviews and final request/context/capacity checks does one
+registry replacement publish the detached candidate. Failure leaves the previous
+import and its attachments untouched. A context change or competing import
+retires a pending starter read.
+
+The original manifest bytes remain downloadable and share the existing 32 MiB,
+32-import memory registry budget with the envelope, annual body and attachment
+originals. The annual reader charges actual shared-byte equality for the annual
+and composition sources; equal file lengths alone never establish sharing.
+The original two-file base import and later four-file annual route remain
+available. This combined route does not import Species assets, create residents,
+simulate population, authenticate history or grant a provider. No tests, builds
+or browser checks were run for this increment.
+
 Civilization Lab's [guided v2/v3 Species → Atlas starter](../../civilization-lab/docs/species-atlas-starter.md#guided-v3-export-from-the-species-composition-zip)
 can produce the exact four count files below together with the original pinned
 Atlas envelope, without hand-authoring request JSON. V3 reads Species' exact

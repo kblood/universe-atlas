@@ -1,3 +1,17 @@
+## 2026-10-28 — Import a Civ Species starter in one atomic selection
+
+The planet Civilization observation panel can select exactly the six named
+manifest/envelope/body/annual originals from a Civ starter v2/v3 output. A new
+Atlas-owned bounded helper checks original byte pins, descriptor roles/order
+and prerequisites. The panel independently reviews the base binding and annual
+attachment, compares complete manifest target/anchor and decision/refinement
+identities, then publishes one detached registry replacement after ownership
+and source-budget gates. A rejection preserves the previous import and its
+attachments. Original manifest bytes are retained, charged and downloadable;
+pending reads retire when context changes or another import starts. Source claims
+remain unauthenticated. No tests, builds or browser checks were run for this
+increment.
+
 ## 2026-10-28 — Gate annual named previews with Species visual timelines
 
 The annual named-individual preview workspace accepts an optional timeline
