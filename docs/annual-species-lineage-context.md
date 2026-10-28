@@ -180,15 +180,31 @@ changes. No count, biology pin, annual event attachment or planet-map visual is
 changed.
 
 When the extension adds a GLB representation directly for the exact descendant
-species, the panel lists its explicit ID/revision choices; it never selects one
-automatically. **Preview** is enabled only while Atlas is at the event's exact
+species or an exact individual explicitly marked `identity.kind='representative'`
+and linked to that descendant revision, the panel lists its explicit ID/revision
+choices; it never selects one automatically. Named `identity.kind='individual'`
+subjects are excluded. The descendant's half-open `[validFromNs, validUntilNs)`
+interval must contain the event instant; for an individual subject, its own
+half-open interval must also contain it. The shared exact-instant eligibility
+helper takes only the reviewed package, exact species references and a `bigint`
+instant; the lineage path supplies the single descendant after event review,
+without constructing an annual row or assignment. The annual-sample path retains
+its existing assignment selection semantics, including zero-count assignments.
+The picker and selected-subject disclosure show the exact subject revision and,
+for a representative, its name, `sampleKey`, derivation algorithm/version and
+seed as authored metadata. Choice metadata stays outside the versioned v1
+context result and is detached and recursively frozen.
+
+**Preview** is enabled only while Atlas is at the event's exact
 nanosecond instant. Every preview reopens the annual originals, both lineage
 packages and event, then checks the chosen representation again. The extracted
 GLB bytes count against the same shared 32 MiB registry while the isolated
 static preview is retained. Date change, replacement, Clear, pagehide or panel
 detachment disposes its graphics resources and releases that charge. The preview
-shows one authored species representation in isolation; it is not a planet
-marker, resident, cohort count or evidence of occurrence, inheritance or cause.
+shows one authored species or representative illustration in isolation; a
+representative is not individually counted or inferred to be a resident. The
+preview is not a planet marker, cohort count or evidence of occurrence,
+inheritance or cause.
 
 Owner checks include the loaded annual identity, exact annual attachment and
 envelope/annual source buffers plus universe/body/lab binding. Selected count rows,

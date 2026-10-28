@@ -105,6 +105,15 @@ keep their separate meanings.
 
 ## History, dates and UI
 
+The focused planet can additionally author a separate
+[annual cohort illustration](annual-cohort-illustration.md) for one explicitly
+selected positive destination/species assignment at the exact current sample.
+Its Atlas-owned proposal retains the original annual transport and parent/sample
+pins, explicit unit direction and rationale. A reference-sphere label shows exact
+species revision/count and opens that selection's card. It requires no legacy
+binding, Building/profile source or settlement plan, and establishes no residents
+or physical location. Proposal bytes share this import's existing registry cap.
+
 The two panel paths page destinations, destination species, `notLocated` and the
 whole child decision history in groups of 25. They show exact IDs/revisions,
 counts, residuals, parent/refinement identities, sample/anchor years and all

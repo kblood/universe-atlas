@@ -18,7 +18,9 @@ panel now also accepts an optional complete Species biological ZIP and can
 preview an explicitly selected representation at the inspected sample. The
 ZIP's original `bundle.json` bytes
 must match the refinement's exact Species bundle digest, and the annual
-originals are freshly reviewed. This annual-specific path reuses the bounded
+originals are freshly reviewed. A separate optional appearance ZIP can prove one
+direct representation append against that unchanged biological base; it does
+not refresh Civ's bundle pin. This annual-specific path reuses the bounded
 biological package reader and isolated static preview; it does not construct a
 synthetic composition packet. The Civ starter's `species-bundle.json` remains
 declaration context only and is not a renderable biological package.
@@ -281,13 +283,17 @@ ZIP's complete declared artifact closure and the original `bundle.json` SHA-256
 against that exact refinement pin. No synthetic composition packet is created.
 Retained sample, pin and original-byte equality are rechecked after review.
 
-`src/annual-species-specimen-panel.ts` retains one original ZIP and a small list
-of explicit representation choices shared across planet and active Universe
-views. Decoded bundles, package entries and preview candidates remain transient.
-The ZIP must fit beside every other original in the unchanged shared **32 MiB**
-retained-source registry before allocation and again before retention; it has no
-separate overflow store. Its retained bytes are charged once and released on
-Clear, replacement, sample/owner change, parent retirement or pagehide.
+`src/annual-species-specimen-panel.ts` retains the original base ZIP, optionally
+one appearance ZIP, and a small list of explicit representation choices shared
+across planet and active Universe views. Decoded bundles, package entries and
+preview candidates remain transient.
+Both ZIPs together must fit beside every other original in the unchanged shared
+**32 MiB** retained-source registry before allocation and again before retention;
+there is no separate overflow store. `sourceBytes` is exactly their combined
+length, charged once. A base replacement attempt retires both prior ZIPs. An
+appearance replacement attempt retires the prior appearance ZIP, review,
+selection and pending work while preserving the base. Whole-workspace Clear,
+sample/owner change, parent retirement or pagehide releases both sources.
 
 Choices resolve direct species subjects at the exact assigned ID/revision,
 including zero-count assignments, within the species' declared half-open
@@ -300,6 +306,38 @@ bundle. The picker preserves and displays subject kind, exact individual
 ID/revision, name and representative identity (sample key, algorithm ID/version
 and seed); each Preview rechecks that same complete subject against fresh review.
 
+To use Species Lab's append-representation export, keep Civ's complete original
+biological ZIP as the base, select the separate complete appearance ZIP, and
+explicitly enter the appended representation's exact ID/revision and its
+supplementary append-record path. Choose **Review valgte originaler og append**.
+`src/annual-species-specimen-append.ts` first freshly reviews the annual originals
+and base through the same annual reviewer, then invokes the existing
+`reviewSpeciesRepresentationAppendSources` with Civ's original bundle pin.
+The appearance ZIP must prove exactly one direct imported GLB append, preserving
+all species and individual definitions, earlier representations and existing
+artifact bytes. Its append record must pin the exact original base ZIP, bundle,
+receipt, appended representation, subject and imported artifacts. New biological
+definitions, new individuals, replacement representations and append chains do
+not qualify against this original base. No producer success flag supplies proof.
+
+The appended GLB must pass the same exact assignment and representative-only
+eligibility rules at this sample. It is offered explicitly beside any eligible
+base representations, with its source labelled **Direkte append**. A base with
+no visual choices can still receive an eligible append; there is no requirement
+to already have a base GLB. An ineligible append rejects that review. Clearing
+the optional append releases its ZIP charge; review the preserved base again to
+return to its original choices. Editing the appended ID, revision or record path
+retires the review, selection, canvas and pending work immediately.
+
+The receipt displays separate base ZIP/bundle, appearance ZIP/bundle,
+append-record and appended GLB digests, including the GLB byte length. Each Preview, including
+a base choice while an append is attached, freshly repeats annual/base review
+and the complete direct-append proof. Final guards recheck the exact retained
+sample, annual pins, all annual/owner originals, owner context, both ZIP originals
+and explicit selection after asynchronous work. The selected source route and
+complete exact representation/subject must still match. Civ's biological bundle
+pin and annual refinement are never retargeted to the appearance bundle.
+
 Named identities with `identity.kind='individual'` remain excluded because
 annual species counts do not identify individuals. Recipe references are omitted
 and never executed. A representative is an illustration, is not counted
@@ -310,8 +348,9 @@ residency or rights.
 There is no automatic representation selection. The inspected supplied sample
 and current Atlas date are separately displayed. Preview is enabled only at
 their exact full-nanosecond equality, requires an explicit representation and
-button click, and freshly repeats the annual and full ZIP review before using
-the existing static `SpeciesSpecimenPreview`/bounded GLB loader. No URLs or
+button click, and freshly repeats the annual and full ZIP review (plus the
+direct-append proof when attached) before using the existing static
+`SpeciesSpecimenPreview`/bounded GLB loader. No URLs or
 external resources are resolved and no animation runs. Date changes retire
 pending work, selection and GPU resources; returning to a date cannot restore
 preview intent. Sample, import, binding, annual/biology/event attachment changes,

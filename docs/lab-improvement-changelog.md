@@ -9,9 +9,14 @@ paged fact differences, original downloads and explicit event-instant seeking.
 No biology/event attachment is required; counts, pins, attachments and planet
 map visuals are not mutated.
 
-When the extension contains a direct GLB for the descendant species, the panel
-offers exact ID/revision choices and an isolated static preview only at the
-event's exact instant. Preview repeats the annual, package and event review;
+When the extension contains a direct GLB for the descendant species or an exact
+`identity.kind='representative'` individual linked to that revision, the panel
+offers explicit ID/revision choices and an isolated static preview only at the
+event's exact instant. Shared annual specimen eligibility requires both species
+and representative half-open intervals to contain the instant and excludes named
+individuals. Exact subject and authored representative sample-key, algorithm and
+seed are disclosed; detached nested choice metadata is recursively frozen outside
+the unchanged v1 context result. Preview repeats the annual, package and event review;
 retained GLB bytes share the existing 32 MiB registry. The model is never placed
 on the planet and establishes no occurrence or population effect.
 

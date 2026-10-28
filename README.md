@@ -67,8 +67,11 @@ can review an explicit original base Species ZIP, direct-parent extension ZIP,
 one authored event JSON and exact descendant ID/revision beside annual counts.
 It freshly reviews annual originals to derive the unchanged composition pin and
 positive anchor assignments, then displays exact pins, parent intersection and
-fact differences. A direct descendant GLB can be explicitly selected for an
-isolated static preview only at its exact authored event instant; it is never
+fact differences. A direct descendant-species GLB or an exact representative
+individual GLB linked to that descendant can be explicitly selected for an
+isolated static preview only at its exact authored event instant. Both species
+and representative intervals must contain that instant; named individuals are
+excluded and authored representative sample metadata is shown. The model is never
 placed on the planet. Original downloads, preview bytes and explicit event-instant
 seeking share the existing 32 MiB registry budget. This requires no biology/event
 attachment and changes no counts or planet-map visuals. Static source review only;
