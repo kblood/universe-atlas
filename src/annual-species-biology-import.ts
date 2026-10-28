@@ -11,15 +11,13 @@ export type AnnualSpeciesBiologyDefinition=Readonly<{id:string;revision:number;n
 export type AnnualSpeciesBiologyAttachment=Readonly<{status:'exact-bundle-declarations-reviewed';originalBytes:Uint8Array;sha256:string;sourceBytes:number;refinementSha256:string;definitions:readonly AnnualSpeciesBiologyDefinition[];
   review:Readonly<{originalBundlePinMatched:true;exactAnchorRevisionsResolved:true;biologicalTruthVerified:false;artifactBytesVerified:false;rightsVerified:false;currentPlanetOccupancyEstablished:false;refinementChanged:false}>}>;
 const need=(ok:unknown,message:string):void=>{if(!ok)throw new TypeError(`Annual Species biology: ${message}`);};
-const wellFormed=(value:string):boolean=>!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(value);
 function snapshot(bytes:Uint8Array,max:number):Uint8Array{need(bytes instanceof Uint8Array&&bytes.length>0&&bytes.length<=max,'original missing or exceeds its byte limit');need(!(typeof SharedArrayBuffer!=='undefined'&&bytes.buffer instanceof SharedArrayBuffer),'shared mutable source buffers unsupported');return bytes.slice();}
 function strictBundle(bytes:Uint8Array):JsonObject{
- need(!(bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf),'UTF-8 BOM unsupported');
- const parsed=parseUniqueJson(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes),64,{remaining:1000000});let units=0;
- const text=(value:string):void=>{units+=value.length;need(wellFormed(value)&&value.length<=65536&&units<=16*1024*1024,'malformed Unicode or text budget exceeded');};
+ const parsed=parseUniqueJson(new TextDecoder('utf-8',{fatal:true}).decode(bytes),64,{remaining:200000});let units=0;
+ const text=(value:string):void=>{units+=value.length;need(value.length<=65536&&units<=16*1024*1024,'text budget exceeded');};
  const visit=(value:unknown):void=>{
   if(typeof value==='string')text(value);
-  else if(typeof value==='number')need(Number.isFinite(value)&&!Object.is(value,-0)&&(!Number.isInteger(value)||Number.isSafeInteger(value)),'unsafe/nonfinite numeric value');
+  else if(typeof value==='number')need(Number.isFinite(value),'nonfinite numeric value');
   else if(value&&typeof value==='object'){if(Array.isArray(value))need(value.length<=50000,'array bound exceeded');for(const [key,child]of Object.entries(value)){text(key);visit(child);}}
  };visit(parsed);return reviewCompositionSpeciesBundle(parsed);
 }

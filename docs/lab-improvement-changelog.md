@@ -14949,3 +14949,16 @@ comparison is reviewed, then independently reopened and matched against the
 same event/source/GLB originals before explicit Show. No tests, build,
 browser/device review, deployment or publication ran. Runtime visual behavior
 remains open.
+
+## 2026-10-28 · Match annual Species review to bundle contract
+
+Removed annual-companion-only rejection of finite negative zero and finite
+unsafe-integer-valued JSON numbers, and an extra well-formed-Unicode check on
+escaped strings. It also follows standard leading-BOM handling and uses the
+200,000-value budget shared by Species and Atlas's general biological ZIP
+review. Species v1 and Atlas's general package reviewer permit any finite
+biological number and count text in UTF-16 code units. The annual declaration
+companion now follows those semantics while retaining fatal UTF-8, duplicate-key,
+depth, size, text, and finite-number bounds. This changes no Civ counts or
+population/effect claims. No tests, builds, browser checks, asset generation,
+publishing or synchronization were run.

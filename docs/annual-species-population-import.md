@@ -316,8 +316,16 @@ bundle cannot substitute for the exact original pinned bytes.
 `src/annual-species-biology-import.ts` first snapshots the bundle and current
 four annual originals plus their current envelope/annual context. It freshly
 calls `reviewAnnualSpeciesPopulationOriginals`, then decodes the complete Species
-bundle with fatal UTF-8, BOM rejection, duplicate decoded-key detection, depth/
-node/text/array bounds, well-formed Unicode and finite safe numeric rules. The
+bundle with fatal UTF-8 and standard leading-BOM handling shared by the Species
+and Atlas package readers, duplicate decoded-key detection, depth/node/text/
+array bounds and finite numeric rules. Its 200,000-value budget matches Species
+and Atlas's general biological ZIP review. Species v1 text limits count UTF-16
+code units; escaped unpaired surrogate code units remain accepted, as in the
+Species and general Atlas bundle reviewers. Numeric
+biological facts retain Species' scalar contract, including finite fractions,
+negative zero and finite values outside the safe-integer range; only nonfinite
+numbers are rejected. This keeps the annual companion consistent with both the
+Species bundle reviewer and Atlas's general biological-package reviewer. The
 original bundle is capped at **4 MiB**. `reviewCompositionSpeciesBundle` reviews
 the whole declaration bundle, including exact revision uniqueness, lineage and
 internal references. Missing/duplicate/conflicting definitions reject rather
