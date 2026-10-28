@@ -1,3 +1,30 @@
+## 2026-10-28 — Accept an optional Species biological ZIP with the Civ starter
+
+The combined import retains its six-file counts-only route and accepts one
+optional `species-biological-package.zip` from Species Lab. The ZIP is outside
+the Civ manifest's output set. After independent annual review, Atlas checks
+full artifact closure against that refinement's exact original bundle pin,
+then retains and charges the original ZIP under the same 32 MiB/32-import
+registry budget before the single atomic replacement. A failure preserves the
+previous parent and attachments; timeline movement keeps the existing seed/body
+ownership guard.
+
+The annual specimen panel can explicitly borrow the parent-retained ZIP without
+another file selection or byte charge. Existing exact-sample Review, explicit
+representation selection and Preview remain required. Sample/view changes clear
+the specimen selection while the parent keeps its original; annual drop and
+pagehide release the parent ZIP and charge. Rights, occurrence and population
+claims are unchanged. Source inspection only; no tests, builds, typechecks or
+browser/device checks ran.
+
+## 2026-10-28 — Keep Civ starter intake independent of the current date
+
+The combined starter reads originals for one universe-seed/planet-address
+binding. Advancing the timeline during those reads no longer invalidates the
+pending operation; request generation, retained parent and registry entry still
+guard ownership. No tests, typecheck, build or browser checks ran. The change is
+local and uncommitted.
+
 ## 2026-10-28 — Import a Civ Species starter in one atomic selection
 
 The planet Civilization observation panel can select exactly the six named

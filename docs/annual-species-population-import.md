@@ -60,8 +60,9 @@ causation, historical verification or a population provider.
 ### Import a complete Civ starter in one selection
 
 The selected planet's **Civilization observations** panel offers **Importér Civ
-Species → Atlas starter samlet**. Select exactly these six original files from
-one Civ starter v2/v3 output in the same file-picker action:
+Species → Atlas starter samlet**. Select these six original files from
+one Civ starter v2/v3 output in the same file-picker action. Counts-only import
+requires no seventh file:
 
 - `manifest.json`
 - `atlas-envelope.json`
@@ -69,6 +70,11 @@ one Civ starter v2/v3 output in the same file-picker action:
 - `refinement.json`
 - `species-composition-ledger.json`
 - `composition-source.json`
+
+Optionally select one additional file named `species-biological-package.zip`,
+the complete original biological package from Species Lab. This ZIP is
+Species-owned and is **not a Civ manifest output**; its bytes are not vouched for
+by the Civ manifest. No other extra files or duplicate filenames are accepted.
 
 Atlas requires a complete `civ-species-atlas-starter-manifest-2` or `-3`, the
 declared envelope/base prerequisites, the exact four ordered `atlasImportFiles`
@@ -83,8 +89,16 @@ ordinary body selector, canonical pin and declared planet/time binding. It then
 runs the same annual attachment reader used by the four-file route, rebuilding
 the ledger/refinement and comparing the manifest's complete target and anchor
 plus composition record, decision and refinement identities to those results.
-Only after both reviews and final request/context/capacity checks does one
-registry replacement publish the detached candidate. Failure leaves the previous
+When the optional ZIP is supplied, Atlas then invokes its own
+`readBiologicalPackage` with the exact freshly reviewed
+`refinement.speciesSource.bundleSha256`. Every declared artifact must have its
+exact bytes and the archive must have full artifact closure. A mismatched bundle,
+incomplete or malformed ZIP, stale owner or exhausted source budget rejects the
+whole combined import, including its counts.
+Only after all supplied-source reviews and final request, planet identity and
+capacity checks does one registry replacement publish the detached candidate. The import is bound
+to the envelope seed/body, so advancing the Atlas timeline during file reads does
+not cancel an otherwise current import. Failure leaves the previous
 import and its attachments untouched. A context change or competing import
 retires a pending starter read.
 
@@ -92,10 +106,28 @@ The original manifest bytes remain downloadable and share the existing 32 MiB,
 32-import memory registry budget with the envelope, annual body and attachment
 originals. The annual reader charges actual shared-byte equality for the annual
 and composition sources; equal file lengths alone never establish sharing.
+An optional biological ZIP is checked against remaining capacity before its
+read and charged at its full original byte length before the same single
+registry replacement. It remains owned by that retained parent import. The
+annual specimen workspace offers **Brug starterens beholdte Species-ZIP** to
+borrow that same byte buffer without another file selection or source charge.
+The user must still Review the inspected annual sample, choose an exact
+representation explicitly, and Preview only at that sample's exact Atlas date.
+Each review/preview reopens the annual originals and full biological package;
+the import's earlier package review never authorizes a visual choice.
+
+Clearing the specimen workspace releases its borrowed reference, keeping the
+parent's ZIP available for another sample. A separately selected local base or
+appearance ZIP is charged by the specimen workspace as before. Dropping or
+replacing the annual attachment, parent removal/replacement and pagehide release
+the parent-owned biological ZIP and its charge. Navigating away retires its
+specimen view while the completed parent remains in the registry.
+
 The original two-file base import and later four-file annual route remain
-available. This combined route does not import Species assets, create residents,
-simulate population, authenticate history or grant a provider. No tests, builds
-or browser checks were run for this increment.
+available. The optional package establishes exact bundle/artifact bytes only;
+rights, occurrence, residency, population, biological truth and runtime admission
+claims stay unchanged. No tests, builds, typechecks or browser checks were run
+for this increment.
 
 Civilization Lab's [guided v2/v3 Species → Atlas starter](../../civilization-lab/docs/species-atlas-starter.md#guided-v3-export-from-the-species-composition-zip)
 can produce the exact four count files below together with the original pinned
