@@ -1,3 +1,15 @@
+## 2026-10-28 — Plan additive annual appearance-append review
+
+Astra traced the mismatch between Species Lab's append-representation package
+and Atlas's v1 annual representative, which requires the appearance package's
+whole-bundle hash to equal the older Civ composition package. The proposed
+Atlas-only v2 keeps both exact ZIPs: the composition source remains context and
+allocation authority, while the appearance ZIP must prove one direct append of
+exactly one GLB representation with preserved species, individuals, original
+representations and artifact bytes. Chained appends and biological changes are
+out of scope. V1, arrangement-2, Civ and Species producer contracts stay
+unchanged. This is planning only; no implementation or runtime claim is made.
+
 ## 2026-10-28 — Documentation index and handoff refreshed
 
 Reconciled the Atlas README, lab integration contracts, and improvement-loop

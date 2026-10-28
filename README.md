@@ -69,6 +69,10 @@ Universe controls support source inspection and preparation; explicit Show/Hide/
 Focus uses the same single scene owner and 16 MiB terrain-budget reservation as
 the legacy preview. Shared retained originals remain capped at 32 MiB. Source
 wiring is present; browser/resource/camera behavior remains unverified.
+The current representative path requires the appearance ZIP's complete bundle
+hash to match the original Civ composition pin. An additive v2 path for a
+separately verified direct representation append is planned; it is not yet
+implemented and does not relax v1.
 
 Its [discrete settlement sample review](docs/settlement-sample-timeline.md)
 selects one complete Civ settlement identity and compares separately reviewed

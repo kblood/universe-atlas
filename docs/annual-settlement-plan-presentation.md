@@ -412,3 +412,43 @@ camera behavior and device behavior are unverified. No tests, builds, runtime or
 browser checks, new assets, repository synchronization or publishing were run
 for these artifacts. The lifecycle requirements above require confirmation
 against the completed host wiring before any runtime completion claim.
+
+## Proposed v2: a direct appended appearance
+
+The current v1 path remains strict: its selected appearance package's complete
+bundle hash must match the Civ composition pin. Species Lab can append one GLB
+representation without changing biology, but the resulting bundle hash differs.
+The proposed Atlas-only `atlas-settlement-annual-plan-presentation-2` would
+accept the exact original composition ZIP and the separately produced appearance
+ZIP. This is a design proposal; no v2 implementation or schema exists yet.
+
+The composition ZIP must freshly reopen against the current Civ composition
+hash. The appearance ZIP must independently pass its complete package and
+artifact-closure review. Atlas would compare the entire species and individual
+arrays, require all original representations in order and exactly one appended
+GLB representation, and compare every original non-root artifact path,
+descriptor and byte. The selected representation must be the appended record.
+An explicitly selected `species-representation-append-record-1` must pin the
+exact composition ZIP length/hash, appended representation and complete subject;
+its source bundle and receipt artifacts must reproduce the original bytes.
+Receipt claims remain untrusted. This establishes package correspondence, not
+producer execution, biological truth, causation, rights or licensing.
+
+Annual plan, transport, allocation, applicability, Building/profile and current
+body/seed/WorldVersions checks remain freshly required. The original composition
+package remains the basis for occupant-source inspection; the appearance ZIP
+and selected appended GLB receive separate pins. The v2 sidecar would preserve
+illustration-only status and all current false authority claims. It would not
+rewrite a v2 proposal as v1 or change Civ composition, counts, allocation,
+placement or arrangement-2.
+
+Limit the first slice to one direct append from the composition-pinned source.
+Reject chained appends, altered biology/individuals and multiple new
+representations. Snapshot both ZIPs before awaits, reject aliased mutable input,
+charge distinct retained ZIPs only once under the shared 32 MiB budget, and keep
+the existing 4 MiB bundle, 512-entry archive, 64 KiB presentation and 16 MiB
+preview limits. Use the shared single-preview owner and lifecycle: source or
+context replacement, failed read/review, selection changes, navigation or
+pagehide retire pending results and Show intent; a return requires fresh review
+and explicit Show. Keep the standalone Species inspector and legacy planet
+presentation rules unchanged.
