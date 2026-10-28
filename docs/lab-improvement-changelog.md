@@ -4,7 +4,10 @@
 completes and Vite 7.3.6 transforms 484 modules. Vite reports oversized app
 chunks (`atlas` 1,719.20 kB and `rapier-physics` 2,853.14 kB); the build still
 completes. This is a local packaging check for the Species/lineage integration,
-not runtime or browser acceptance. No tests ran and `dist/` remains local.
+not visual acceptance. The already-running local Vite server returned HTTP 200
+for `/` with the `Universe Atlas · IWSDK` page and main module entry. CUA exposed
+no browser surface, so visual interaction review remains open. No test suites
+ran and `dist/` remains local.
 
 ## 2026-10-28 — Explain shared Species planet placement coordinates
 
