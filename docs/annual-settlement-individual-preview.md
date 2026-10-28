@@ -3,6 +3,8 @@
 Atlas independently consumes Settlement Lab `settlement-individual-arrangement-2`
 through `atlas-settlement-annual-individual-arrangement.ts`. This is separate from
 legacy arrangement-1 and from the representative annual illustration.
+For the full Species → Civilization → Settlement → Atlas artifact sequence, see
+the [cross-project handoff guide](../../species-lab/docs/annual-settlement-handoff.md).
 
 The reader freshly reopens the plan-2, annual cohort transport and annual
 individual-membership transport. The existing independent Civ readers reconstruct
