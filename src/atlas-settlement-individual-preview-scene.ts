@@ -5,7 +5,7 @@ import {readBiologicalPackage} from './species-biological-package.ts';
 import {atlasSettlementSha256,atlasSettlementCanonicalJson} from './atlas-settlement-binding-json.ts';
 import {preflightSpecimenGlb,SPECIMEN_GLB_LIMITS} from './species-glb-preflight.ts';
 import {SpeciesGlbObjectLoader,type SpeciesGlbObject} from './species-glb-object.ts';
-import {mountAtlasSettlementIndividualPreview,type AtlasIndividualPreviewMount} from './atlas-settlement-individual-preview-renderer.ts';
+import {mountAtlasSettlementIndividualPreview,mountAtlasSpeciesPlanetPresentation,type AtlasIndividualPreviewMount} from './atlas-settlement-individual-preview-renderer.ts';
 import type {AtlasSettlementIndividualPreviewPresentation} from './atlas-settlement-individual-preview-panel.ts';
 import type {AtlasAnnualPreviewPresentation} from './atlas-settlement-annual-plan-panel.ts';
 import {reviewAtlasAnnualAppendPresentation} from './atlas-settlement-annual-append-presentation.ts';
@@ -13,11 +13,21 @@ import {reviewAtlasAnnualSettlementBuildingVisual} from './atlas-settlement-buil
 import {mountAtlasAnnualBuildingVisual} from './atlas-settlement-building-visual-renderer.ts';
 import type {AtlasAnnualBuildingVisualPresentation} from './atlas-settlement-annual-plan-panel.ts';
 import type {AtlasAnnualNamedPreviewPresentation} from './atlas-settlement-annual-individual-preview-panel.ts';
+import {reviewSpeciesPlanetPresentationMapping,type SpeciesPlanetPresentationMapping} from './species-planet-presentation-mapping.ts';
+import type {SpeciesPlanetPresentationSceneRequest} from './species-planet-presentation-panel.ts';
+import {reviewAnnualSpeciesEvolutionPlanetPresentation,type AnnualSpeciesEvolutionPlanetPresentation} from './annual-species-evolution-planet-presentation.ts';
+import type {AnnualEvolutionPlanetSceneRequest} from './annual-species-evolution-visual-panel.ts';
+import {reviewAnnualSpeciesLineagePlanetPresentation,type AnnualSpeciesLineagePlanetPresentation} from './annual-species-lineage-planet-presentation.ts';
+import type {AnnualLineagePlanetSceneRequest} from './annual-species-lineage-context-panel.ts';
 type AuthoredPreviewPresentation=AtlasSettlementIndividualPreviewPresentation|AtlasAnnualPreviewPresentation|AtlasAnnualNamedPreviewPresentation|AtlasAnnualBuildingVisualPresentation;
+type ScenePresentation=AuthoredPreviewPresentation|SpeciesPlanetPresentationSceneRequest|AnnualEvolutionPlanetSceneRequest|AnnualLineagePlanetSceneRequest;
 type PreviewReview=AuthoredPreviewPresentation['review'];
 type NonBuildingPreviewReview=Exclude<PreviewReview,import('./atlas-settlement-building-visual.ts').AtlasSettlementBuildingVisualReview>;
-type PreparedPreviewMember={review:PreviewReview;representation:any;bytes:Uint8Array;estimate:number};
-const members=(presentation:AuthoredPreviewPresentation):readonly PreviewReview[]=>'reviews' in presentation&&presentation.reviews?presentation.reviews:[presentation.review];
+type PlanetMapping=Pick<SpeciesPlanetPresentationMapping,'selection'|'anchor'>|Pick<AnnualSpeciesEvolutionPlanetPresentation,'selection'|'anchor'>|Pick<AnnualSpeciesLineagePlanetPresentation,'selection'|'anchor'>;
+type PreparedPreviewMember={review:PreviewReview|SpeciesPlanetPresentationMapping|AnnualSpeciesEvolutionPlanetPresentation|AnnualSpeciesLineagePlanetPresentation;representation:any;bytes:Uint8Array;estimate:number};
+const members=(presentation:ScenePresentation):readonly (PreviewReview|SpeciesPlanetPresentationMapping|AnnualSpeciesEvolutionPlanetPresentation|AnnualSpeciesLineagePlanetPresentation)[]=>'kind' in presentation&&presentation.kind==='species-planet-presentation'?[presentation.mapping]:
+  'kind' in presentation&&(presentation.kind==='annual-species-evolution-planet'||presentation.kind==='annual-species-lineage-planet')?[presentation.mapping]:
+  'reviews' in presentation&&presentation.reviews?presentation.reviews:[presentation.review];
 
 /** One preview at a time. The estimate is reserved from terrain before texture
  * decoding or GLTF parsing. A stale async load retains its lease until settled. */
@@ -43,19 +53,22 @@ export class AtlasSettlementIndividualPreviewScene {
 
   /** Never reuse mount-time world bounds: the body can have rebased or changed
    * render units since attachment. This reads geometry without moving it. */
-  focusFrame(presentation:AuthoredPreviewPresentation,target:PlanetRenderer|null):{bounds:Sphere;up:Vector3;forward:Vector3}|null {
+  focusFrame(presentation:ScenePresentation,target:PlanetRenderer|null):{bounds:Sphere;up:Vector3;forward:Vector3}|null {
     if(!target||this.state!=='shown'||!this.mount||this.mount.root.parent!==target.group||
       !this.live(presentation,target,this.generation))return null;
     target.group.updateWorldMatrix(true,true);
     const box=new Box3().setFromObject(this.mount.root),bounds=box.getBoundingSphere(new Sphere());
     if(box.isEmpty()||!Number.isFinite(bounds.radius)||bounds.radius<=0||!bounds.center.toArray().every(Number.isFinite))return null;
-    const basis='selectedScene' in presentation.review?presentation.review.mapping:presentation.review.bodyFixedBasis;
+    const basis='kind' in presentation&&presentation.kind==='species-planet-presentation'?presentation.mapping.anchor.basis:
+      'kind' in presentation&&presentation.kind==='annual-species-evolution-planet'?presentation.mapping.anchor.basis:
+      'kind' in presentation&&presentation.kind==='annual-species-lineage-planet'?presentation.mapping.anchor.basis:
+      'selectedScene' in presentation.review?presentation.review.mapping:presentation.review.bodyFixedBasis;
     const up=new Vector3(...basis.yAxisBodyFixed).transformDirection(target.group.matrixWorld);
     const forward=new Vector3(...basis.zAxisBodyFixed).transformDirection(target.group.matrixWorld);
     return {bounds,up,forward};
   }
 
-  update(presentation:AuthoredPreviewPresentation|null,target:PlanetRenderer|null):void {
+  update(presentation:ScenePresentation|null,target:PlanetRenderer|null):void {
     if(!presentation||!target||!target.group.parent||!target.group.visible||!presentation.isCurrent()){
       this.clear();return;
     }
@@ -81,7 +94,7 @@ export class AtlasSettlementIndividualPreviewScene {
     }
   }
 
-  private live(presentation:AuthoredPreviewPresentation,target:PlanetRenderer,generation:number):boolean {
+  private live(presentation:ScenePresentation,target:PlanetRenderer,generation:number):boolean {
     // The observation host intentionally returns a fresh lightweight wrapper
     // on each render-loop poll. The explicit Show token and live owner check,
     // rather than wrapper object identity, define continuity.
@@ -89,7 +102,7 @@ export class AtlasSettlementIndividualPreviewScene {
       !!target.group.parent&&target.group.visible;
   }
 
-  private async prepare(presentation:AuthoredPreviewPresentation,target:PlanetRenderer,generation:number):Promise<void> {
+  private async prepare(presentation:ScenePresentation,target:PlanetRenderer,generation:number):Promise<void> {
     try{
       await this.releasePending;
       if(!this.live(presentation,target,generation))return;
@@ -102,6 +115,47 @@ export class AtlasSettlementIndividualPreviewScene {
         target.reserveIndividualPreview(estimate);if(!this.live(presentation,target,generation)){target.reserveIndividualPreview(0);return;}
         this.ready={members:[{review:fresh,representation,bytes:fresh.geometryBytes,estimate}],estimate};this.state='waiting';
         this.publish(presentation.token,'loading','Waiting for terrain memory to fit the selected Building scene.');return;
+      }
+      if('kind' in presentation&&presentation.kind==='species-planet-presentation'){
+        const mapping=await reviewSpeciesPlanetPresentationMapping(presentation.mapping,presentation.packet,presentation.context);
+        if(!this.live(presentation,target,generation))return;
+        const packet=presentation.packet,archive=await readBiologicalPackage(
+          new Blob([packet.biological.originalBytes.slice().buffer as ArrayBuffer]),new Set([packet.biological.bundleSha256]));
+        if(!this.live(presentation,target,generation))return;
+        if(archive.byteLength!==packet.biological.byteLength||archive.archiveSha256!==packet.biological.archiveSha256||archive.bundleSha256!==packet.biological.bundleSha256)
+          throw new TypeError('Fresh Species biological ZIP, bundle or archive digest differs from the reviewed source.');
+        const bytes=archive.entries.get(mapping.selection.glb.path),pin=mapping.selection.glb;
+        if(!bytes||bytes.length!==pin.byteLength||await atlasSettlementSha256(bytes)!==pin.sha256)
+          throw new TypeError('Fresh Species GLB bytes differ from the Atlas mapping path, length or SHA-256.');
+        if(!this.live(presentation,target,generation))return;
+        const representation=packet.candidate?.representation;
+        if(!representation)throw new TypeError('A reviewed GLB representation is required for planet display.');
+        const profile=preflightSpecimenGlb(bytes),estimate=profile.estimatedPreviewBytes;
+        if(!Number.isSafeInteger(estimate)||estimate<=0||estimate>SPECIMEN_GLB_LIMITS.runtimePreviewBytes)
+          throw new RangeError('The selected Species GLB exceeds Atlas\'s complete-file 16 MiB preview reservation.');
+        target.reserveIndividualPreview(estimate);if(!this.live(presentation,target,generation)){target.reserveIndividualPreview(0);return;}
+        this.ready={members:[{review:mapping,representation,bytes,estimate}],estimate};this.state='waiting';
+        this.publish(presentation.token,'loading','Waiting for terrain memory to fit the explicitly mapped Species illustration.');return;
+      }
+      if('kind' in presentation&&presentation.kind==='annual-species-evolution-planet'){
+        const fresh=await reviewAnnualSpeciesEvolutionPlanetPresentation(presentation.mapping,{sidecar:presentation.sidecar,biologicalZip:presentation.biologicalZip,
+          owner:presentation.owner, current:presentation.isCurrent});
+        if(!this.live(presentation,target,generation))return;
+        const estimateProfile=preflightSpecimenGlb(fresh.candidate.bytes),estimate=estimateProfile.estimatedPreviewBytes;
+        if(!Number.isSafeInteger(estimate)||estimate<=0||estimate>SPECIMEN_GLB_LIMITS.runtimePreviewBytes)throw new RangeError('The selected evolution GLB exceeds Atlas\'s complete-file 16 MiB preview reservation.');
+        target.reserveIndividualPreview(estimate);if(!this.live(presentation,target,generation)){target.reserveIndividualPreview(0);return;}
+        this.ready={members:[{review:fresh.mapping,representation:fresh.candidate.representation,bytes:fresh.candidate.bytes,estimate}],estimate};this.state='waiting';
+        this.publish(presentation.token,'loading','Waiting for terrain memory to fit the explicitly mapped event representation.');return;
+      }
+      if('kind' in presentation&&presentation.kind==='annual-species-lineage-planet'){
+        const fresh=await reviewAnnualSpeciesLineagePlanetPresentation(presentation.mapping,{annual:presentation.annual,context:presentation.context,baseZipBytes:presentation.baseZipBytes,
+          extensionZipBytes:presentation.extensionZipBytes,eventBytes:presentation.eventBytes,dateNs:presentation.dateNs,current:presentation.isCurrent});
+        if(!this.live(presentation,target,generation))return;
+        const estimateProfile=preflightSpecimenGlb(fresh.candidate.bytes),estimate=estimateProfile.estimatedPreviewBytes;
+        if(!Number.isSafeInteger(estimate)||estimate<=0||estimate>SPECIMEN_GLB_LIMITS.runtimePreviewBytes)throw new RangeError('The selected lineage descendant GLB exceeds Atlas\'s complete-file 16 MiB preview reservation.');
+        target.reserveIndividualPreview(estimate);if(!this.live(presentation,target,generation)){target.reserveIndividualPreview(0);return;}
+        this.ready={members:[{review:fresh.mapping,representation:fresh.candidate.representation,bytes:fresh.candidate.bytes,estimate}],estimate};this.state='waiting';
+        this.publish(presentation.token,'loading','Waiting for terrain memory to fit the exact lineage descendant GLB.');return;
       }
       let reviews=members(presentation) as readonly NonBuildingPreviewReview[];
       if(reviews.length<1||reviews.length>4||('reviews' in presentation&&presentation.reviews&&(reviews.length<2||reviews[0]!==presentation.review)))throw new TypeError('A staged group needs two to four exact named individuals with its first review retained.');
@@ -151,10 +205,10 @@ export class AtlasSettlementIndividualPreviewScene {
     }
   }
 
-  private async loadAndMount(presentation:AuthoredPreviewPresentation,target:PlanetRenderer,generation:number):Promise<void> {
+  private async loadAndMount(presentation:ScenePresentation,target:PlanetRenderer,generation:number):Promise<void> {
     const candidate=this.ready;if(!candidate||this.state!=='waiting'||!this.live(presentation,target,generation))return;
-    const buildingVisual='kind' in presentation&&presentation.kind==='annual-building-visual';
-    this.state='loading';this.publish(presentation.token,'loading',buildingVisual?'Loading the pinned Building GLB scene under the complete-file preview profile.':'Loading the pinned static GLBs serially.');
+    const buildingVisual='kind' in presentation&&presentation.kind==='annual-building-visual',speciesVisual='kind' in presentation&&(presentation.kind==='species-planet-presentation'||presentation.kind==='annual-species-evolution-planet'||presentation.kind==='annual-species-lineage-planet');
+    this.state='loading';this.publish(presentation.token,'loading',buildingVisual?'Loading the pinned Building GLB scene under the complete-file preview profile.':speciesVisual?'Loading the freshly pinned Species GLB under the complete-file preview profile.':'Loading the pinned static GLBs serially.');
     const loaders=candidate.members.map(()=>new SpeciesGlbObjectLoader());this.loaders=loaders;
     const objects:SpeciesGlbObject[]=[];
     const operation=(async()=>{for(let index=0;index<candidate.members.length;index++){
@@ -168,20 +222,21 @@ export class AtlasSettlementIndividualPreviewScene {
     this.load=operation;
     try{
       if(!await operation||!this.live(presentation,target,generation))return;
-      const root=new Group();root.name=buildingVisual?'Selected annual Building scene proposal':candidate.members.length>1?'Selected named illustrations · memory only':'Selected individual illustration';
+      const root=new Group();root.name=speciesVisual?'Selected Atlas Species planet illustration':buildingVisual?'Selected annual Building scene proposal':candidate.members.length>1?'Selected named illustrations · memory only':'Selected individual illustration';
       const mounted:AtlasIndividualPreviewMount[]=[];target.group.add(root);
       let disposed=false;
       const dispose=()=>{if(disposed)return;disposed=true;root.removeFromParent();for(const mount of mounted)mount.dispose();for(const object of objects)object.dispose();};
       let mount:AtlasIndividualPreviewMount;
       try{
-        for(let index=0;index<candidate.members.length;index++){const member=candidate.members[index]!;mounted.push('selectedScene' in member.review?
-          mountAtlasAnnualBuildingVisual(member.review,objects[index]!,{group:root,radiusM:target.body.radiusM}):
-          mountAtlasSettlementIndividualPreview(member.review,objects[index]!,{group:root,radiusM:target.body.radiusM}));}
+        for(let index=0;index<candidate.members.length;index++){const member=candidate.members[index]!;mounted.push(speciesVisual?
+          mountAtlasSpeciesPlanetPresentation(member.review as PlanetMapping,objects[index]!,{group:root,radiusM:target.body.radiusM}):
+          'selectedScene' in member.review?mountAtlasAnnualBuildingVisual(member.review,objects[index]!,{group:root,radiusM:target.body.radiusM}):
+          mountAtlasSettlementIndividualPreview(member.review as NonBuildingPreviewReview,objects[index]!,{group:root,radiusM:target.body.radiusM}));}
         const bounds=new Box3();for(const member of mounted)bounds.union(member.bodyLocalBounds);
         mount={root,bodyLocalBounds:bounds,dispose};
       }catch(error){dispose();throw error;}
       if(!this.live(presentation,target,generation)){mount.dispose();return;}
-      this.mount=mount;this.ready=null;this.state='shown';this.publish(presentation.token,'shown',buildingVisual?'Selected annual plan Building scene attached at the authored body mapping and plan/binding transforms. No construction, occupancy, collision, suitability or rights claim is made.':`${candidate.members.length} selected static illustration(s) attached to the current planet. No settlement, population, residency or simulation claim is made.`);
+      this.mount=mount;this.ready=null;this.state='shown';this.publish(presentation.token,'shown',buildingVisual?'Selected annual plan Building scene attached at the authored body mapping and plan/binding transforms. No construction, occupancy, collision, suitability or rights claim is made.':speciesVisual?('kind' in presentation&&presentation.kind==='annual-species-lineage-planet'?'Selected descendant GLB attached at its exact lineage event and Atlas-authored body-fixed mapping. No occurrence, population, inheritance, causation, residency or simulation claim is made.':'kind' in presentation&&presentation.kind==='annual-species-evolution-planet'?'Selected source or descendant GLB attached at its exact annual evolution event and authored body-fixed mapping. No occurrence, population, inheritance, causation, residency or simulation claim is made.':'Selected Species GLB attached at the exact Atlas-authored body-fixed display mapping. No occurrence, population, residency, terrain-contact or simulation claim is made.'):`${candidate.members.length} selected static illustration(s) attached to the current planet. No settlement, population, residency or simulation claim is made.`);
     }catch(error){
       for(const loader of loaders)loader.dispose();
       this.ready=null;

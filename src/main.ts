@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { normalizeUniverseSeed } from './universe-seed.ts';
 import {RenderProfile,systemTimer} from './render-profile.ts';
 import {staticQualitySettings} from './quality-settings.ts';
 import {levelForward} from './view-heading.ts';
@@ -25,10 +26,10 @@ import { PlanetRenderer, landPercentileM } from './planet-renderer.ts';
 import {landingHeightAllowed,landingCandidate,pickLandingSite,resolveGroundBookmark,LANDING_SUMMIT_PERCENTILE,NO_LANDING_SITE_MESSAGE} from './landing-site.ts';
 import {findLivingHabitat} from './living-habitat.ts';
 import { NavigationMarkers } from './navigation-markers.ts';
-import { freeLook, orbitStep, atmosphereHeightM, alignPlanetaryDown, planetaryRenderUnit, LOCAL_RENDER_EXIT_M, LOCAL_ORIGIN_RADIUS_M } from './planet-flight.ts';
-import {AtlasSettlementMarker,type AtlasSettlementMarkerPresentation} from './atlas-settlement-marker.ts';
+import {AtlasSettlementMarker,type AtlasSettlementMarkerPresentation,type AtlasAnnualCohortMarkerPresentation} from './atlas-settlement-marker.ts';
 import {AtlasSettlementIndividualPreviewScene} from './atlas-settlement-individual-preview-scene.ts';
 import {AtlasSettlementIndividualPreviewCamera} from './atlas-settlement-individual-preview-camera.ts';
+import { freeLook, orbitStep, atmosphereHeightM, alignPlanetaryDown, planetaryRenderUnit, LOCAL_RENDER_EXIT_M, LOCAL_ORIGIN_RADIUS_M } from './planet-flight.ts';
 import {parseDate,dateRecord,dateYears,yearsToDate,advanceDate,CATALOGUE_EPOCH_NS,UNIVERSE_END_NS,YEAR_NS,type Ns} from './world-time.ts';
 import {ExplorationClockStep} from './exploration-clock-step.ts';
 import {faunaPresentationOptions} from './fauna-presentation-options.ts';
@@ -66,7 +67,7 @@ import {
 } from './time-nav.ts';
 import {type SurfaceSite,SURVEY_VERSION} from './surface-survey.ts';
 import {surfaceSiteReached} from './surface-navigation.ts';
-import type {AnimalWorldSearchResult} from './animal-world-finder.ts';
+import {assertAnimalWorldSearchResult, type AnimalWorldSearchResult} from './animal-world-finder.ts';
 import {INLAND_RIVERS_UNAVAILABLE} from './inland-rivers.ts';
 import {type GroundWalker} from './ground-walker.ts';
 import { GalaxySpace } from "./galaxy-space.ts";
@@ -93,14 +94,17 @@ import {
 import "./style.css";
 
 const $ = (id: string) => document.getElementById(id)!;
-const esc = (s: unknown) =>
 const civilizationObservations = new CivilizationObservationPanel();
 // Annual representative and legacy individual intents share this one scene,
 // loader, terrain reservation and camera lifecycle; Show explicitly retires its peer.
 const settlementIndividualPreviewScene=new AtlasSettlementIndividualPreviewScene((token,status,message)=>
-  civilizationObservations.reportSettlementIndividualPreview(token,status,message));
+  speciesAssociations.ownsPlanetPresentationToken(token)?speciesAssociations.reportPlanetPresentation(token,status,message):
+    civilizationObservations.ownsAnnualEvolutionPlanetToken(token)?civilizationObservations.reportAnnualEvolutionPlanetPresentation(token,status,message):
+      civilizationObservations.ownsAnnualLineagePlanetToken(token)?civilizationObservations.reportAnnualLineagePlanetPresentation(token,status,message):
+        civilizationObservations.reportSettlementIndividualPreview(token,status,message));
 const speciesCompositions = new SpeciesCompositionPanel();
 const speciesAssociations = new SpeciesAssociationPanel();
+const esc = (s: unknown) =>
   String(s).replace(
     /[&<>"']/g,
     (c) =>
@@ -147,10 +151,9 @@ type State = {
   body?: Body;
 };
 let seed =
-  new URLSearchParams(location.search).get("seed") ||
-  readStored("atlas-seed") ||
+  normalizeUniverseSeed(new URLSearchParams(location.search).get("seed") ?? "") ||
+  normalizeUniverseSeed(readStored("atlas-seed") ?? "") ||
   "LETHRA-001";
-seed = seed.slice(0, 80);
 let followedPlanetId:string|null=new URLSearchParams(location.search).get('follow');
 let viewMode:'state'|'observed'=new URLSearchParams(location.search).get('observe')==='1'?'observed':'state';
 type FutureScenarioId='constant-dark-energy'|AlternateFutureScenario['id'];
@@ -175,6 +178,9 @@ let epoch = CATALOGUE_EPOCH_NS,
   frameCount = 0,
   drawCount = 0,
   frameTimes: number[] = [];
+let fineSliderEraIndex:number|null=null;
+let fineSliderSeeking=false;
+let fineSliderObservedEpoch:bigint|null=null;
 try {epoch=resolveTimeFromUrl(new URLSearchParams(location.search));}catch{}
 if(alternateFuture()&&epoch>alternateFuture()!.endDateNs)epoch=alternateFuture()!.endDateNs;
 // Per-galaxy/body lifecycle caches (contract §2.2/§2.3): built once per
@@ -364,7 +370,7 @@ function waterLevelFor(body: Body, sys: StarSystem = state.sys!): number {
   return oceanStateFor(body,sys).renderWaterLevelM;
 }
 const snappedWaterLevelFor=(body:Body,sys:StarSystem=state.sys!)=>Math.round(waterLevelFor(body,sys)/25)*25;
-const nearestAtDate=(sys:StarSystem,p:V3)=>nearestBody(sys,p,epoch,body=>snappedWaterLevelFor(body,sys));
+const nearestAtDate=(sys:StarSystem,p:V3)=>nearestBody(sys,p,epoch,body=>snappedWaterLevelFor(body,sys),body=>bodyExists(sys,body,epoch));
 function surfaceFor(body: Body, sys: StarSystem = state.sys!, t: Ns = epoch) {
   if (body.kind === 'star') return (_direction: V3, _date: Ns = t) => null;
   return (direction: V3, date: Ns = t) => planetSnapshotFor(sys, body, date).surface(direction);
@@ -408,8 +414,10 @@ function readStored(key: string) {
 function saveStored(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
     /* Browsing remains usable when storage is unavailable. */
+    return false;
   }
 }
 const input = $("seed") as HTMLInputElement;
@@ -458,6 +466,39 @@ function job(kind: string, args: unknown): Promise<any> {
       }, 60000);
     pending.set(id, { resolve, reject, timer });
     worker.postMessage({ id, kind, args });
+  });
+}
+let animalWorldWorkerId=0;
+type AnimalWorldPendingJob={worker:Worker;id:number;timer:ReturnType<typeof setTimeout>;
+  resolve:(result:AnimalWorldSearchResult)=>void;reject:(error:Error)=>void};
+let animalWorldPendingJob:AnimalWorldPendingJob|null=null;
+function cancelAnimalWorldJob(){
+  const pending=animalWorldPendingJob;if(!pending)return;
+  animalWorldPendingJob=null;clearTimeout(pending.timer);pending.worker.terminate();
+  pending.reject(new Error('Animal-world search cancelled because its query changed.'));
+}
+function animalWorldJob(args:unknown):Promise<AnimalWorldSearchResult>{
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL('./animal-world-worker.ts',import.meta.url),{type:'module'});
+    const id=++animalWorldWorkerId;
+    const pending:AnimalWorldPendingJob={worker,id,timer:undefined as unknown as ReturnType<typeof setTimeout>,resolve,reject};
+    const finish=(error:Error|null,result?:AnimalWorldSearchResult)=>{
+      if(animalWorldPendingJob!==pending)return;
+      animalWorldPendingJob=null;clearTimeout(pending.timer);worker.terminate();
+      if(error)reject(error);else resolve(result!);
+    };
+    pending.timer=setTimeout(()=>finish(new Error('Animal-world search timed out; try again.')),60000);
+    animalWorldPendingJob=pending;
+    worker.onmessage=({data})=>{
+      if(!data||typeof data!=='object'||Array.isArray(data)){
+        finish(new Error('Animal-world search worker returned an invalid response. Try again.'));return;
+      }
+      if(data.id!==id)return;
+      finish(data.error?new Error(String(data.error)):null,data.result);
+    };
+    worker.addEventListener('messageerror',()=>finish(new Error('Animal-world search worker returned an unreadable response. Try again.')),{once:true});
+    worker.onerror=()=>finish(new Error('Animal-world search worker failed. Try again.'));
+    try{worker.postMessage({id,kind:'animal-worlds',args});}catch(error){finish(error instanceof Error?error:new Error(String(error)));}
   });
 }
 const scene = new THREE.Scene();
@@ -513,7 +554,7 @@ shadowCache.enabled=new URLSearchParams(location.search).get('shadowCache')!=='0
       const [lights,target,view]=args;
       if(shadowMap.enabled&&(shadowMap.autoUpdate||shadowMap.needsUpdate)&&lights.length&&
         shadowCache.canSkip(lights,target,view,shadowMap.type)){shadowMap.needsUpdate=false;return;}
-      return shadowRender(...args);
+      try{return shadowRender(...args);}catch(error){shadowCache.invalidate();throw error;}
     }finally{systemTimer.stop('shadow',started);}
   };
   renderer.domElement.addEventListener('webglcontextrestored',()=>{shadowCache.invalidate();shadowWarmup.reset();});
@@ -527,6 +568,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.075;
 controls.minDistance = 0.7;
 controls.maxDistance = 160;
+const individualPreviewCamera=new AtlasSettlementIndividualPreviewCamera(camera,controls);
 let root = new THREE.Group();
 scene.add(root);
 let contextRoot = new THREE.Group(),
@@ -565,7 +607,6 @@ const genericBackdrop = new THREE.Points(
     size: 0.15,
     color: "#738ba6",
     transparent: true,
-const individualPreviewCamera=new AtlasSettlementIndividualPreviewCamera(camera,controls);
     opacity: 0.55,
     depthWrite: false,
   }),
@@ -625,6 +666,33 @@ let systemOrbits: THREE.Object3D[] = [];
 let residentSystem: string | null = null;
 let detailedBody: { mesh: THREE.Mesh; body: Body } | null = null;
 let planetTiles: PlanetRenderer | null = null;
+let settlementMarker:AtlasSettlementMarker|null=null;
+let annualCohortMarker:AtlasSettlementMarker<AtlasAnnualCohortMarkerPresentation>|null=null;
+let settlementMarkerRenderer:PlanetRenderer|null=null;
+let settlementMarkerFocused=false;
+let individualPreviewFocus:{token:string;request:string;renderer:PlanetRenderer;date:Ns;owner:'species'|'lineage'|'evolution'|'civilization'}|null=null;
+let speciesPlanetSceneActive=false;
+function retireIndividualPreviewFocus(restoreView=true){
+  const focus=individualPreviewFocus;individualPreviewFocus=null;
+  individualPreviewCamera.clear(restoreView);
+  if(focus){if(focus.owner==='species')speciesAssociations.retirePlanetFocus(focus.token,focus.request);else if(focus.owner==='evolution')civilizationObservations.retireAnnualEvolutionPlanetFocus(focus.token,focus.request);else civilizationObservations.retireSettlementIndividualFocus(focus.token,focus.request);}
+}
+function clearSettlementMarker(){
+  speciesPlanetSceneActive=false;
+  speciesAssociations.hidePlanetPresentation();
+  civilizationObservations.hideAnnualEvolutionPlanetPresentation();
+  annualCohortMarker?.dispose();annualCohortMarker=null;civilizationObservations.hideAnnualCohortIllustration();
+  retireIndividualPreviewFocus();civilizationObservations.retireSettlementIndividualFocus();
+  settlementIndividualPreviewScene.clear();civilizationObservations.hideSettlementIndividualPreview();civilizationObservations.hideSettlementPoint();civilizationObservations.hideSettlementPlanSymbols();settlementMarker?.dispose();settlementMarker=null;settlementMarkerRenderer=null;settlementMarkerFocused=false;
+}
+function disposePlanetTiles(){clearSettlementMarker();planetTiles?.dispose();planetTiles=null;}
+window.addEventListener('pagehide',clearSettlementMarker);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearSettlementMarker();});
+renderer.xr.addEventListener('sessionstart',clearSettlementMarker);
+function syncPlanetComposerSuspension(){planetTiles?.setFaunaComposerSuspended(document.hidden&&!renderer.xr.isPresenting);}
+document.addEventListener('visibilitychange',syncPlanetComposerSuspension);
+renderer.xr.addEventListener('sessionstart',()=>syncPlanetComposerSuspension());
+renderer.xr.addEventListener('sessionend',()=>syncPlanetComposerSuspension());
 let systemMarkers: NavigationMarkers | null = null;
 type GalaxyGlyph = {group: THREE.Group; visual: THREE.Group; pick: THREE.Mesh; radius: number;
   galaxy: Galaxy; preview?: GalaxySpace; pending?: boolean; failed?: boolean; detailWanted?: boolean; baseAlpha?: number};
@@ -663,23 +731,6 @@ function prepare(key: string, kind: string, args: any) {
     result.catch(() => prepared.delete(key));
   }
   return result;
-let settlementMarker:AtlasSettlementMarker|null=null;
-let settlementMarkerRenderer:PlanetRenderer|null=null;
-let settlementMarkerFocused=false;
-let individualPreviewFocus:{token:string;request:string;renderer:PlanetRenderer;date:Ns}|null=null;
-function retireIndividualPreviewFocus(restoreView=true){
-  const focus=individualPreviewFocus;individualPreviewFocus=null;
-  individualPreviewCamera.clear(restoreView);
-  if(focus)civilizationObservations.retireSettlementIndividualFocus(focus.token,focus.request);
-}
-function clearSettlementMarker(){
-  retireIndividualPreviewFocus();civilizationObservations.retireSettlementIndividualFocus();
-  settlementIndividualPreviewScene.clear();civilizationObservations.hideSettlementIndividualPreview();civilizationObservations.hideSettlementPoint();civilizationObservations.hideSettlementPlanSymbols();settlementMarker?.dispose();settlementMarker=null;settlementMarkerRenderer=null;settlementMarkerFocused=false;
-}
-function disposePlanetTiles(){clearSettlementMarker();planetTiles?.dispose();planetTiles=null;}
-window.addEventListener('pagehide',clearSettlementMarker);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearSettlementMarker();});
-renderer.xr.addEventListener('sessionstart',clearSettlementMarker);
 }
 
 let vr: AtlasVR | undefined;
@@ -714,23 +765,48 @@ const surveys=new Map<string,SurfaceSite[]>(),surveyPending=new Set<string>();
 const surveyKey=(body:Body)=>body.seed+'/'+TERRAIN_VERSION;
 let surveyOpen=false;
 type AnimalWorldSearch = {seed:string;galaxyId:string;dateNs:Ns;request:number;busy:boolean;result:AnimalWorldSearchResult|null;error:string|null};
-let animalWorldSearch:AnimalWorldSearch|null=null,animalWorldRequest=0;
+let animalWorldSearch:AnimalWorldSearch|null=null,animalWorldRequest=0,animalWorldSearchSuspended=false;
 function currentAnimalWorldSearch(){
-  return animalWorldSearch?.seed===seed&&animalWorldSearch.galaxyId===state.galaxy?.id?animalWorldSearch:null;
+  return animalWorldSearch?.seed===seed&&animalWorldSearch.galaxyId===state.galaxy?.id&&animalWorldSearch.dateNs===epoch?animalWorldSearch:null;
 }
+function invalidateAnimalWorldSearch(suspended=false){animalWorldSearch=null;animalWorldSearchSuspended=suspended;++animalWorldRequest;cancelAnimalWorldJob();}
 async function findAnimalPlanets(more=false){
-  const galaxy=state.galaxy;if(!galaxy||currentAnimalWorldSearch()?.busy)return;
+  const galaxy=state.galaxy,currentSpace=space;if(animalVisitBodyId||!galaxy||currentSpace?.galaxy.id!==galaxy.id||currentAnimalWorldSearch()?.busy)return;
+  animalWorldSearchSuspended=false;
   const previous=currentAnimalWorldSearch(),dateNs=more&&previous?previous.dateNs:epoch;
-  const startIndex=more?previous?.result?.nextIndex??0:0,request=++animalWorldRequest;
-  animalWorldSearch={seed,galaxyId:galaxy.id,dateNs,request,busy:true,result:null,error:null};panel();
+  const cursor=more?previous?.result?.nextCursor??null:null,request=++animalWorldRequest;
+  const requestRefs=currentSpace.refs,inputCursor=cursor?{...cursor}:{systemIndex:0,planetIndex:0};
+  animalWorldSearch={seed,galaxyId:galaxy.id,dateNs,request,busy:true,result:more?previous?.result??null:null,error:null};refreshAnimalWorldFinder();
   try{
-    const result=await job('animal-worlds',{seed,galaxy,dateNs:dateNs.toString(),versions:CURRENT_VERSIONS,startIndex}) as AnimalWorldSearchResult;
+    const batch=await animalWorldJob({seed,galaxy,dateNs:dateNs.toString(),versions:CURRENT_VERSIONS,cursor:cursor?inputCursor:undefined});
     if(animalWorldSearch?.request!==request||seed!==animalWorldSearch.seed||state.galaxy?.id!==galaxy.id)return;
-    animalWorldSearch.result=result;
-  }catch(error){if(animalWorldSearch?.request===request)animalWorldSearch.error=String(error);}
-  finally{if(animalWorldSearch?.request===request){animalWorldSearch.busy=false;if(state.level==='galaxy')panel();}}
+    assertAnimalWorldSearchResult(batch,galaxy.id,dateNs.toString(),requestRefs,inputCursor);
+    const prior=more?previous?.result:null;
+    if(prior){
+      if(!cursor||batch.totalSystems!==prior.totalSystems||batch.scannedSystems<1||batch.nextIndex<prior.nextIndex)
+        throw new Error('Animal-world continuation did not advance the supplied system list');
+      if(batch.nextCursor&&(batch.nextCursor.systemIndex<cursor.systemIndex||
+        (batch.nextCursor.systemIndex===cursor.systemIndex&&batch.nextCursor.planetIndex<=cursor.planetIndex)))
+        throw new Error('Animal-world continuation cursor did not advance');
+      const priorWorldIds=new Set(prior.worlds.map(world=>world.id));
+      if(batch.worlds.some(world=>priorWorldIds.has(world.id)))throw new Error('Animal-world continuation repeated a previous planet');
+    }
+    animalWorldSearch.result=prior?{...batch,worlds:[...prior.worlds,...batch.worlds],scannedSystems:prior.scannedSystems+batch.scannedSystems}:batch;
+  }catch(error){if(animalWorldSearch?.request===request){if(more)animalWorldSearch.result=previous?.result??null;animalWorldSearch.error=String(error);}}
+  finally{if(animalWorldSearch?.request===request){animalWorldSearch.busy=false;if(state.level==='galaxy')refreshAnimalWorldFinder();}}
 }
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden||!animalWorldSearch?.busy)return;
+  invalidateAnimalWorldSearch(true);
+  if(state.level==='galaxy')refreshAnimalWorldFinder();
+});
+window.addEventListener('pagehide',()=>{
+  if(!animalWorldSearch?.busy)return;
+  invalidateAnimalWorldSearch(true);
+  if(state.level==='galaxy')refreshAnimalWorldFinder();
+});
 let animalVisitBodyId:string|null=null;
+let animalWorldFinderFocusIntent:string|null=null;
 async function visitAnimalPlanet(id:string){
   if(animalVisitBodyId)return;
   const search=currentAnimalWorldSearch(),world=search?.result?.worlds.find(w=>w.id===id),galaxy=state.galaxy;
@@ -741,22 +817,97 @@ async function visitAnimalPlanet(id:string){
   if(snapshot.state.stage!=='solid'||bio.stage!=='complex'||!bio.species.some(s=>s.kind==='animal'&&s.creature)){
     announce('This planet no longer has living animals at the current date. Search again.');return;
   }
+  const restoreVisitFocus=document.activeElement instanceof HTMLButtonElement&&document.activeElement.dataset.animalWorld===id;
+  const visitSeed=seed,visitDateNs=epoch,targetGalaxyId=galaxy.id,targetSystemId=sys.id;
   animalVisitBodyId=id;panel();
   try{await navigate('body',{galaxy,ref,coords:ref.cell.map(v=>Math.floor(v/8)) as V3,sys,body});}
   finally{animalVisitBodyId=null;panel();}
-  if(state.body?.id===id)announce('Planet with living animals selected. Choose Find living habitat to view plants and wildlife during low flight.');
+  const visitCommitted=seed===visitSeed&&state.level==='body'&&state.galaxy?.id===targetGalaxyId&&
+    state.sys?.id===targetSystemId&&state.body?.id===id&&selected===id;
+  if(!visitCommitted){
+    // Navigation clears the Finder as soon as it leaves galaxy view. If the
+    // visit fails while its source context is still current, restore the exact
+    // applied result page so the user can retry without losing its cursor.
+    if(search?.result&&seed===visitSeed&&epoch===visitDateNs&&state.galaxy?.id===targetGalaxyId){
+      animalWorldSearch={...search,request:++animalWorldRequest,busy:false};
+      animalWorldSearchSuspended=false;
+      panel();
+      if(restoreVisitFocus){
+        const retry=[...document.querySelectorAll<HTMLButtonElement>('#animal-world-finder [data-animal-world]')].find(button=>button.dataset.animalWorld===id);
+        retry?.focus({preventScroll:true});
+      }
+    }
+    return;
+  }
+  const currentSystem=state.sys,currentBody=state.body;
+  if(currentSystem?.id!==targetSystemId||currentBody?.id!==id)return;
+  const currentSnapshot=planetSnapshotFor(currentSystem,currentBody,epoch),currentBio=currentSnapshot.biosphere();
+  const currentHasAnimals=currentSnapshot.state.stage==='solid'&&currentBio.stage==='complex'&&currentBio.species.some(s=>s.kind==='animal'&&s.creature);
+  if(currentHasAnimals){
+    announce('Planet with living animals selected. Choose Find living habitat to view plants and wildlife during low flight.');
+  }else announce('Planet selected. Living animals are not modeled at the current date. Search again.');
+  const nextAction=document.querySelector<HTMLButtonElement>(currentHasAnimals?'#find-life':'#approach');
+  nextAction?.focus({preventScroll:true});
 }
 function animalWorldFinderPanel(){
   const search=currentAnimalWorldSearch(),result=search?.result;
-  const status=animalVisitBodyId?'Preparing planet visit…':search?.busy?'Searching for living animal species…':search?.error?'Search failed. You can try again.':
+  const searchScope=result?`${result.scannedSystems} ${result.scannedSystems===1?'system visit':'system visits'} across these batches; supplied system-list cursor ${result.nextIndex}/${result.totalSystems}. ${
+    result.limitedBy==='results'&&result.nextCursor?.planetIndex?`Paused at the results cap; continue at planet ${result.nextCursor.planetIndex+1} in the current system.`:
+    result.limitedBy==='results'?'Paused at the results cap; continue at the next supplied system.':
+    result.limitedBy==='systems'?'Paused at the per-batch system budget.':'Reached the end of only the supplied catalogue list.'
+  } This is a bounded finder, not a complete procedural-galaxy census. A successful continuation adds its results; if it fails, the earlier results and cursor remain.`:null;
+  const failureReason=search?.error?.replace(/^Error:\s*/,'').replace(/\s+/g,' ').slice(0,160);
+  const failureDetail=failureReason?` Reason: ${failureReason}.`:'';
+  const status=animalVisitBodyId?'Preparing planet visit…':search?.busy?'Searching for living animal species…':search?.error?
+    result?`Search failed.${failureDetail} The previous ${result.worlds.length} result${result.worlds.length===1?'':'s'} from ${readableYears(search.dateNs)} remain visible; retry Search more stars.`:
+      `Search failed at ${readableYears(search.dateNs)}.${failureDetail} You can try again.`:
     result?`${result.worlds.length} planet${result.worlds.length===1?'':'s'} found at ${readableYears(search!.dateNs)}.`:
+    animalWorldSearchSuspended?'Search cancelled because the page was hidden. Start a new search to continue.':
     'Find a few planets in this galaxy with living animal species at the current date.';
   return `<section id="animal-world-finder"><h3>Planets with animals</h3><p class="subtle" role="status">${esc(status)}</p>
-    <button id="find-animal-worlds" class="explore" ${search?.busy?'disabled':''}>${search?.busy?'Searching…':'Find planets with animals'}</button>
+    ${searchScope?`<p class="subtle">${esc(searchScope)}</p>`:''}
+    <button id="find-animal-worlds" class="explore" ${search?.busy||animalVisitBodyId?'disabled':''}>${search?.busy?'Searching…':'Find planets with animals'}</button>
     ${result?.worlds.map(w=>`<button class="item" data-animal-world="${esc(w.id)}" ${animalVisitBodyId?'disabled':''}><span><strong>${esc(w.name)}</strong><small>${esc(w.systemName)} · ${w.animalSpeciesCount} animal species · ${w.plantSpeciesCount} plant species · ${w.forestPossible?'forest-capable':'open vegetation'}</small></span><span class="arrow">Visit ↗</span></button>`).join('')??''}
     ${result&&!result.worlds.length?'<p class="subtle">No animal worlds found among the searched stars at this date.</p>':''}
-    ${result&&!result.exhausted?'<button id="more-animal-worlds">Search more stars</button>':''}
+    ${result?.nextCursor?`<button id="more-animal-worlds" ${search?.busy||animalVisitBodyId?'disabled':''}>${result.nextCursor.planetIndex?'Continue within this system':'Search more stars'}</button>`:''}
     ${result?.worlds.length?'<p class="subtle">Visit a planet, then choose Find living habitat to view plants and wildlife during low flight. Herds are local and sparse.</p>':''}</section>`;
+}
+function bindAnimalWorldFinder(content:HTMLElement){
+  const finder=content.querySelector<HTMLElement>('#animal-world-finder');if(!finder)return;
+  const find=finder.querySelector<HTMLButtonElement>('#find-animal-worlds');
+  if(find)find.onclick=()=>void findAnimalPlanets();
+  const more=finder.querySelector<HTMLButtonElement>('#more-animal-worlds');
+  if(more)more.onclick=()=>void findAnimalPlanets(true);
+  for(const button of finder.querySelectorAll<HTMLButtonElement>('[data-animal-world]'))
+    button.onclick=()=>void visitAnimalPlanet(button.dataset.animalWorld!);
+}
+function refreshAnimalWorldFinder(){
+  const content=$('panel-content'),finder=content.querySelector<HTMLElement>('#animal-world-finder');
+  if(state.level!=='galaxy'||!finder){animalWorldFinderFocusIntent=null;panel();return;}
+  const focused=document.activeElement;
+  if(finder.contains(focused)){
+    const button=focused as HTMLButtonElement;
+    const key=button.id==='find-animal-worlds'||button.id==='more-animal-worlds'?button.id:
+      button.dataset.animalWorld?`planet:${button.dataset.animalWorld}`:null;
+    if(key)animalWorldFinderFocusIntent=key;
+    else if(focused!==finder.querySelector('[role="status"]'))animalWorldFinderFocusIntent=null;
+  }else animalWorldFinderFocusIntent=null;
+  finder.outerHTML=animalWorldFinderPanel();
+  bindAnimalWorldFinder(content);
+  if(!animalWorldFinderFocusIntent)return;
+  const intent=animalWorldFinderFocusIntent;
+  const replacement=intent.startsWith('planet:')
+    ?[...content.querySelectorAll<HTMLButtonElement>('#animal-world-finder [data-animal-world]')].find(button=>button.dataset.animalWorld===intent.slice(7))??null
+    :content.querySelector<HTMLButtonElement>(`#${intent}`);
+  if(replacement&&!replacement.disabled){replacement.focus({preventScroll:true});animalWorldFinderFocusIntent=null;return;}
+  if(animalWorldSearch?.busy||animalVisitBodyId){
+    const status=content.querySelector<HTMLElement>('#animal-world-finder [role="status"]');
+    if(status){status.tabIndex=-1;status.focus({preventScroll:true});}
+    return;
+  }
+  const fallback=content.querySelector<HTMLButtonElement>('#animal-world-finder #find-animal-worlds');
+  if(fallback&&!fallback.disabled)fallback.focus({preventScroll:true});
+  animalWorldFinderFocusIntent=null;
 }
 async function surveySurface(){
   const body=state.body;if(!body||surveyPending.has(surveyKey(body)))return;
@@ -782,12 +933,22 @@ const explorationClockStep=new ExplorationClockStep();
 let lastFlightSweep={distanceM:0,contact:false,samples:0};
 function timeRunning(){return playing||(flight&&!explorationPaused);}
 function toggleTime(){
+  retireIndividualPreviewFocus();
   if(flight){explorationPaused=timeRunning();playing=false;}
   else {playing=!playing;explorationPaused=!playing;}
   panel();
 }
 const flightKeys = new Set<string>();
 let touchForwardHeld = false;
+let keyboardForwardHeld:' '| 'Enter'|null=null;
+let physicalForwardHeld=false;
+function releaseForwardIfIdle(){
+  if(!physicalForwardHeld&&!touchForwardHeld&&keyboardForwardHeld===null)flightKeys.delete('w');
+}
+function clearFlightKeys(){
+  physicalForwardHeld=false;keyboardForwardHeld=null;touchForwardHeld=false;flightKeys.clear();
+  walker?.cancelInput();
+}
 let viewBlend: ViewBlend | null = null;
 let journey = {
   active: false,
@@ -832,7 +993,7 @@ function clearView(retain = false) {
   spaceSelection = null;
   if (!crossing) {
     flight = false;
-    flightKeys.clear();
+    clearFlightKeys();
   }
   controls.zoomToCursor = false;
   camera.near = 0.02;
@@ -924,7 +1085,6 @@ function sprite(color: string, size: number) {
 }
 function fit(
   pos: THREE.Vector3,
-  retireIndividualPreviewFocus();
   instant = false,
   target = new THREE.Vector3(),
 ) {
@@ -1001,7 +1161,6 @@ function breadcrumbs() {
     "button",
   ))
     b.onclick = () => {
-  if(next!==epoch)clearSettlementMarker();
       void navigate(b.dataset.level as Level);
     };
 }
@@ -1029,18 +1188,28 @@ function persist() {
   history.replaceState(null, "", "?" + q);
   saveStored("atlas-seed", seed);
 }
+const temporalTransitLink=document.getElementById('open-temporal-transit');
+if(temporalTransitLink){
+  const persistTransitDeparture=(event:MouseEvent)=>{
+    if((event.type==='click'&&event.button===0)||(event.type==='auxclick'&&event.button===1))persist();
+  };
+  temporalTransitLink.addEventListener('click',persistTransitDeparture);
+  temporalTransitLink.addEventListener('auxclick',persistTransitDeparture);
+  temporalTransitLink.addEventListener('contextmenu',()=>persist());
+}
 function seekDate(next:bigint):boolean{
-  animalWorldSearch=null;++animalWorldRequest;
   explorationPaused=true;
   const alternate=alternateFuture();
   if(alternate&&next>alternate.endDateNs){next=alternate.endDateNs;announce(`${alternate.name} reaches its illustrative timeline limit here.`);}
   if(next<0n)next=0n;
+  if(next!==epoch)clearSettlementMarker();
+  if(next!==epoch)invalidateAnimalWorldSearch();
   tween=null;
   if(alternate&&state.level!=='universe'&&alternate.stateAt(next)!=='ordinary-expansion'){
     clearWalking();autopilot=null;orbitAssist=null;playing=false;
     epoch=next;void navigate('universe');updateDateUI();persist();
     announce('Showing the alternate fate as a universe-scale illustration.');
-    return;
+    return false;
   }
   const body=state.body,oldCenter=body&&state.sys?vec(bodyPosition(body,state.sys,epoch)):null;
   const relative=oldCenter?vec(localPose()).sub(oldCenter):null;
@@ -1056,9 +1225,9 @@ function seekDate(next:bigint):boolean{
       clearWalking();autopilot=null;orbitAssist=null;playing=false;
       epoch=next;
       const galaxy=state.galaxy,ref=state.ref,sys=state.sys;
-      void navigate('system',{galaxy,ref,sys});
+      void navigate('system',{galaxy,ref,sys},body.id);
       updateDateUI();persist();
-      announce('Showing this world’s formation from the system view.');
+      announce(nextStage==='engulfed'?'This planet has been engulfed by its star. Showing its history from the system view.':starStage==='unformed'?'This star has not formed yet. Showing its formation from the system view.':'This world has not formed yet. Showing its formation from the system view.');
       return false;
     }
   }
@@ -1110,6 +1279,7 @@ function seekDate(next:bigint):boolean{
     }
   }
   announce(grounded?groundedAnnounce:'Orbital date updated across all views.');
+  return true;
 }
 function updateDateUI(){
   const idx=eraIndexAt(epoch),era=eraCheckpoint(idx);
@@ -1133,18 +1303,25 @@ function updateDateUI(){
       (bg.photonTemperatureK!==null&&epoch<RECOMBINATION_NS?` · photon background ≈ ${bg.photonTemperatureK.toExponential(2)} K`:'');
   }
   for(const btn of document.querySelectorAll<HTMLButtonElement>('#era-track button')){
-    btn.classList.toggle('active',btn.dataset.era===era.id);
+    const active=btn.dataset.era===era.id;
+    btn.classList.toggle('active',active);
+    if(active)btn.setAttribute('aria-current','step');else btn.removeAttribute('aria-current');
     const checkpoint=ERA_CHECKPOINTS.find(c=>c.id===btn.dataset.era);
     btn.disabled=!!(checkpoint&&alternateFuture()&&checkpoint.tNs>alternateFuture()!.endDateNs);
   }
   const tierSelect=$('tier-select') as HTMLSelectElement|null;
   if(tierSelect&&tierSelect.value!==tier)tierSelect.value=tier;
   const fineSlider=$('fine-slider') as HTMLInputElement|null;
-  if(fineSlider&&document.activeElement!==fineSlider){
+  const fineSliderFocused=document.activeElement===fineSlider;
+  // External date changes rebase a focused slider; its own seeks and periodic
+  // refreshes at the same date preserve the interaction's era mapping.
+  if(fineSlider&&!fineSliderSeeking&&(!fineSliderFocused||fineSliderObservedEpoch!==epoch)){
     const range=fineRangeForEra(idx);
     fineSlider.disabled=range.hi<=range.lo;
     fineSlider.value=String(Math.round(tToFineFraction(idx,epoch)*1000));
+    fineSliderEraIndex=fineSliderFocused?idx:null;
   }
+  fineSliderObservedEpoch=epoch;
   if(playing&&state.level==='universe')panel();
 }
 function childAnchor(
@@ -1210,7 +1387,6 @@ function depart(next: State, animate: boolean) {
 }
 /** Map the outgoing flight scene into the incoming scene's physical frame.
  * This keeps the approached galaxy/star at the same bearing during the fade. */
-  clearSettlementMarker();
 function flightBlendTransform(previous:State,next:State,oldSpace:{origin:THREE.Vector3;scale:number}|null,
   oldSystem:{origin:THREE.Vector3;unit:number}|null):THREE.Matrix4|null {
   const translation=(v:THREE.Vector3)=>new THREE.Matrix4().makeTranslation(v.x,v.y,v.z);
@@ -1244,17 +1420,29 @@ function flightBlendTransform(previous:State,next:State,oldSpace:{origin:THREE.V
   }
   return null;
 }
-async function navigate(level: Level, options: Partial<State> = {}) {
+async function navigate(level: Level, options: Partial<State> = {}, selectedBodyId?: string) {
+  clearSettlementMarker();
   const projectedFate=alternateFuture();
   if(level!=='universe'&&projectedFate&&projectedFate.stateAt(epoch)!=='ordinary-expansion'){
     announce('This alternate fate is represented at universe scale only.');
-    return false;
+    return;
   }
+  if(state.level==='galaxy'&&(level!=='galaxy'||(options.galaxy&&options.galaxy.id!==state.galaxy?.id)))
+    invalidateAnimalWorldSearch();
   if (!crossing && level === "body") {
     const body = options.body || state.body;
     if (!body) return;
-    if (!residentSystem || residentSystem !== (options.sys || state.sys)?.id)
-      await navigate("system", { ...options, ref: options.ref || state.ref });
+    const targetRef = options.ref || state.ref;
+    // system(ref) uses ref.id as the generated system's identity.
+    const targetSystemId = targetRef?.id ?? (options.sys || state.sys)?.id;
+    if (!residentSystem || residentSystem !== targetSystemId) {
+      const navigation = navigate("system", { ...options, ref: targetRef });
+      const token = loadId;
+      await navigation;
+      // A superseded system navigation resolves without committing its scene.
+      if (token !== loadId || state.level !== "system" ||
+          state.sys?.id !== targetSystemId || residentSystem !== targetSystemId) return;
+    }
     return focusBody(body);
   }
   if (
@@ -1264,14 +1452,13 @@ async function navigate(level: Level, options: Partial<State> = {}) {
     residentSystem &&
     (!options.ref || options.ref.id === residentSystem)
   )
-    return unfocusBody(false);
+    return unfocusBody(false, selectedBodyId);
 
   if (
     !crossing &&
     space &&
     (level === "galaxy" || level === "sector") &&
     (!options.galaxy || options.galaxy.id === state.galaxy?.id)
-  return true;
   )
     return navigateSpace(level, options);
   const token = ++loadId;
@@ -1286,6 +1473,11 @@ async function navigate(level: Level, options: Partial<State> = {}) {
     (level === "body" && (!next.body || !next.sys))
   )
     return;
+  // Navigation may await scene work while the old planet panel is still
+  // visible. Invalidate its pending reads at departure, before that await.
+  civilizationObservations.syncContext(null,seed);
+  speciesCompositions.syncContext(null);
+  speciesAssociations.syncContext(null);
   const blend = frameCount > 0 && !renderer.xr.isPresenting &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const animate = !crossing && blend;
@@ -1349,6 +1541,11 @@ async function navigate(level: Level, options: Partial<State> = {}) {
     }
     await departure;
     if (token !== loadId) return;
+    const currentFate=alternateFuture();
+    if(level!=='universe'&&currentFate&&currentFate.stateAt(epoch)!=='ordinary-expansion'){
+      await navigate('universe');
+      return;
+    }
     const transfer = crossing,
       pose = transfer?.read();
     camera.updateMatrixWorld();
@@ -1376,7 +1573,7 @@ async function navigate(level: Level, options: Partial<State> = {}) {
       };
     } else state = next;
     if(!state.sys||!state.sys.planets.some(p=>p.id===followedPlanetId))followedPlanetId=null;
-    selected = null;
+    selected = level === "system" ? selectedBodyId ?? null : null;
     playing = false;
     clearView(blend);
     if (level === "universe") drawUniverse(data);
@@ -1464,11 +1661,6 @@ async function navigate(level: Level, options: Partial<State> = {}) {
     announce(String(error));
     console.error(error);
   }
-  // Navigation may await scene work while the old planet panel is still
-  // visible. Invalidate its pending reads at departure, before that await.
-  civilizationObservations.syncContext(null,seed);
-  speciesCompositions.syncContext(null);
-  speciesAssociations.syncContext(null);
 }
 /** The main map is a simultaneous-date state view, not a past-light-cone sky.
  * Its catalogue positions are comoving, so a formed galaxy stays addressable
@@ -1530,7 +1722,7 @@ function updateEarlyUniverseView(){
   view.hidden=stage===null;
   view.setAttribute('aria-hidden',stage===null?'true':'false');
   if(stage)view.dataset.stage=stage;
-  const presentation=stage?`early:${stage}`:alternate?`alternate:${alternate.id}:${fateState}`:future?`future:${future}`:'normal';
+  const presentation=stage?`early:${stage}`:alternate?`alternate:${alternate.id}:${fateState}${fateState!=='ordinary-expansion'?':'+readableYears(epoch):''}`:future?`future:${future}`:'normal';
   if(presentation===priorEraPresentation)return;
   priorEraPresentation=presentation;
   if(state.level!=='universe')return;
@@ -1570,13 +1762,12 @@ function updateUniverseVisibility() {
   lastVisibilityEpoch=epoch;lastVisibilitySeed=seed;lastVisibilityMode=visibilityMode;
   const alternate=alternateFuture();
   const illustratedFate=alternate&&alternate.stateAt(epoch)!=='ordinary-expansion';
-  const baselineLight=galaxyLightProxyAt(epoch);
   for (let i = 0; i < galaxyGlyphs.length && i < catalogue.length; i++){
     const glyph=galaxyGlyphs[i];
     const g=catalogue[i];
     const observation=viewMode==='observed'
       ? observedGalaxyAt(galaxyLifecycleFor(g),vec(g.position).length(),epoch):null;
-    const lightFactor=baselineLight*(observation?.relativeBrightness??1);
+    const lightFactor=galaxyLightProxyAt(observation?.emissionNs??epoch)*(observation?.relativeBrightness??1);
     glyph.group.visible = !illustratedFate&&(observation?observation.visible:galaxyVisibleAt(g,epoch));
     if(observation?.visible&&observation.emissionNs!==null){
       const emission=galaxyStateAt(galaxyLifecycleFor(g),observation.emissionNs);
@@ -1890,13 +2081,16 @@ async function navigateSpace(
   level: "galaxy" | "sector",
   options: Partial<State>,
 ) {
+  civilizationObservations.syncContext(null,seed);
+  speciesCompositions.syncContext(null);
+  speciesAssociations.syncContext(null);
   const current = space!,
     token = ++loadId,
     from = state.level;
   viewBlend?.finish();
   viewBlend = null;
   flight = false;
-  flightKeys.clear();
+  clearFlightKeys();
   tween = null;
   ready = false;
   controls.enabled = false;
@@ -2056,6 +2250,7 @@ function applyPose(pose: TravelPose) {
     );
 }
 function toggleFlight() {
+  retireIndividualPreviewFocus();
   clearWalking();
   surfaceJourney = null; startCruiseAfterLook = false;
   if (renderer.xr.isPresenting) return;
@@ -2064,7 +2259,7 @@ function toggleFlight() {
   updateCameraViewport();
   flightAim = null;
   tween = null;
-  flightKeys.clear();
+  clearFlightKeys();
   autopilot = null;
   orbitAssist = null; approachAltitude = null;
   planetLook = null;
@@ -2072,9 +2267,6 @@ function toggleFlight() {
     if (reliefScale !== 1 && state.body && surfaceMesh && surfaceInfo) {
       reliefScale = 1;
       restartPlanetTiles();
-  civilizationObservations.syncContext(null,seed);
-  speciesCompositions.syncContext(null);
-  speciesAssociations.syncContext(null);
     }
     if (residentSystem) physicalSystem();
     playing = false;
@@ -2132,7 +2324,7 @@ function flyOutward() {
   if (residentSystem) {
     const p = localPose(),
       near = nearestAtDate(state.sys!, p);
-    direction.set(0, p[1] >= near.center[1] ? 1 : -1, 0);
+    if(near)direction.set(0, p[1] >= near.center[1] ? 1 : -1, 0);
   }
   if (direction.lengthSq() < 0.1) direction.set(0, 1, 0);
   camera.lookAt(camera.position.clone().add(direction));
@@ -2174,9 +2366,14 @@ function updateExplorationClock(dt:number){
   // A focused world defines the navigation reference frame through orbit,
   // clouds and landing; no orbital-velocity jump at an altitude threshold.
   const attached=!!oldCenter&&!!body&&!!residentSystem;
-  const end=alternateFuture()?.endDateNs??UNIVERSE_END_NS;
+  const alternate=alternateFuture();
+  const end=alternate?.endDateNs??UNIVERSE_END_NS;
   const next=explorationClockStep.enabled?explorationClockStep.next(epoch):advanceDate(epoch,dt);
   const targetDate=next<end?next:end;
+  if(alternate&&state.level!=='universe'&&alternate.stateAt(targetDate)!=='ordinary-expansion'){
+    // Physical time uses the same universe-scale fallback as an explicit seek.
+    seekDate(targetDate);explorationClockStep.record(priorEpoch,epoch);return;
+  }
   if(body&&sys){
     const entry=lifecycleFor(sys,body);
     if(entry.kind!=='star'&&planetStateAt(entry.lc,entry.starLc,epoch).stage!==planetStateAt(entry.lc,entry.starLc,targetDate).stage){
@@ -2241,7 +2438,6 @@ function updateFlight(dt: number) {
     planetLook.elapsed += dt;
     const t = Math.min(1, planetLook.elapsed / 1.1), s = t * t * (3 - 2 * t);
     camera.quaternion.slerpQuaternions(planetLook.from, planetLook.to, s);
-  retireIndividualPreviewFocus();
     controls.target.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(flightUnit()));
     if (t === 1) {
       planetLook = null;
@@ -2250,20 +2446,23 @@ function updateFlight(dt: number) {
   }
   if (orbitAssist && residentSystem) {
     const body = bodyById(orbitAssist.bodyId)!;
-    const center = vec(bodyPosition(body, state.sys!, epoch));
-    const relative = vec(localPose()).sub(center);
-    const angle = orbitAssist.hover ? 0 : orbitAssist.clearanceM ? dt * 250 * flightThrottle / relative.length() : dt * .045 * flightThrottle;
-    orbitStep(relative, camera.quaternion, orbitAssist.axis, angle);
-    if (orbitAssist.clearanceM) {
-      const ground=surfaceClearance(body,relative.toArray() as V3,snappedWaterLevelFor(body)).terrainElevation;
-      relative.setLength(body.radiusM+ground+orbitAssist.clearanceM);
+    if(body&&bodyExists(state.sys!,body,epoch)){
+      const center = vec(bodyPosition(body, state.sys!, epoch));
+      const relative = vec(localPose()).sub(center);
+      const angle = orbitAssist.hover ? 0 : orbitAssist.clearanceM ? dt * 250 * flightThrottle / relative.length() : dt * .045 * flightThrottle;
+      orbitStep(relative, camera.quaternion, orbitAssist.axis, angle);
+      if (orbitAssist.clearanceM) {
+        const ground=surfaceClearance(body,relative.toArray() as V3,snappedWaterLevelFor(body)).terrainElevation;
+        relative.setLength(body.radiusM+ground+orbitAssist.clearanceM);
+      }
+      camera.position.copy(relative.clone().add(center).sub(systemOrigin).multiplyScalar(systemUnit));
+      controls.target.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(flightUnit()));
+      flightDomain = 'system';
+      flightSpeed = angle / Math.max(dt, .00001) * relative.length();
+      flightClearance = nearestAtDate(state.sys!, localPose())!.clearance;
+      return;
     }
-    camera.position.copy(relative.clone().add(center).sub(systemOrigin).multiplyScalar(systemUnit));
-    controls.target.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(flightUnit()));
-    flightDomain = 'system';
-    flightSpeed = angle / Math.max(dt, .00001) * relative.length();
-    flightClearance = nearestAtDate(state.sys!, localPose()).clearance;
-    return;
+    orbitAssist=null;
   }
   const domain = space ? "galaxy" : residentSystem ? "system" : "universe";
   flightDomain = domain;
@@ -2292,10 +2491,13 @@ function updateFlight(dt: number) {
     else autopilot=null;
   } else if (autopilot?.kind === "star") {
     if (residentSystem === autopilot.id) {autopilot = null;flightCruise=true;}
-    else target = space?.find(autopilot.id)?.position||space?.findPopulation(autopilot.id,epoch)?.positionLy;
+    else {
+      target = space?.find(autopilot.id)?.position||space?.findPopulation(autopilot.id,epoch)?.positionLy;
+      if(!target){autopilot=null;announce('The selected star is unavailable at the current date.');}
+    }
   } else if (autopilot?.kind === "body") {
     const body = bodyById(autopilot.id);
-    if (body) {
+    if (body&&bodyExists(state.sys!,body,epoch)) {
       target = bodyPosition(body, state.sys!, epoch);
       const relative = p.map((v,i) => v - target![i]) as V3;
       const stopDistance = approachAltitude === null ? body.radiusM * 4.2
@@ -2312,7 +2514,7 @@ function updateFlight(dt: number) {
         if (state.body?.id !== body.id) void focusBody(body, true);
         target = undefined;
       }
-    }
+    } else if(body) {autopilot=null;approachAltitude=null;announce('The selected body is unavailable at the current date.');}
   }
   if (target) {
     const delta = vec(target).sub(vec(p));
@@ -2439,26 +2641,40 @@ function updateFlight(dt: number) {
   } else if (residentSystem) {
     const sys = state.sys!;
     nearest = nearestAtDate(sys, p);
-    clearance = nearest.clearance;
-    // Prepare ground contact while still flying. Descending onto solid dry
-    // ground hands off to the existing walker; hovering never forces landing.
-    if(!autopilot&&!orbitAssist&&state.body?.id===nearest.body.id&&planetTiles&&
-      nearest.body.kind!=='star'&&nearest.body.type!=='Gas giant'){
-      const relative=vec(p).sub(vec(nearest.center)),radial=relative.clone().normalize();
-      const surface=surfaceSample(nearest.body,radial.toArray() as V3);
-      const descending=motion.lengthSq()>0&&direction.dot(radial)<-.15;
-      if(surface?.walkable&&nearest.terrainClearance<PLANET_DETAIL.touchdownPrepareM){
-        planetTiles.setContactFocus(radial.multiplyScalar(nearest.body.radiusM+surface.rockHeightM+.92).toArray() as V3);
-        if(descending&&nearest.terrainClearance<FLIGHT_EYE_CLEARANCE_M+.12){
-          flightCruise=false;void prepareLanding(undefined,true);return;
-        }
-      }else planetTiles.setContactFocus(null);
-    }
-    if (approachAltitude !== null && target) {
-      const body = bodyById(autopilot!.id)!;
-      const stop = Math.max(body.radiusM + approachAltitude,
-        surfaceClearance(body, p.map((v,i) => v - target![i]) as V3, snappedWaterLevelFor(body)).minimum + approachClearance);
-      clearance = Math.min(clearance, Math.max(0, vec(p).distanceTo(vec(target)) - stop));
+    clearance = nearest?.clearance ?? Math.max(1000,systemBoundary(sys)*2-vec(p).length());
+    if(nearest){
+      // Prepare ground contact while still flying. Descending onto solid dry
+      // ground hands off to the existing walker; hovering never forces landing.
+      if(!autopilot&&!orbitAssist&&state.body?.id===nearest.body.id&&planetTiles&&
+        nearest.body.kind!=='star'&&nearest.body.type!=='Gas giant'){
+        const relative=vec(p).sub(vec(nearest.center)),radial=relative.clone().normalize();
+        const surface=surfaceSample(nearest.body,radial.toArray() as V3);
+        const descending=motion.lengthSq()>0&&direction.dot(radial)<-.15;
+        if(surface?.walkable&&nearest.terrainClearance<PLANET_DETAIL.touchdownPrepareM){
+          planetTiles.setContactFocus(radial.multiplyScalar(nearest.body.radiusM+surface.rockHeightM+.92).toArray() as V3);
+          if(descending&&nearest.terrainClearance<FLIGHT_EYE_CLEARANCE_M+.12){
+            flightCruise=false;void prepareLanding(undefined,true);return;
+          }
+        }else planetTiles.setContactFocus(null);
+      }
+      if (approachAltitude !== null && target) {
+        const body = bodyById(autopilot!.id)!;
+        const stop = Math.max(body.radiusM + approachAltitude,
+          surfaceClearance(body, p.map((v,i) => v - target![i]) as V3, snappedWaterLevelFor(body)).minimum + approachClearance);
+        clearance = Math.min(clearance, Math.max(0, vec(p).distanceTo(vec(target)) - stop));
+      }
+      if ((state.level !== "body" || state.body?.id !== nearest.body.id) && nearest.distance < nearest.body.radiusM * 12)
+        void focusBody(nearest.body, true);
+      else if (
+        state.level === "body" &&
+        vec(p).distanceTo(vec(bodyPosition(state.body!, sys, epoch))) >
+          state.body!.radiusM * 30
+      )
+        unfocusBody(true);
+    }else{
+      planetTiles?.setContactFocus(null);
+      flightAlignment=null;
+      if(state.level==='body'&&state.body&&!bodyExists(sys,state.body,epoch))unfocusBody(true);
     }
     if (vec(p).length() > systemBoundary(sys) * 2) {
       const ref = sys.ref;
@@ -2476,14 +2692,6 @@ function updateFlight(dt: number) {
       );
       return;
     }
-    if ((state.level !== "body" || state.body?.id !== nearest.body.id) && nearest.distance < nearest.body.radiusM * 12)
-      void focusBody(nearest.body, true);
-    else if (
-      state.level === "body" &&
-      vec(p).distanceTo(vec(bodyPosition(state.body!, sys, epoch))) >
-        state.body!.radiusM * 30
-    )
-      unfocusBody(true);
   }
   flightClearance = clearance;
   flightSpeed =
@@ -2491,7 +2699,7 @@ function updateFlight(dt: number) {
     flightThrottle *
     (flightKeys.has("shift") ? 8 : 1);
   // Boost remains controllable in metre-scale low flight.
-  if(domain==='system'&&nearest?.body.kind!=='star'&&nearest?.body.type!=='Gas giant')
+  if(domain==='system'&&nearest&&nearest.body.kind!=='star'&&nearest.body.type!=='Gas giant')
     flightSpeed=Math.min(flightSpeed,Math.max(2,clearance*2));
   if (motion.lengthSq()) {
     let step = Math.min(
@@ -2521,12 +2729,11 @@ function updateFlight(dt: number) {
     camera.position.add(motion);
     controls.target.add(motion);
     if (residentSystem) {
-      const near = nearestAtDate(state.sys!, localPose()),
-        minimum = near.minimum;
-      if (near.distance < minimum) {
+      const near = nearestAtDate(state.sys!, localPose());
+      if (near&&near.distance < near.minimum) {
         const safe = vec(localPose()).sub(vec(near.center));
         if (safe.lengthSq() < 1) safe.set(0, 1, 0);
-        safe.normalize().multiplyScalar(minimum).add(vec(near.center));
+        safe.normalize().multiplyScalar(near.minimum).add(vec(near.center));
         const corrected = safe.sub(systemOrigin).multiplyScalar(systemUnit);
         controls.target.add(corrected.clone().sub(camera.position));
         camera.position.copy(corrected);
@@ -2541,13 +2748,15 @@ function updateFlight(dt: number) {
     }
   }
   if(horizonAssist&&residentSystem&&!autopilot&&!planetLook){
-    const near=nearestAtDate(state.sys!,localPose()),depth=atmosphereHeightM(near.body);
-    const altitude=near.distance-near.body.radiusM;
-    if(depth>0&&altitude<depth){
-      const radial=vec(localPose()).sub(vec(near.center)).normalize();
-      flightAlignment={bodyId:near.body.id,altitudeM:altitude,...alignPlanetaryDown(camera.quaternion,radial,altitude,depth,dt)};
-      controls.target.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(flightUnit()));
-    }
+    const near=nearestAtDate(state.sys!,localPose());
+    if(near){
+      const depth=atmosphereHeightM(near.body),altitude=near.distance-near.body.radiusM;
+      if(depth>0&&altitude<depth){
+        const radial=vec(localPose()).sub(vec(near.center)).normalize();
+        flightAlignment={bodyId:near.body.id,altitudeM:altitude,...alignPlanetaryDown(camera.quaternion,radial,altitude,depth,dt)};
+        controls.target.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(flightUnit()));
+      }else flightAlignment=null;
+    }else flightAlignment=null;
   }
 }
 function updateFlightHud() {
@@ -2605,6 +2814,7 @@ function approachPlanet(altitude: number) {
 /** Starts a surface journey; true only when one was started, so a caller may
  * arm landAfterCruise. False = no site (announced), nothing to land on. */
 function exploreTerrain(preferred?:THREE.Vector3,preferLife=false,requireTrees=false):boolean {
+  surfaceJourney=null;
   const body=state.body;
   if(!body || body.kind==='star' || body.type==='Gas giant' || renderer.xr.isPresenting) return false;
   clearWalking();
@@ -2817,6 +3027,7 @@ function restartPlanetTiles() {
       faunaGenerator:faunaPresentation.generator,faunaWebGLRenderer:renderer,
       faunaBodyPresentation:faunaPresentation.bodyPresentation,
       ...(faunaLodFactory?{faunaLodPrototype:()=>faunaLodFactory!({presentation:faunaPresentation.bodyPresentation,basisStorage:faunaLodMode==='float'?'float32':'packed-snorm16',profile:faunaLodProfile,paletteUploadMode:faunaLodPaletteUpload})}:{})});
+  syncPlanetComposerSuspension();
   planetTiles.setSurfaceDetail(surfaceDetail);
   planetTiles.setRenderQuality(RENDER_QUALITY[effectiveQuality()]);
 }
@@ -2846,86 +3057,6 @@ function updatePlanetTiles(dt: number) {
   root.updateMatrixWorld(true);
   const eye = renderer.xr.isPresenting ? renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()) : camera.position.clone();
   const local = planetTiles.group.worldToLocal(eye.clone()).toArray() as V3;
-function settlementMarkerContext():CivilizationObservationPanelContext|null {
-  const context=ready&&!journey.active&&!renderer.xr.isPresenting&&!document.hidden&&state.level==='body'&&state.body?.kind!=='star'&&
-    planetTiles&&planetTiles.body===state.body?civilizationHistoryContext():null;
-  // Symbols retain the authored full instant; never admit a date outside the
-  // active scenario ceiling or substitute a clamped navigation instant.
-  return context&&context.dateNs>=0n&&context.dateNs<=(alternateFuture()?.endDateNs??UNIVERSE_END_NS)?context:null;
-}
-/** Before controls, clock and terrain updates: own the small-camera settings
- * only while the exact Show and Focus tokens still name the current mount. */
-function updateIndividualPreviewFocus(){
-  const context=settlementMarkerContext(),presentation=civilizationObservations.settlementIndividualPreviewPresentation(context);
-  const reason=renderer.xr.isPresenting?'Focus unavailable in XR. Return to desktop and explicitly Show again.':
-    document.hidden?'Focus unavailable while the page is hidden.':
-    walker||landing?'Focus unavailable while walking, landing or taking off.':
-    flight?'Focus unavailable in flight. Stop flight, then explicitly focus.':
-    reliefScale!==1?'Focus unavailable with exaggerated relief. Set terrain relief to ×1 and Show again after its renderer restarts.':
-    !ready||journey.active||viewBlend||crossing?'Focus unavailable during a camera or scene transition.':
-    !controls.enabled?'Focus unavailable while desktop orbit controls are disabled.':null;
-  const request=presentation?.focusRequest;
-  const moving=!!tween||!!planetLook||!!autopilot||!!orbitAssist||!!surfaceJourney||startCruiseAfterLook||flightCruise;
-  if(individualPreviewFocus&&(!presentation||!request?.isCurrent()||presentation.token!==individualPreviewFocus.token||
-    request.token!==individualPreviewFocus.request||planetTiles!==individualPreviewFocus.renderer||epoch!==individualPreviewFocus.date||reason||moving)){
-    // A new navigation owns its camera pose; do not overwrite that pose.
-    retireIndividualPreviewFocus(!moving&&!flight&&!renderer.xr.isPresenting&&!journey.active);
-  }
-  if(!presentation){civilizationObservations.reportSettlementIndividualFocus(null,null,false,reason??'Focus unavailable: explicitly Show a reviewed individual first.');return;}
-  const frame=settlementIndividualPreviewScene.focusFrame(presentation,planetTiles);
-  const unavailable=reason??(!frame?'Focus unavailable until the current reviewed GLB is mounted with finite bounds.':null);
-  if(unavailable){
-    if(request)civilizationObservations.retireSettlementIndividualFocus(presentation.token,request.token);
-    civilizationObservations.reportSettlementIndividualFocus(presentation.token,null,false,unavailable);return;
-  }
-  // An invalidated request must never be revived from this frame's wrapper.
-  if(request&&!request.isCurrent())return;
-  if(request&&!individualPreviewFocus){
-    if(!presentation.isCurrent()||!planetTiles)return;
-    playing=false;explorationPaused=true;
-    tween=null;planetLook=null;autopilot=null;orbitAssist=null;surfaceJourney=null;
-    startCruiseAfterLook=false;flightCruise=false;flightAim=null;approachAltitude=null;flightKeys.clear();
-    individualPreviewCamera.begin(planetTiles.group,frame!);
-    individualPreviewFocus={token:presentation.token,request:request.token,renderer:planetTiles,date:epoch};
-    updateDateUI();
-  }else if(individualPreviewFocus){
-    playing=false;explorationPaused=true;individualPreviewCamera.update(frame!);
-  }
-  civilizationObservations.reportSettlementIndividualFocus(presentation.token,request?.token??null,true,
-    individualPreviewFocus?'Focused on the current authored visual · date paused. Orbit and zoom within its bounded camera range; Release restores the previous view. No residence or terrain-contact claim.':
-      'Camera focus available · explicitly Focus shown individual. Show alone preserves the current camera.',!!individualPreviewFocus);
-}
-function focusAuthoredSettlementPoint(presentation:AtlasSettlementMarkerPresentation){
-  const context=settlementMarkerContext(),current=civilizationObservations.settlementPresentation(context);
-  if(!context||!current||current.token!==presentation.token||current.bindingSha256!==presentation.bindingSha256||
-    settlementMarkerRenderer!==planetTiles){clearSettlementMarker();return;}
-  $('panel').classList.remove('collapsed');$('collapse').setAttribute('aria-expanded','true');
-  if(!civilizationObservations.focusSettlementPresentation($('panel-content'),context,current)){
-    panel(true);
-    const latest=settlementMarkerContext(),fresh=civilizationObservations.settlementPresentation(latest);
-    if(latest&&fresh&&fresh.token===current.token&&fresh.bindingSha256===current.bindingSha256)
-      civilizationObservations.focusSettlementPresentation($('panel-content'),latest,fresh);
-  }
-}
-function updateSettlementMarker(){
-  const context=settlementMarkerContext();
-  if(!context||!planetTiles){clearSettlementMarker();return;}
-  // The transition panel may have rendered while travel still disabled Show.
-  // Refresh once on arrival; subsequent frames only read detached state.
-  if(!settlementMarkerFocused){settlementMarkerFocused=true;refreshSelectedWorldHistory();}
-  if(settlementMarkerRenderer&&settlementMarkerRenderer!==planetTiles){clearSettlementMarker();return;}
-  const presentation=civilizationObservations.settlementPresentation(context);
-  const symbols=civilizationObservations.settlementPlanPresentation(context);
-  if(!presentation&&!symbols){settlementMarker?.dispose();settlementMarker=null;settlementMarkerRenderer=null;return;}
-  if(!settlementMarker){settlementMarker=new AtlasSettlementMarker($('viewport'),focusAuthoredSettlementPoint);settlementMarkerRenderer=planetTiles;}
-  const target=planetTiles;
-  if(!target.group.parent||!target.group.visible){clearSettlementMarker();return;}
-  const markerFrame={group:target.group,radiusM:target.body.radiusM,renderedGroundHeightM:(direction:[number,number,number])=>target.renderedGroundHeightM(direction)};
-  if(presentation)settlementMarker.update(presentation,markerFrame,
-    camera,renderer.domElement,Array.from(document.querySelectorAll<HTMLElement>('header,#panel,#breadcrumbs,#timeline,.view-caption,.view-actions,footer,#compat-notice,#hover,#enter-vr,dialog[open]')));
-  else settlementMarker.hide();
-  settlementMarker.updateSymbols(symbols,markerFrame);
-}
   const rawSun = vec(bodyPosition(state.sys!.stars[0], state.sys!, epoch))
     .sub(vec(bodyPosition(state.body!, state.sys!, epoch))).normalize().toArray() as V3;
   const bodyEntry = lifecycleFor(state.sys!, state.body!);
@@ -2969,6 +3100,112 @@ function updateSettlementMarker(){
     // Keep metre-scale depth precision without clipping the distant system.
     const near = (walker||landing ? .03:Math.max(.03, Math.min(1000, clearance.terrainClearance * .005))) * systemUnit;
     if (Math.abs(camera.near - near) > near * .1) { camera.near = near; camera.updateProjectionMatrix(); }
+  }
+}
+function settlementMarkerContext():CivilizationObservationPanelContext|null {
+  const context=ready&&!journey.active&&!renderer.xr.isPresenting&&!document.hidden&&state.level==='body'&&state.body?.kind!=='star'&&
+    planetTiles&&planetTiles.body===state.body?civilizationHistoryContext():null;
+  // Symbols retain the authored full instant; never admit a date outside the
+  // active scenario ceiling or substitute a clamped navigation instant.
+  return context&&context.dateNs>=0n&&context.dateNs<=(alternateFuture()?.endDateNs??UNIVERSE_END_NS)?context:null;
+}
+/** Before controls, clock and terrain updates: own the small-camera settings
+ * only while the exact Show and Focus tokens still name the current mount. */
+function updateIndividualPreviewFocus(){
+  const context=settlementMarkerContext(),speciesPresentation=speciesAssociations.planetPresentation(context),lineagePresentation=civilizationObservations.annualLineagePlanetPresentation(context),
+    evolutionPresentation=civilizationObservations.annualEvolutionPlanetPresentation(context),presentation=lineagePresentation??speciesPresentation??evolutionPresentation??civilizationObservations.settlementIndividualPreviewPresentation(context),
+    focusOwner:'species'|'lineage'|'evolution'|'civilization'=lineagePresentation?'lineage':speciesPresentation?'species':evolutionPresentation?'evolution':'civilization';
+  const reportFocus=(token:string|null,request:string|null,available:boolean,message:string,active=false)=>focusOwner==='species'?
+    speciesAssociations.reportPlanetFocus(token!,request,available,message,active):focusOwner==='lineage'?
+      civilizationObservations.reportAnnualLineagePlanetFocus(token,request,available,message,active):focusOwner==='evolution'?
+      civilizationObservations.reportAnnualEvolutionPlanetFocus(token,request,available,message,active):civilizationObservations.reportSettlementIndividualFocus(token,request,available,message,active);
+  const retireFocus=(token:string,request:string)=>focusOwner==='species'?speciesAssociations.retirePlanetFocus(token,request):focusOwner==='lineage'?
+    civilizationObservations.retireAnnualLineagePlanetFocus(token,request):focusOwner==='evolution'?
+    civilizationObservations.retireAnnualEvolutionPlanetFocus(token,request):civilizationObservations.retireSettlementIndividualFocus(token,request);
+  const reason=renderer.xr.isPresenting?'Focus unavailable in XR. Return to desktop and explicitly Show again.':
+    document.hidden?'Focus unavailable while the page is hidden.':
+    walker||landing?'Focus unavailable while walking, landing or taking off.':
+    flight?'Focus unavailable in flight. Stop flight, then explicitly focus.':
+    reliefScale!==1?'Focus unavailable with exaggerated relief. Set terrain relief to ×1 and Show again after its renderer restarts.':
+    !ready||journey.active||viewBlend||crossing?'Focus unavailable during a camera or scene transition.':
+    !controls.enabled?'Focus unavailable while desktop orbit controls are disabled.':null;
+  const request=presentation?.focusRequest;
+  const moving=!!tween||!!planetLook||!!autopilot||!!orbitAssist||!!surfaceJourney||startCruiseAfterLook||flightCruise;
+  if(individualPreviewFocus&&(!presentation||!request?.isCurrent()||presentation.token!==individualPreviewFocus.token||
+    request.token!==individualPreviewFocus.request||planetTiles!==individualPreviewFocus.renderer||epoch!==individualPreviewFocus.date||reason||moving)){
+    // A new navigation owns its camera pose; do not overwrite that pose.
+    retireIndividualPreviewFocus(!moving&&!flight&&!renderer.xr.isPresenting&&!journey.active);
+  }
+  if(!presentation){civilizationObservations.reportSettlementIndividualFocus(null,null,false,reason??'Focus unavailable: explicitly Show a reviewed individual first.');civilizationObservations.reportAnnualEvolutionPlanetFocus(null,null,false,reason??'Focus unavailable: explicitly Show a reviewed event representation first.');civilizationObservations.reportAnnualLineagePlanetFocus(null,null,false,reason??'Focus unavailable: explicitly Show a reviewed lineage descendant first.');return;}
+  const frame=settlementIndividualPreviewScene.focusFrame(presentation,planetTiles);
+  const unavailable=reason??(!frame?'Focus unavailable until the current reviewed GLB is mounted with finite bounds.':null);
+  if(unavailable){
+    if(request)retireFocus(presentation.token,request.token);
+    reportFocus(presentation.token,null,false,unavailable);return;
+  }
+  // An invalidated request must never be revived from this frame's wrapper.
+  if(request&&!request.isCurrent())return;
+  if(request&&!individualPreviewFocus){
+    if(!presentation.isCurrent()||!planetTiles)return;
+    playing=false;explorationPaused=true;
+    tween=null;planetLook=null;autopilot=null;orbitAssist=null;surfaceJourney=null;
+    startCruiseAfterLook=false;flightCruise=false;flightAim=null;approachAltitude=null;clearFlightKeys();
+    individualPreviewCamera.begin(planetTiles.group,frame!);
+    individualPreviewFocus={token:presentation.token,request:request.token,renderer:planetTiles,date:epoch,owner:focusOwner};
+    updateDateUI();
+  }else if(individualPreviewFocus){
+    playing=false;explorationPaused=true;individualPreviewCamera.update(frame!);
+  }
+  reportFocus(presentation.token,request?.token??null,true,
+    individualPreviewFocus?'Focused on the current authored visual · date paused. Orbit and zoom within its bounded camera range; Release restores the previous view. No residence or terrain-contact claim.':
+      'Camera focus available · explicitly focus the shown illustration. Show alone preserves the current camera.',!!individualPreviewFocus);
+}
+function focusAuthoredSettlementPoint(presentation:AtlasSettlementMarkerPresentation){
+  const context=settlementMarkerContext(),current=civilizationObservations.settlementPresentation(context);
+  if(!context||!current||current.token!==presentation.token||current.bindingSha256!==presentation.bindingSha256||
+    settlementMarkerRenderer!==planetTiles){clearSettlementMarker();return;}
+  $('panel').classList.remove('collapsed');$('collapse').setAttribute('aria-expanded','true');
+  if(!civilizationObservations.focusSettlementPresentation($('panel-content'),context,current)){
+    panel(true);
+    const latest=settlementMarkerContext(),fresh=civilizationObservations.settlementPresentation(latest);
+    if(latest&&fresh&&fresh.token===current.token&&fresh.bindingSha256===current.bindingSha256)
+      civilizationObservations.focusSettlementPresentation($('panel-content'),latest,fresh);
+  }
+}
+function updateSettlementMarker(){
+  const context=settlementMarkerContext();
+  if(!context||!planetTiles){clearSettlementMarker();return;}
+  // The transition panel may have rendered while travel still disabled Show.
+  // Refresh once on arrival; subsequent frames only read detached state.
+  if(!settlementMarkerFocused){settlementMarkerFocused=true;refreshSelectedWorldHistory();}
+  if(settlementMarkerRenderer&&settlementMarkerRenderer!==planetTiles){clearSettlementMarker();return;}
+  const presentation=civilizationObservations.settlementPresentation(context);
+  const annual=civilizationObservations.annualCohortIllustrationPresentation(context);
+  const symbols=civilizationObservations.settlementPlanPresentation(context);
+  if(!presentation&&!symbols&&!annual){settlementMarker?.dispose();settlementMarker=null;annualCohortMarker?.dispose();annualCohortMarker=null;settlementMarkerRenderer=null;return;}
+  if((presentation||symbols)&&!settlementMarker)settlementMarker=new AtlasSettlementMarker($('viewport'),focusAuthoredSettlementPoint);
+  if(annual&&!annualCohortMarker)annualCohortMarker=new AtlasSettlementMarker<AtlasAnnualCohortMarkerPresentation>($('viewport'),focusAnnualCohortIllustration);
+  settlementMarkerRenderer=planetTiles;
+  const target=planetTiles;
+  if(!target.group.parent||!target.group.visible){clearSettlementMarker();return;}
+  const markerFrame={group:target.group,radiusM:target.body.radiusM,renderedGroundHeightM:(direction:[number,number,number])=>target.renderedGroundHeightM(direction)};
+  if(presentation)settlementMarker!.update(presentation,markerFrame,
+    camera,renderer.domElement,Array.from(document.querySelectorAll<HTMLElement>('header,#panel,#breadcrumbs,#timeline,.view-caption,.view-actions,footer,#compat-notice,#hover,#enter-vr,dialog[open]')));
+  else settlementMarker?.hide();
+  settlementMarker?.updateSymbols(symbols,markerFrame);
+  if(annual)annualCohortMarker!.update(annual,markerFrame,camera,renderer.domElement,
+    Array.from(document.querySelectorAll<HTMLElement>('header,#panel,#breadcrumbs,#timeline,.view-caption,.view-actions,footer,#compat-notice,#hover,#enter-vr,dialog[open]')));
+  else{annualCohortMarker?.dispose();annualCohortMarker=null;}
+}
+function focusAnnualCohortIllustration(presentation:AtlasAnnualCohortMarkerPresentation){
+  const context=settlementMarkerContext(),current=civilizationObservations.annualCohortIllustrationPresentation(context);
+  if(!context||!current||current.token!==presentation.token||current.annualTransportSha256!==presentation.annualTransportSha256||
+    current.recordSha256!==presentation.recordSha256||settlementMarkerRenderer!==planetTiles){clearSettlementMarker();return;}
+  $('panel').classList.remove('collapsed');$('collapse').setAttribute('aria-expanded','true');
+  if(!civilizationObservations.focusAnnualCohortIllustration($('panel-content'),context,current)){
+    panel(true);const latest=settlementMarkerContext(),fresh=civilizationObservations.annualCohortIllustrationPresentation(latest);
+    if(latest&&fresh&&fresh.token===current.token&&fresh.annualTransportSha256===current.annualTransportSha256&&fresh.recordSha256===current.recordSha256)
+      civilizationObservations.focusAnnualCohortIllustration($('panel-content'),latest,fresh);
   }
 }
 function updateSpace() {
@@ -3472,7 +3709,6 @@ function prewarmGalaxy(id: string) {
     .catch(error=>console.warn('Galaxy preparation unavailable',error));
 }
 function updateNavigationVisibility() {
-  systemMarkers?.update(innerHeight,renderer.getPixelRatio());
   if (state.level === 'universe' && !renderer.xr.isPresenting) {
     const focal=innerHeight/(2*Math.tan(camera.fov*Math.PI/360));
     const detailed=viewMode==='state'?galaxyGlyphs.filter(g=>g.group.visible).reduce<GalaxyGlyph|null>((best,g)=>
@@ -3815,6 +4051,7 @@ function updateOpticalStarPoints(){
   }
 }
 async function focusBody(body: Body, keepPose = false) {
+  clearSettlementMarker();
   // A direct URL can supply a body from a separately generated system record.
   // Use the resident catalogue object so flight, render and geology share it.
   body=bodyById(body.id)||body;
@@ -3829,6 +4066,7 @@ async function focusBody(body: Body, keepPose = false) {
   const token = ++bodyFocusToken,
     sys = state.sys!;
   if (!residentSystem) return;
+  if(followedPlanetId&&followedPlanetId!==body.id)followedPlanetId=null;
   const started = performance.now(),
     focusDuration =
       renderer.xr.isPresenting ||
@@ -3836,13 +4074,14 @@ async function focusBody(body: Body, keepPose = false) {
         ? 0
         : 1800;
   if (!keepPose) {
+    // Explicit focus retires the previous flight target and held input before
+    // the new body is committed; automatic crossings keep their flight state.
+    autopilot=null;flightCruise=false;flightAim=null;
+    planetLook=null;approachAltitude=null;clearFlightKeys();
     ready = false;
     journey = {
       ...journey,
       active: true,
-  civilizationObservations.syncContext(null,seed);
-  speciesCompositions.syncContext(null);
-  speciesAssociations.syncContext(null);
       phase: "focus",
       from: state.level,
       to: "body",
@@ -3933,13 +4172,168 @@ async function focusBody(body: Body, keepPose = false) {
   );
   announce('Physical scale · continuous planetary terrain and system flight');
   breadcrumbs();
-  panel();
+  panel(keepPose);
   persist();
   if (body.kind !== "star" && solidAtFocus)
     try {
       const data = await job("surface", { body, width: 1024, segments: 192 });
       if (
         token !== bodyFocusToken ||
+        state.body?.id !== body.id ||
+        !residentSystem
+      )
+        return;
+      replaceTerrain(mesh, body, data);
+      surfaceInfo = data;
+      surfaceMesh = mesh as typeof surfaceMesh;
+      detailedBody = { mesh, body };
+      restartPlanetTiles();
+    } catch (e) {
+      announce(
+        "The system remains available; terrain detail could not be prepared.",
+      );
+    }
+  if (!keepPose) {
+    await new Promise((r) =>
+      setTimeout(r, Math.max(0, focusDuration - (performance.now() - started))),
+    );
+    if (token === bodyFocusToken) {
+      ready = true;
+      journey.active = false;
+      journey.phase = "idle";
+      journey.completed++;
+      controls.enabled = !flight && !renderer.xr.isPresenting;
+    }
+  }
+}
+function unfocusBody(keepPose: boolean, selectedBodyId?:string) {
+  civilizationObservations.syncContext(null,seed);
+  speciesCompositions.syncContext(null);
+  speciesAssociations.syncContext(null);
+  surfaceJourney=null;startCruiseAfterLook=false;
+  planetLook = null;
+  disposePlanetTiles();
+  orbitAssist = null;
+  // Automatic distance unfocus keeps a running low-orbit approach continuous.
+  // Breadcrumb exits intentionally discard that target.
+  if (!keepPose) approachAltitude = null;
+  bodyFocusToken++;
+  const sys = state.sys!;
+  rescaleSystem(systemLayout(sys, 'physical').records[sys.stars[0].id].orbitScale);
+  state = {
+    level: "system",
+    galaxy: state.galaxy,
+    coords: state.coords,
+    ref: state.ref,
+    sys,
+  };
+  surfaceInfo = null;
+  surfaceMesh = null;
+  refiningSurface = false;
+  selected = selectedBodyId??(followedPlanetId&&sys.planets.some(p=>p.id===followedPlanetId)?followedPlanetId:null);
+  delete root.userData.focusRadius;
+  controls.minDistance = systemUnit * 1000;
+  root.userData.viewRadius = 15;
+  if (!keepPose) {
+    // A breadcrumb exit is deliberate: do not re-focus the nearby body next frame.
+    flight = false; autopilot = null; flightAim = null;
+    controls.enabled = !renderer.xr.isPresenting;
+    rebaseSystem(new THREE.Vector3());
+    const to = new THREE.Vector3(15, 12, 25);
+    homePos.copy(to);
+    homeTarget.set(0, 0, 0);
+    if (renderer.xr.isPresenting) vr?.reset();
+    else
+      tween = {
+        from: camera.position.clone(),
+        to,
+        targetFrom: controls.target.clone(),
+        targetTo: new THREE.Vector3(),
+        start: performance.now(),
+        duration: 1800,
+        logarithmic: true,
+      };
+  }
+  caption(
+    "04 / STELLAR SYSTEM",
+    sys.name,
+    "Fly between worlds or focus a planet while keeping the surrounding system.",
+    [],
+  );
+  breadcrumbs();
+  panel();
+  persist();
+}
+
+function bodyById(id: string) {
+  return state.sys
+    ? [...state.sys.stars, ...state.sys.planets, ...state.sys.moons].find(
+        (b) => b.id === id,
+      )
+    : undefined;
+}
+function followedPlanet():Body|undefined {
+  return state.sys?.planets.find(body=>body.id===followedPlanetId);
+}
+function planetBiosphereMilestones(history:ReturnType<typeof biosphereHistoryFor>,formationNs:Ns,beforeNs:Ns) {
+  return history.events.filter(event=>event.kind==='lineage-origin'||event.kind==='budding-speciation'||event.kind==='extinction')
+    .map(event=>({id:event.id,label:`${event.kind==='lineage-origin'?'Lineage origin':event.kind==='budding-speciation'?'Speciation':'Extinction'} · ${event.label}`,dateNs:formationNs+BigInt(event.dateMyr)*1_000_000n*YEAR_NS}))
+    .filter(event=>event.dateNs<beforeNs);
+}
+function planetFollowEvents(sys:StarSystem,body:Body):[string,Ns][] {
+  const entry=lifecycleFor(sys,body);
+  if(entry.kind==='star')return [];
+  const events:[string,Ns][]=[['Formation begins',entry.lc.formationNs],['Solid ground',entry.lc.coolingNs]];
+  if(entry.lc.oceanNs!==null)events.push(['Ocean begins',entry.lc.oceanNs]);
+  const history=biosphereHistoryFor(seed,body.id,body,entry.lc);
+  const atAge=(myr:number)=>entry.lc.formationNs+BigInt(myr)*1_000_000n*YEAR_NS;
+  const lifeEndsAt=entry.lc.engulfedNs!==null&&entry.lc.engulfedNs<entry.starLc.giantNs?entry.lc.engulfedNs:entry.starLc.giantNs;
+  if(history.microbialMyr!==null&&atAge(history.microbialMyr)<lifeEndsAt)events.push(['First microbes',atAge(history.microbialMyr)]);
+  for(const [label,kind] of [['First plants','plant'],['First animals','animal']] as const){
+    const first=Math.min(...history.species.filter(s=>kind==='animal'?s.kind==='animal':s.kind!=='animal').map(s=>s.birthMyr));
+    if(Number.isFinite(first)&&atAge(first)<lifeEndsAt)events.push([label,atAge(first)]);
+  }
+  events.push(...planetBiosphereMilestones(history,entry.lc.formationNs,lifeEndsAt).map(event=>[`Biosphere · ${event.label}`,event.dateNs] as [string,Ns]));
+  events.push(['Host becomes giant',entry.starLc.giantNs],['Host becomes remnant',entry.starLc.remnantNs]);
+  if(entry.lc.engulfedNs!==null)events.push(['Planet engulfed',entry.lc.engulfedNs]);
+  return events.filter(([,t])=>entry.lc.engulfedNs===null||t<=entry.lc.engulfedNs)
+    .sort((a,b)=>a[1]<b[1]?-1:a[1]>b[1]?1:0);
+}
+function followPlanetFromFormation(body:Body){
+  if(body.kind!=='planet'||!state.sys)return;
+  const entry=lifecycleFor(state.sys,body);
+  if(entry.kind==='star')return;
+  followedPlanetId=body.id;selected=body.id;
+  seekDate(entry.lc.formationNs);
+  if(state.sys&&state.level==='system')void focusBody(body);
+  tier='historical';updateDateUI();panel();persist();
+  announce(`Following ${body.name} from formation. Use Play or Next milestone to move through its history.`);
+}
+function nextPlanetMilestoneGroup(events:readonly [string,bigint][]){
+  const next=events.find(([,date])=>date>epoch);
+  return next?events.filter(([,date])=>date===next[1]):[];
+}
+function nextPlanetMilestone(){
+  const body=followedPlanet();if(!body||!state.sys)return;
+  const events=nextPlanetMilestoneGroup(planetFollowEvents(state.sys,body)),event=events[0];
+  if(!event){announce('This model specifies no later milestone or destruction for this planet.');return;}
+  seekWorldHistoryDate(event[1]);
+  if(epoch!==event[1]){
+    const alternate=alternateFuture();
+    if(alternate&&event[1]>alternate.endDateNs)announce(`${alternate.name} reaches its illustrative timeline limit here.`);
+    return;
+  }
+  announce(`${body.name}: ${events.map(([label])=>label).join(' · ')} at ${readableYears(event[1])} after the Big Bang.`);
+}
+function stopPlanetFollow(){
+  const content=$('panel-content'),saved=captureHistoryUi(content,content);
+  const stopButtonHadFocus=document.activeElement instanceof HTMLElement&&document.activeElement.id==='stop-planet-follow';
+  followedPlanetId=null;panel();restoreHistoryUi(content,content,saved);
+  // The focused stop control is removed when following ends; move focus to its
+  // replacement so keyboard users remain in the same history section.
+  if(stopButtonHadFocus)content.querySelector<HTMLElement>('#follow-planet')?.focus({preventScroll:true});
+  persist();announce('Planet follow ended.');
+}
 function worldHistoryBody():Body|undefined {
   return state.level==='body'?state.body:state.level==='system'&&selected?bodyById(selected):undefined;
 }
@@ -4049,144 +4443,50 @@ function refreshSelectedWorldHistory(){
   bindWorldHistoryPanel(refreshed);
   restoreHistoryUi(content,refreshed,saved);
 }
-        state.body?.id !== body.id ||
-        !residentSystem
-      )
-        return;
-      replaceTerrain(mesh, body, data);
-      surfaceInfo = data;
-      surfaceMesh = mesh as typeof surfaceMesh;
-      detailedBody = { mesh, body };
-      restartPlanetTiles();
-    } catch (e) {
-      announce(
-        "The system remains available; terrain detail could not be prepared.",
-      );
-    }
-  if (!keepPose) {
-    await new Promise((r) =>
-      setTimeout(r, Math.max(0, focusDuration - (performance.now() - started))),
-    );
-    if (token === bodyFocusToken) {
-      ready = true;
-      journey.active = false;
-      journey.phase = "idle";
-      journey.completed++;
-      controls.enabled = !flight && !renderer.xr.isPresenting;
-    }
+function datedPopulationPanel(level:'galaxy'|'sector'):string {
+  const population=space?.populationAt(epoch)||[];
+  const nextPopulation=population.length?undefined:space?.nextPopulationBirthAfter(epoch);
+  const chosenPopulation=space?.findPopulation(selected||'',epoch),limit=level==='galaxy'?32:16;
+  let html=`<section id="dated-population" data-level="${level}" data-galaxy="${esc(state.galaxy!.id)}" tabindex="-1" aria-label="Dated stellar population">`;
+  if(chosenPopulation)html+=`<h3>Selected dated star</h3><div class="code">${esc(chosenPopulation.id)}</div><p>Lifespan ${esc(readableLifetime(chosenPopulation.birthNs,chosenPopulation.deathNs))}</p><button data-dated-star-visit="${esc(chosenPopulation.id)}" class="explore">Visit this star ↗</button><p class="subtle">${level==='galaxy'?'This population point has a dated location and lineage. Its planetary system is unresolved.':'This population point has no resolved planetary system.'}</p>`;
+  if(level==='galaxy'||population.length)html+=`<h3>${level==='galaxy'?'Stars alive at this date':'Other dated stars'} · ${population.length}</h3>${population.slice(0,limit).map(star=>item(star.id,`Dated star ${star.id.split('/').at(-2)}`,`Lifespan ${readableLifetime(star.birthNs,star.deathNs)}`,star.color,star.id===selected)).join('')}${level==='galaxy'&&population.length>32?'<p class="subtle">First 32 listed. Select other stars in the spatial view.</p>':''}`;
+  if(nextPopulation)html+=`<button id="next-dated-star">Go to next stellar birth · ${esc(readableYears(nextPopulation.birthNs))}</button>`;
+  return html+'</section>';
+}
+function bindDatedPopulation(scope:HTMLElement){
+  for(const button of scope.querySelectorAll<HTMLButtonElement>('[data-select]')){
+    const id=button.dataset.select!;
+    button.onclick=()=>select(id);
+    button.ondblclick=()=>{select(id);visitDatedStar(id);};
+  }
+  for(const button of scope.querySelectorAll<HTMLButtonElement>('[data-dated-star-visit]')){
+    const id=button.dataset.datedStarVisit!;
+    button.onclick=()=>visitDatedStar(id);
+  }
+  const next=scope.querySelector<HTMLButtonElement>('#next-dated-star');
+  if(next)next.onclick=()=>{const star=space?.nextPopulationBirthAfter(epoch);if(star){seekDate(star.birthNs);const alternate=alternateFuture();if(epoch===star.birthNs&&(!alternate||alternate.stateAt(epoch)==='ordinary-expansion'))select(star.id);}};
+}
+function refreshDatedPopulation(){
+  if((state.level!=='galaxy'&&state.level!=='sector')||journey.active||!space)return;
+  const level=state.level,content=$('panel-content'),prior=content.querySelector<HTMLElement>('#dated-population');
+  if(!prior||prior.dataset.level!==level||prior.dataset.galaxy!==state.galaxy?.id)return;
+  const template=document.createElement('template');template.innerHTML=datedPopulationPanel(level);
+  const refreshed=template.content.firstElementChild as HTMLElement;
+  if(prior.isEqualNode(refreshed))return;
+  const saved=captureHistoryUi(content,prior);
+  prior.replaceWith(refreshed);bindDatedPopulation(refreshed);
+  restoreHistoryUi(content,refreshed,saved);
+  if(saved.focusKey&&!refreshed.contains(document.activeElement)){
+    refreshed.focus({preventScroll:true});content.scrollTop=saved.scrollTop;
   }
 }
-function unfocusBody(keepPose: boolean) {
-  surfaceJourney=null;startCruiseAfterLook=false;
-  planetLook = null;
-  disposePlanetTiles();
-  orbitAssist = null;
-  // Automatic distance unfocus keeps a running low-orbit approach continuous.
-  // Breadcrumb exits intentionally discard that target.
-  if (!keepPose) approachAltitude = null;
-  bodyFocusToken++;
-  const sys = state.sys!;
-  rescaleSystem(systemLayout(sys, 'physical').records[sys.stars[0].id].orbitScale);
-  state = {
-    level: "system",
-    galaxy: state.galaxy,
-    coords: state.coords,
-    ref: state.ref,
-    sys,
-  };
-  surfaceInfo = null;
-  surfaceMesh = null;
-  refiningSurface = false;
-  selected = followedPlanetId&&sys.planets.some(p=>p.id===followedPlanetId)?followedPlanetId:null;
-  delete root.userData.focusRadius;
-  controls.minDistance = systemUnit * 1000;
-  root.userData.viewRadius = 15;
-  if (!keepPose) {
-    // A breadcrumb exit is deliberate: do not re-focus the nearby body next frame.
-    flight = false; autopilot = null; flightAim = null;
-    controls.enabled = !renderer.xr.isPresenting;
-    rebaseSystem(new THREE.Vector3());
-    const to = new THREE.Vector3(15, 12, 25);
-    homePos.copy(to);
-    homeTarget.set(0, 0, 0);
-    if (renderer.xr.isPresenting) vr?.reset();
-    else
-      tween = {
-        from: camera.position.clone(),
-        to,
-        targetFrom: controls.target.clone(),
-        targetTo: new THREE.Vector3(),
-        start: performance.now(),
-        duration: 1800,
-        logarithmic: true,
-      };
-  }
-  caption(
-    "04 / STELLAR SYSTEM",
-    sys.name,
-    "Fly between worlds or focus a planet while keeping the surrounding system.",
-    [],
-  );
-  breadcrumbs();
-  clearSettlementMarker();
-  panel();
-  persist();
-}
-
-function bodyById(id: string) {
-  return state.sys
-    ? [...state.sys.stars, ...state.sys.planets, ...state.sys.moons].find(
-        (b) => b.id === id,
-      )
-    : undefined;
-}
-function followedPlanet():Body|undefined {
-  return state.sys?.planets.find(body=>body.id===followedPlanetId);
-}
-function planetFollowEvents(sys:StarSystem,body:Body):[string,Ns][] {
-  const entry=lifecycleFor(sys,body);
-  if(entry.kind==='star')return [];
-  const events:[string,Ns][]=[['Formation begins',entry.lc.formationNs],['Solid ground',entry.lc.coolingNs]];
-  if(entry.lc.oceanNs!==null)events.push(['Ocean begins',entry.lc.oceanNs]);
-  const history=biosphereHistoryFor(seed,body.id,body,entry.lc);
-  const atAge=(myr:number)=>entry.lc.formationNs+BigInt(myr)*1_000_000n*YEAR_NS;
-  if(history.microbialMyr!==null)events.push(['First microbes',atAge(history.microbialMyr)]);
-  for(const [label,kind] of [['First plants','plant'],['First animals','animal']] as const){
-    const first=Math.min(...history.species.filter(s=>kind==='animal'?s.kind==='animal':s.kind!=='animal').map(s=>s.birthMyr));
-    if(Number.isFinite(first))events.push([label,atAge(first)]);
-  }
-  events.push(['Host becomes giant',entry.starLc.giantNs],['Host becomes remnant',entry.starLc.remnantNs]);
-  if(entry.lc.engulfedNs!==null)events.push(['Planet engulfed',entry.lc.engulfedNs]);
-  return events.filter(([,t])=>entry.lc.engulfedNs===null||t<=entry.lc.engulfedNs)
-    .sort((a,b)=>a[1]<b[1]?-1:a[1]>b[1]?1:0);
-}
-function followPlanetFromFormation(body:Body){
-  if(body.kind!=='planet'||!state.sys)return;
-  const entry=lifecycleFor(state.sys,body);
-  if(entry.kind==='star')return;
-  followedPlanetId=body.id;selected=body.id;
-  seekDate(entry.lc.formationNs);
-  if(state.sys&&state.level==='system')void focusBody(body);
-  tier='historical';updateDateUI();panel();persist();
-  announce(`Following ${body.name} from formation. Use Play or Next milestone to move through its history.`);
-}
-function nextPlanetMilestone(){
-  const body=followedPlanet();if(!body||!state.sys)return;
-  const event=planetFollowEvents(state.sys,body).find(([,t])=>t>epoch);
-  if(!event){announce('This model specifies no later milestone or destruction for this planet.');return;}
-  seekDate(event[1]);
-  announce(`${body.name}: ${event[0]} at ${readableYears(event[1])} after the Big Bang.`);
-}
-function stopPlanetFollow(){followedPlanetId=null;panel();persist();announce('Planet follow ended.');}
 function worldHistoryPanel(sys: StarSystem, body: Body): string {
   const entry=lifecycleFor(sys,body);
   if(entry.kind==='star')return '';
   const snapshot=planetSnapshotFor(sys,body,epoch);
   const stage=snapshot.state.stage;
   const environment=snapshot.environment;
-  const bio=stage==='molten'||stage==='solid'
-    ? snapshot.biosphere()
-    : null;
+  const bio=snapshot.biosphere();
   const plants=bio?.species.filter(s=>s.kind!=='animal').length||0;
   const animals=bio?.species.filter(s=>s.kind==='animal').length||0;
   const events: [string,bigint][]=[
@@ -4194,27 +4494,31 @@ function worldHistoryPanel(sys: StarSystem, body: Body): string {
     ['Molten world',entry.lc.formationNs],
     ['Solid ground',entry.lc.coolingNs],
   ];
+  let lineageMilestones:ReturnType<typeof planetBiosphereMilestones>=[];
   if(entry.lc.oceanNs!==null)events.push(['Ocean begins',entry.lc.oceanNs]);
   const profile=profileFromPhysicalProperties(body,'main-sequence');
   if(profile!=='airless'){
     const world=biosphereHistoryFor(seed,body.id,body,entry.lc);
     const atAge=(myr:number)=>entry.lc.formationNs+BigInt(myr)*1_000_000n*YEAR_NS;
-    if(world.microbialMyr!==null)events.push(['First microbes',atAge(world.microbialMyr)]);
+    const lifeEndsAt=entry.lc.engulfedNs!==null&&entry.lc.engulfedNs<entry.starLc.giantNs?entry.lc.engulfedNs:entry.starLc.giantNs;
+    if(world.microbialMyr!==null&&atAge(world.microbialMyr)<lifeEndsAt)events.push(['First microbes',atAge(world.microbialMyr)]);
     const firstPlant=Math.min(...world.species.filter(s=>s.kind!=='animal').map(s=>s.birthMyr));
     const firstAnimal=Math.min(...world.species.filter(s=>s.kind==='animal').map(s=>s.birthMyr));
-    if(Number.isFinite(firstPlant))events.push(['First plants',atAge(firstPlant)]);
-    if(Number.isFinite(firstAnimal))events.push(['First animals',atAge(firstAnimal)]);
+    if(Number.isFinite(firstPlant)&&atAge(firstPlant)<lifeEndsAt)events.push(['First plants',atAge(firstPlant)]);
+    if(Number.isFinite(firstAnimal)&&atAge(firstAnimal)<lifeEndsAt)events.push(['First animals',atAge(firstAnimal)]);
+    lineageMilestones=planetBiosphereMilestones(world,entry.lc.formationNs,lifeEndsAt);
   }
   events.push(['Reference date',CATALOGUE_EPOCH_NS]);
   const following=followedPlanetId===body.id;
   const followEvents=body.kind==='planet'?planetFollowEvents(sys,body):[];
-  const nextEvent=followEvents.find(([,t])=>t>epoch);
+  const nextEvents=nextPlanetMilestoneGroup(followEvents);
   return `<details class="world-history" open><summary>Formation & life</summary>
     <p class="subtle">At this date: <strong>${esc(stage.replace('-', ' '))}</strong> · biosphere: <strong>${esc(bio?.stage||'not yet present')}</strong><br>
     ${plants} living plant species · ${animals} living animal species.<br>
     Host star: ${esc(environment.starStage.replace('-', ' '))} · estimated temperature: ${environment.estimatedTemperatureK===null?'unresolved':`${Math.round(environment.estimatedTemperatureK)} K`} · global ocean: ${environment.oceanAvailable?'present':'absent'} · dated habitat: ${environment.biosphereSuitable?'suitable':'unsuitable'}. ${environment.biosphereSuitable?'Animals and plants appear near walkable ground where the local habitat supports them.':'The procedural climate or water gate excludes visible life at this date.'}</p>
     <div class="mini-buttons">${events.filter(([,t])=>entry.lc.engulfedNs===null||t<entry.lc.engulfedNs).map(([label,t])=>`<button type="button" data-history-date="${t}">${esc(label)}<small>${esc(readableYears(t))}</small></button>`).join('')}</div>
-    ${body.kind==='planet'?`<div class="mini-buttons"><button id="follow-planet">Follow from formation</button>${following?`<button id="next-planet-event">Next milestone${nextEvent?`: ${esc(nextEvent[0])}`:''}</button><button id="stop-planet-follow">Stop following</button>`:''}</div><p class="subtle">${following?`Following this planet · ${esc(stage)} at ${esc(readableYears(epoch))}. `:''}${entry.lc.engulfedNs===null?'No destruction date is specified for this planet.':`Engulfment: ${esc(readableYears(entry.lc.engulfedNs))}.`}</p>`:''}
+    ${lineageMilestones.length?`<details><summary>Evolution history · ${lineageMilestones.length} modeled lineage events</summary><p class="subtle">Procedural lineage origins, speciation and modeled extinctions, mapped from planet age to Atlas time. These origin events do not guarantee that climate permits visible life at that date.</p><div class="mini-buttons">${lineageMilestones.map(event=>`<button type="button" data-history-date="${event.dateNs}" data-biosphere-event="${esc(event.id)}" title="${esc(event.id)}">${esc(event.label)}<small>${esc(readableYears(event.dateNs))}</small></button>`).join('')}</div></details>`:''}
+    ${body.kind==='planet'?`<div class="mini-buttons"><button id="follow-planet">Follow from formation</button>${following?`<button id="next-planet-event">Next milestone${nextEvents.length?`: ${esc(nextEvents.map(([label])=>label).join(' · '))}`:''}</button><button id="stop-planet-follow">Stop following</button>`:''}</div><p class="subtle">${following?`Following this planet · ${esc(stage)} at ${esc(readableYears(epoch))}. `:''}${entry.lc.engulfedNs===null?'No destruction date is specified for this planet.':`Engulfment: ${esc(readableYears(entry.lc.engulfedNs))}.`}</p>`:''}
     <p class="subtle">These formation and biosphere dates are procedural scenarios, not a calibrated planetary history.</p>
     ${civilizationObservations.html({universeSeed:seed,bodyAddress:formatAddress(bodyAddressFor(sys,body)),dateNs:epoch,versions:civilizationWorldVersions(),focused:state.level==='body'&&!journey.active&&!renderer.xr.isPresenting})}
     ${speciesCompositions.html({universeSeed:seed,bodyAddress:formatAddress(bodyAddressFor(sys,body)),dateNs:epoch})}
@@ -4223,11 +4527,34 @@ function worldHistoryPanel(sys: StarSystem, body: Body): string {
 function universeTravelPanel(){
   return `<div class="mini-buttons"><button id="toggle-flight">${flight?'Stop flight':'Fly freely'}</button><button id="fly-target" ${selected?'':'disabled'}>Fly to selection</button><button id="fly-outward">Fly outward</button><button id="play">${timeRunning()?'Pause time':flight?'Resume time (1×)':'Play time'}</button></div><p class="subtle">Drag to look · WASD travel · Q/E down/up · wheel adjusts speed · Shift boosts · Esc stops.</p><div class="mini-buttons"><button id="fly-forward">Hold: fly forward</button></div>`;
 }
+function releasePointerForward(){
+  if(!touchForwardHeld)return;
+  touchForwardHeld=false;
+  releaseForwardIfIdle();
+}
+function bindFlyForward(){
+  const forward=$('fly-forward');if(!forward)return;
+  const start=(restoreFocus=false)=>{
+    const starting=!flight;
+    if(starting)toggleFlight();
+    if(!flight)return false;
+    flightKeys.add('w');
+    if(starting&&restoreFocus)$('fly-forward')?.focus({preventScroll:true});
+    return true;
+  };
+  forward.onpointerdown=()=>{touchForwardHeld=start();};
+  forward.onpointerup=forward.onpointercancel=releasePointerForward;
+  forward.onkeydown=e=>{
+    if((e.key!==' '&&e.key!=='Enter')||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    e.preventDefault();
+    if(e.repeat||keyboardForwardHeld!==null)return;
+    if(start(true))keyboardForwardHeld=e.key;
+  };
+}
 function bindUniverseTravel(){
   bind('toggle-flight',toggleFlight);bind('fly-target',beginTargetFlight);bind('fly-outward',flyOutward);
   bind('play',toggleTime);
-  const forward=$('fly-forward');
-  if(forward){forward.onpointerdown=()=>{if(!flight)toggleFlight();touchForwardHeld=true;flightKeys.add('w');};forward.onpointerup=forward.onpointercancel=()=>{touchForwardHeld=false;flightKeys.delete('w');};}
+  bindFlyForward();
 }
 function starTrackerPanel(star:PrimordialStar|undefined){
   if(!star)return '';
@@ -4256,6 +4583,9 @@ function panelFocusKey(element:Element){
 }
 function panel(preserveBodyState=false) {
   const content = $("panel-content");
+  civilizationObservations.syncContext(civilizationHistoryContext(true),seed);
+  speciesCompositions.syncContext(civilizationHistoryContext());
+  speciesAssociations.syncContext(civilizationHistoryContext());
   $("panel-kicker").textContent =
     state.level === "body" ? "WORLD INSPECTOR" : "EXPLORER";
   let html = "";
@@ -4278,6 +4608,7 @@ function panel(preserveBodyState=false) {
         ${alive.length?`<h3>First stars · ${alive.length}</h3>${alive.slice(0,24).map(star=>item(star.id,`First star ${star.id.split('/').at(-2)}`,`Lifespan ${readableLifetime(star.birthNs,star.deathNs)}`,'#d4dfff',star.id===selected)).join('')}${alive.length>24?'<p class="subtle">First 24 listed. More stars appear in the spatial view.</p>':''}`:'<p class="subtle">No first star is alive at this exact date. Move the fine time control forward.</p>'}
         <p class="subtle">First-star positions are stable comoving proxies near later galaxies. They do not represent measured orbits or resolved planetary systems. T = thousand, M = million, B = billion, Tr = trillion years.</p>`;
       content.innerHTML=html;
+      appendUniverseCivilizationEvents(content);
       for(const btn of content.querySelectorAll<HTMLButtonElement>('[data-select]')){
         btn.onclick=()=>select(btn.dataset.select!);
         btn.ondblclick=()=>{select(btn.dataset.select!);void explore();};
@@ -4295,6 +4626,7 @@ function panel(preserveBodyState=false) {
         ${facts([['Transition',readableYears(BigInt(alternate.parameters.transitionYears)*YEAR_NS)],['Scenario limit',readableYears(BigInt(alternate.parameters.scenarioEndYears)*YEAR_NS)]])}
         <p class="subtle">${esc(alternate.validity)} ${esc(alternate.uncertainty)}</p>
         <p class="subtle">This branch is an explanatory projection. Galaxy and local-system physics remain the baseline model before the transition; the projected fate has no calibrated structure simulation.</p>`;
+      appendUniverseCivilizationEvents(content);
       bindUniverseTravel();bindStarTracker();return;
     }
     const future=futureStageAt(epoch);
@@ -4310,6 +4642,7 @@ function panel(preserveBodyState=false) {
         ${universeTravelPanel()}${starTrackerPanel(firstStarById(firstStarFocus))}
         <p>${esc(meaning[future])}</p><p class="subtle">Scenario: continued expansion with constant dark energy. Local stars and planets still follow their own lifecycle queries.</p>`;
       content.innerHTML+=`<h3>Surviving galaxies · ${surviving.length}</h3>${surviving.map(g=>item(g.id,g.name,g.type,'#91adc3',g.id===selected)).join('')}`;
+      appendUniverseCivilizationEvents(content);
       for(const btn of content.querySelectorAll<HTMLButtonElement>('[data-select]')){
         btn.onclick=()=>select(btn.dataset.select!);
         btn.ondblclick=()=>{select(btn.dataset.select!);void explore();};
@@ -4341,9 +4674,15 @@ function panel(preserveBodyState=false) {
         .map((g) => item(g.id, g.name, g.type, "#b4d5ef", g.id === selected))
         .join("");
     if(!existingGalaxies.length){
-      const nextGalaxy=catalogue.map(g=>({g,birth:galaxyLifecycleFor(g).birthNs}))
-        .filter(entry=>entry.birth>epoch).sort((a,b)=>a.birth<b.birth?-1:1)[0];
-      if(nextGalaxy)html+=`<p class="subtle">No catalogue galaxy has formed at this date.</p><button id="next-galaxy">Go to first galaxy formation · ${esc(readableYears(nextGalaxy.birth))}</button>`;
+      if(viewMode==='observed'){
+        html+='<p class="subtle">No catalogue galaxy is currently visible under the approximate light-cone, horizon and brightness model.</p><button type="button" id="show-state-galaxies">Show State mode at the same date</button>';
+      }else{
+        const nextGalaxy=catalogue.map(g=>({g,birth:galaxyLifecycleFor(g).birthNs}))
+          .filter(entry=>entry.birth>epoch).sort((a,b)=>a.birth<b.birth?-1:1)[0];
+        html+=nextGalaxy
+          ? `<p class="subtle">No catalogue galaxy is present at this State date; the next catalogue galaxy has not yet formed.</p><button type="button" id="next-galaxy">Go to next catalogue galaxy formation · ${esc(readableYears(nextGalaxy.birth))}</button>`
+          : '<p class="subtle">No catalogue galaxy is present at this State date, and the catalogue contains no later galaxy formation date.</p>';
+      }
     }
   }
   if (state.level === "galaxy") {
@@ -4364,7 +4703,7 @@ function panel(preserveBodyState=false) {
         ["X centre", fmt(region[0] * 32 + 16, 0) + " ly"],
         ["Y centre", fmt(region[1] * 32 + 16, 0) + " ly"],
         ["Z centre", fmt(region[2] * 32 + 16, 0) + " ly"],
-      ])}<div class="layer-control"><button id="layer-down">−</button><span>Vertical layer ${region[1]}</span><button id="layer-up">+</button></div><button id="explore" class="explore">Approach this region ↗</button>`;
+      ])}<div class="layer-control"><button id="layer-down">−</button><span>Vertical layer ${region[1]}</span><button id="layer-up">+</button></div><button id="approach-region" class="explore">Approach this region ↗</button>`;
     } else
       html +=
         '<button class="explore" id="suggest-sector">Approach a populated region ↗</button>';
@@ -4382,11 +4721,7 @@ function panel(preserveBodyState=false) {
         ],
       ]) +
       `<p class="subtle">This procedural lineage has ${lineage.primordialEnded} ended first-star precursors, ${lineage.historicalAlive} active older stars and ${lineage.futureAlive} active post-reference stars at this date. Its enrichment proxy is ${Math.round(lineage.enrichmentProxy*100)}%.</p>`;
-    const population=space?.populationAt(epoch)||[];
-    const nextPopulation=population.length?undefined:space?.nextPopulationBirthAfter(epoch);
-    const chosenPopulation=space?.findPopulation(selected||'',epoch);
-    if(chosenPopulation)html+=`<h3>Selected dated star</h3><div class="code">${esc(chosenPopulation.id)}</div><p>Lifespan ${esc(readableLifetime(chosenPopulation.birthNs,chosenPopulation.deathNs))}</p><button id="explore" class="explore">Visit this star ↗</button><p class="subtle">This population point has a dated location and lineage. Its planetary system is unresolved.</p>`;
-    html+=`<h3>Stars alive at this date · ${population.length}</h3>${population.slice(0,32).map(star=>item(star.id,`Dated star ${star.id.split('/').at(-2)}`,`Lifespan ${readableLifetime(star.birthNs,star.deathNs)}`,star.color,star.id===selected)).join('')}${population.length>32?'<p class="subtle">First 32 listed. Select other stars in the spatial view.</p>':''}${nextPopulation?`<button id="next-dated-star">Go to next stellar birth · ${esc(readableYears(nextPopulation.birthNs))}</button>`:''}`;
+    html+=datedPopulationPanel('galaxy');
   }
   if (state.level === "sector") {
     const ref =
@@ -4411,12 +4746,7 @@ function panel(preserveBodyState=false) {
         item(r.id, r.name, "Stellar system", r.color, r.id === selected),
       )
       .join("");
-    const population=space?.populationAt(epoch)||[];
-    const nextPopulation=population.length?undefined:space?.nextPopulationBirthAfter(epoch);
-    const chosenPopulation=space?.findPopulation(selected||'',epoch);
-    if(chosenPopulation)html+=`<h3>Selected dated star</h3><div class="code">${esc(chosenPopulation.id)}</div><p>Lifespan ${esc(readableLifetime(chosenPopulation.birthNs,chosenPopulation.deathNs))}</p><button id="explore" class="explore">Visit this star ↗</button><p class="subtle">This population point has no resolved planetary system.</p>`;
-    if(population.length)html+=`<h3>Other dated stars · ${population.length}</h3>${population.slice(0,16).map(star=>item(star.id,`Dated star ${star.id.split('/').at(-2)}`,`Lifespan ${readableLifetime(star.birthNs,star.deathNs)}`,star.color,star.id===selected)).join('')}`;
-    else if(nextPopulation)html+=`<button id="next-dated-star">Go to next stellar birth · ${esc(readableYears(nextPopulation.birthNs))}</button>`;
+    html+=datedPopulationPanel('sector');
     if (sectorData!.refs.length > 120)
       html +=
         '<p class="subtle">First 120 listed. Select other systems directly in the spatial view.</p>';
@@ -4512,7 +4842,7 @@ function panel(preserveBodyState=false) {
       }
       const sites=surveys.get(surveyKey(state.body!));
       if(atmosphereHeightM(state.body!)>0)surfaceNav+=`<button id="horizon-assist">Atmospheric horizon assist: ${horizonAssist?'on':'off'}</button>`;
-      surfaceNav+=`<button id="surface-detail">Ground detail: ${surfaceDetail?'on':'off'}</button><button id="surface-lighting">Surface lighting: ${surfaceLightingEnabled?'detailed':'basic'}</button><button id="render-quality" title="Presentation only: cloud and scene resolution">Render quality: ${qualityMode==='auto'?`Auto (${RENDER_QUALITY[effectiveQuality()].label})`:RENDER_QUALITY[qualityMode].label}</button><button id="forest-detail">Trees: ${detailedForestEnabled?(forestAssetAttachment.diagnostics().loading?'loading…':'detailed'):'basic'}</button>${detailedForestEnabled&&forestAssetAttachment.diagnostics().error?'<p class="subtle">Detailed trees could not load. Basic trees remain available.</p><button id="forest-retry">Retry detailed trees</button>':''}<details id="surface-survey" ${surveyOpen?'open':''}><summary>Surface destinations</summary><p class="subtle">Find named sites on this world's existing terrain. Fly to a site, then choose Land and walk.</p>${sites?sites.map(s=>`<button data-surface-site="${esc(s.id)}" class="surface-site"><strong>${esc(s.name)}</strong><span>${esc(s.category)} · ${esc(s.biome)}<br>${fmt(s.elevationM,0)} m · slope ${fmt(s.slopeDeg,1)}°</span></button>`).join(''):`<button id="survey-surface" ${surveyPending.has(surveyKey(state.body!))?'disabled':''}>${surveyPending.has(surveyKey(state.body!))?'Surveying terrain…':'Survey surface'}</button>`}<p class="subtle">Ground materials show sand, soil, rock and snow. ${INLAND_RIVERS_UNAVAILABLE}</p></details>`;
+      surfaceNav+=`<button id="surface-detail">Ground detail: ${surfaceDetail?'on':'off'}</button><button id="surface-lighting">Surface lighting: ${surfaceLightingEnabled?'detailed':'basic'}</button><button id="render-quality" title="Presentation only: cloud and scene resolution">Render quality: ${qualityMode==='auto'?`Auto (${RENDER_QUALITY[effectiveQuality()].label})`:RENDER_QUALITY[qualityMode].label}</button><button id="forest-detail">Trees: ${detailedForestEnabled?(forestAssetAttachment.diagnostics().loading?'loading…':'detailed'):'basic'}</button>${detailedForestEnabled&&forestAssetAttachment.diagnostics().error?'<p class="subtle">Detailed trees could not load. Basic trees remain available.</p><button id="forest-retry">Retry detailed trees</button>':''}<details id="surface-survey" ${surveyOpen?'open':''}><summary>Surface destinations</summary><p class="subtle">Find named sites on this world's reference terrain. Fly to a site, then choose Land and walk.</p><p class="subtle">Survey measurements are independent of the selected date: LOD0 reference terrain, a 0 m sea datum, uncarved massif elevation/slope and default reference biome conditions.</p>${sites!==undefined?(sites.length?sites.map(s=>`<button data-surface-site="${esc(s.id)}" class="surface-site"><strong>${esc(s.name)}</strong><span>${esc(s.category)} · ${esc(s.biome)}<br>Reference terrain elevation: ${fmt(s.elevationM,0)} m · slope ${fmt(s.slopeDeg,1)}°</span></button>`).join(''):'<p class="subtle" role="status">Survey complete: no destination candidates were selected from the sampled reference terrain.</p>'):`<button id="survey-surface" ${surveyPending.has(surveyKey(state.body!))?'disabled':''}>${surveyPending.has(surveyKey(state.body!))?'Surveying terrain…':'Survey surface'}</button>`}<p class="subtle">Ground materials show sand, soil, rock and snow. ${INLAND_RIVERS_UNAVAILABLE}</p></details>`;
     }
     const nav = `<div class="mini-buttons"><button id="fly-target" ${selected ? "" : "disabled"}>Fly to selection</button><button id="fly-outward">Fly outward</button><button id="toggle-flight">${flight ? "Stop flight" : "Fly freely"}</button>${mapped ? '<button id="approach-star">Approach selected star</button>' : ""}${datedStar?'<button id="visit-dated-star">Visit dated star</button>':''}</div><p class="subtle">Flight: drag to look · WASD move · Q/E down/up · wheel adjusts speed · Shift boosts · Esc stops. Touch: hold Fly forward below.</p><div class="mini-buttons"><button id="fly-forward">Hold: fly forward</button></div>`;
     if (state.level === "galaxy" && mapped)
@@ -4527,6 +4857,17 @@ function panel(preserveBodyState=false) {
     "<br>" +
     VERSION +
     '</p><div class="mini-buttons"><button id="verify">Verify seed</button><button id="copy">Copy view link</button></div><input id="address" placeholder="System address: G001/C…/0" aria-label="System catalogue address" style="width:100%"><button id="find-address" style="width:100%;margin-top:7px">Go to address</button><div id="bookmarks"></div></details>';
+  const refreshingBody=preserveBodyState&&state.level==='body';
+  if(refreshingBody&&html===lastBodyPanelHtml)return;
+  lastBodyPanelHtml=state.level==='body'?html:null;
+  const scrollTop=content.scrollTop;
+  const focused=refreshingBody&&document.activeElement instanceof HTMLElement&&content.contains(document.activeElement)
+    ? document.activeElement:null;
+  const focusKey=focused?panelFocusKey(focused):null;
+  const detailsKey=(element:HTMLDetailsElement)=>element.id||element.querySelector('summary')?.textContent||'';
+  const detailsState=new Map(refreshingBody?Array.from(content.querySelectorAll('details'),element=>[detailsKey(element),element.open] as const):[]);
+  const address=refreshingBody?content.querySelector<HTMLInputElement>('#address'):null;
+  const addressState=address?{value:address.value,start:address.selectionStart,end:address.selectionEnd,direction:address.selectionDirection}:null;
   content.innerHTML = html;
   appendUniverseCivilizationEvents(content);
   if(refreshingBody){
@@ -4547,7 +4888,7 @@ function panel(preserveBodyState=false) {
   if(surveyElement)surveyElement.ontoggle=()=>{if(surveyElement.isConnected)surveyOpen=surveyElement.open;};
   for(const button of content.querySelectorAll<HTMLButtonElement>('[data-surface-site]'))button.onclick=()=>{
     const site=surveys.get(surveyKey(state.body!))?.find(s=>s.id===button.dataset.surfaceSite);
-    if(site){exploreTerrain(vec(site.direction));announce('Flying to '+site.name+' · '+site.biome+'. Choose Land and walk on arrival.');}
+    if(site&&exploreTerrain(vec(site.direction)))announce('Flying to '+site.name+' · '+site.biome+'. Choose Land and walk on arrival.');
   };
   content.scrollTop = 0;
   for (const btn of content.querySelectorAll<HTMLButtonElement>(
@@ -4557,15 +4898,14 @@ function panel(preserveBodyState=false) {
     btn.ondblclick = () => {
       select(btn.dataset.select!);
       void explore();
-  civilizationObservations.syncContext(civilizationHistoryContext(true),seed);
-  speciesCompositions.syncContext(civilizationHistoryContext());
-  speciesAssociations.syncContext(civilizationHistoryContext());
     };
   }
   bind("explore", () => void explore());
-  bind('find-animal-worlds',()=>void findAnimalPlanets());
-  bind('more-animal-worlds',()=>void findAnimalPlanets(true));
-  for(const button of content.querySelectorAll<HTMLButtonElement>('[data-animal-world]'))button.onclick=()=>void visitAnimalPlanet(button.dataset.animalWorld!);
+  const displayedRegion=state.level==='galaxy'&&region?[...region] as V3:null,regionGalaxy=state.galaxy;
+  bind('approach-region',()=>{
+    if(state.level==='galaxy'&&state.galaxy===regionGalaxy&&displayedRegion)void navigate('sector',{coords:displayedRegion});
+  });
+  bindAnimalWorldFinder(content);
   bind("toggle-flight", toggleFlight);
   bind("fly-target", beginTargetFlight);
   bind("fly-outward", flyOutward);
@@ -4580,18 +4920,9 @@ function panel(preserveBodyState=false) {
       });
   });
   bind('visit-dated-star',()=>{if(selected)visitDatedStar(selected);});
-  bind('next-dated-star',()=>{const star=space?.nextPopulationBirthAfter(epoch);if(star){seekDate(star.birthNs);select(star.id);}});
-  const forward = document.getElementById("fly-forward");
-      appendUniverseCivilizationEvents(content);
-  if (forward) {
-    forward.onpointerdown = (e) => {
-      if (!flight) toggleFlight();
-      touchForwardHeld = true;
-      flightKeys.add("w");
-    };
-    forward.onpointerup = () => flightKeys.delete("w");
-    forward.onpointercancel = () => flightKeys.delete("w");
-  }
+  const datedPopulation=content.querySelector<HTMLElement>('#dated-population');
+  if(datedPopulation)bindDatedPopulation(datedPopulation);
+  bindFlyForward();
 
   bind("toggle-context", () => {
     contextVisible = !contextVisible;
@@ -4600,10 +4931,18 @@ function panel(preserveBodyState=false) {
   });
   bind("suggest-sector", () => {
     region = [Math.floor((state.galaxy!.radiusLy * 0.16) / 32), 0, 0];
-      appendUniverseCivilizationEvents(content);
     panel();
   });
+  const emptyGalaxySeed=seed;
+  const stateModeButton=content.querySelector<HTMLButtonElement>('#show-state-galaxies');
+  const nextFormationButton=content.querySelector<HTMLButtonElement>('#next-galaxy');
+  bind('show-state-galaxies',()=>{
+    if(!stateModeButton?.isConnected||state.level!=='universe'||viewMode!=='observed'||seed!==emptyGalaxySeed)return;
+    viewMode='state';($('view-mode') as HTMLSelectElement).value=viewMode;
+    lastVisibilityEpoch=null;updateUniverseVisibility();panel();persist();
+  });
   bind('next-galaxy',()=>{
+    if(!nextFormationButton?.isConnected||state.level!=='universe'||viewMode!=='state'||seed!==emptyGalaxySeed)return;
     const next=catalogue.map(g=>galaxyLifecycleFor(g).birthNs).filter(t=>t>epoch).sort((a,b)=>a<b?-1:1)[0];
     if(next!==undefined)seekDate(next);
   });
@@ -4616,7 +4955,6 @@ function panel(preserveBodyState=false) {
     panel();
   });
   bind("play", toggleTime);
-      appendUniverseCivilizationEvents(content);
   bind("system-scale", () => {
     systemScale = systemScale === "overview" ? "physical" : "overview";
     void navigate("system");
@@ -4661,14 +4999,23 @@ function panel(preserveBodyState=false) {
   bind("export", exportData);
   bind("bookmark", bookmark);
   bind("copy", () => {
-    navigator.clipboard
-      ?.writeText(location.href)
-      .then(() => announce("View link copied."))
-      .catch(() => announce("Copy the current address from your browser."));
+    persist();
+    const fallback=()=>announce("Copy the current address from your browser.");
+    try {
+      if(typeof navigator.clipboard?.writeText!=='function'){fallback();return;}
+      navigator.clipboard.writeText(location.href)
+        .then(() => announce("View link copied."))
+        .catch(fallback);
+    } catch { fallback(); }
   });
   bind("verify", () => void verify());
   bind("find-address", () => void findAddress());
   showBookmarks();
+  if(refreshingBody){
+    if(focusKey)Array.from(content.querySelectorAll<HTMLElement>('button,input,summary,a'))
+      .find(element=>panelFocusKey(element)===focusKey)?.focus({preventScroll:true});
+    content.scrollTop=scrollTop;
+  }
 }
 function bind(id: string, f: () => void) {
   const el = document.getElementById(id);
@@ -4676,6 +5023,8 @@ function bind(id: string, f: () => void) {
 }
 function select(id: string) {
   selected = id;
+  const body=state.sys?bodyById(id):undefined;
+  if(body&&state.sys)civilizationObservations.syncContext({universeSeed:seed,bodyAddress:formatAddress(bodyAddressFor(state.sys,body)),dateNs:epoch,versions:civilizationWorldVersions(),focused:state.level==='body'&&!journey.active&&!renderer.xr.isPresenting},seed);
   if(space)space.focusPopulation(null,epoch);
   panel();
   if (state.level === "universe") {
@@ -4733,7 +5082,10 @@ function exportData() {
     version: VERSION,
     epochSeconds: Number(epoch)/1e9,
     date:dateRecord(epoch),
-    surfaceSurvey:state.body?{version:SURVEY_VERSION,sites:surveys.get(surveyKey(state.body))||[]}:null,
+    surfaceSurvey:state.body?{version:SURVEY_VERSION,availability:surveys.has(surveyKey(state.body))?'available':surveyPending.has(surveyKey(state.body))?'pending':'unavailable',measurementScope:{
+      dateIndependent:true,terrain:{lodLevel:0,representation:'reference terrain',massifElevationAndSlope:'uncarved'},
+      seaDatumM:0,biomeConditions:'default reference conditions',
+    },sites:surveys.get(surveyKey(state.body))||[]}:null,
     identities:state.sys?[...state.sys.stars,...state.sys.planets,...state.sys.moons].map(identityRecord):[],
     stellarHistories:state.sys?.stars.map(stellarHistory),
     galaxy: state.galaxy || null,
@@ -4754,49 +5106,89 @@ function exportData() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function bookmark() {
-  let bs: any[] = [];
+type SavedViewBookmark={title:string;url:string};
+function isSavedViewBookmark(entry:unknown):entry is SavedViewBookmark {
+  return entry !== null && typeof entry === "object" && !Array.isArray(entry) &&
+    (Object.getPrototypeOf(entry) === Object.prototype || Object.getPrototypeOf(entry) === null) &&
+    "title" in entry && typeof entry.title === "string" && "url" in entry && typeof entry.url === "string" && entry.url.startsWith("?seed=");
+}
+function readBookmarks(): SavedViewBookmark[] {
   try {
-    bs = JSON.parse(readStored("atlas-bookmarks") || "[]");
-  } catch {}
+    const value:unknown = JSON.parse(readStored("atlas-bookmarks") || "[]");
+    if (!Array.isArray(value)) return [];
+    return value.filter(isSavedViewBookmark);
+  } catch { return []; }
+}
+function bookmark() {
+  persist();
+  let bs = readBookmarks();
   const url = location.search;
   const title =
     state.body?.name || state.sys?.name || state.galaxy?.name || "Universe";
   bs = bs.filter((b) => b.url !== url);
   bs.unshift({ title, url });
-  saveStored("atlas-bookmarks", JSON.stringify(bs.slice(0, 20)));
+  if (!saveStored("atlas-bookmarks", JSON.stringify(bs.slice(0, 20)))) {
+    announce("Could not save bookmark. Copy the current address to preserve this location.");
+    return;
+  }
   showBookmarks();
   announce(title + " bookmarked.");
 }
-function showBookmarks() {
+function removeBookmark(url:string,title:string,index:number,list:HTMLElement,button:HTMLButtonElement) {
+  if(!list.isConnected||document.getElementById("bookmarks")!==list||!button.isConnected||!list.contains(button))return;
+  let remaining:SavedViewBookmark[],removed=false;
+  try {
+    // Read current storage at activation, not the list snapshot that supplied
+    // this button. Unlike readBookmarks(), failures must remain distinguishable.
+    const storage=localStorage,value:unknown=JSON.parse(storage.getItem("atlas-bookmarks")??"[]");
+    if(!Array.isArray(value))throw new Error("Invalid bookmark storage");
+    const target=value.find((entry):entry is SavedViewBookmark=>isSavedViewBookmark(entry)&&entry.url===url);
+    const next=target?value.filter(entry=>!isSavedViewBookmark(entry)||entry.url!==url):value;
+    if(target){storage.setItem("atlas-bookmarks",JSON.stringify(next));removed=true;title=target.title;}
+    remaining=next.filter(isSavedViewBookmark);
+  } catch {
+    announce("Could not remove bookmark. Browser storage could not be read or updated; the displayed list is retained. Try again.");
+    return;
+  }
+  showBookmarks(remaining);
+  const buttons=list.querySelectorAll<HTMLButtonElement>('button[data-remove-bookmark]');
+  (buttons[Math.min(index,buttons.length-1)]??document.getElementById("find-address"))?.focus({preventScroll:true});
+  announce(removed?`${title} bookmark removed.${remaining.length?'':' No bookmarks remain.'}`:`${title} bookmark was already absent. The list has been refreshed.${remaining.length?'':' No bookmarks remain.'}`);
+}
+function showBookmarks(bookmarks?:SavedViewBookmark[]) {
   const el = document.getElementById("bookmarks");
   if (!el) return;
   try {
-    const bs = JSON.parse(readStored("atlas-bookmarks") || "[]");
+    const bs = bookmarks??readBookmarks();
     el.innerHTML = bs.length
       ? "<h3>Bookmarks</h3>" +
         bs
-          .filter(
-            (b: any) => typeof b.url === "string" && b.url.startsWith("?seed="),
-          )
           .map(
-            (b: any) =>
-              `<p><a style="color:#9fdcd8" href="${esc(b.url)}">${esc(b.title)}</a></p>`,
+            (b,index) =>
+              `<p><a style="color:#9fdcd8" href="${esc(b.url)}">${esc(b.title)}</a> <button id="remove-bookmark-${index}" type="button" data-remove-bookmark="${index}" aria-label="Remove bookmark ${esc(b.title)}">Remove</button></p>`,
           )
           .join("")
       : "";
+    for(const button of el.querySelectorAll<HTMLButtonElement>('button[data-remove-bookmark]')){
+      const index=Number(button.dataset.removeBookmark),entry=bs[index];
+      if(entry)button.onclick=()=>removeBookmark(entry.url,entry.title,index,el,button);
+    }
   } catch {
     el.textContent = "";
   }
 }
+let verifyRequest=0;
 async function verify() {
-  announce("Verifying regenerated catalogue and worker output…", true);
+  const requestedSeed=seed,requestedCatalogue=catalogue,request=++verifyRequest;
+  const current=()=>request===verifyRequest&&seed===requestedSeed&&catalogue===requestedCatalogue;
+  if(current())announce(`Verifying ${requestedSeed}: regenerated catalogue and worker output…`, true);
   try {
-    const a = JSON.stringify(galaxies(seed)),
-      b = JSON.stringify(galaxies(seed));
+    const a = JSON.stringify(galaxies(requestedSeed)),
+      b = JSON.stringify(galaxies(requestedSeed));
     if (a !== b) throw Error("Galaxy mismatch");
-    const g = state.galaxy || catalogue[0],
-      coords = state.coords || [Math.floor((g.radiusLy * 0.16) / 32), 0, 0];
+    const selectedGalaxy=state.galaxy&&requestedCatalogue.includes(state.galaxy)?state.galaxy:undefined;
+    const g = selectedGalaxy || requestedCatalogue[0],
+      coords = selectedGalaxy&&state.coords?[...state.coords]:[Math.floor((g.radiusLy * 0.16) / 32), 0, 0];
     const s1 = await job("sector", { galaxy: g, coords }),
       s2 = await job("sector", { galaxy: g, coords });
     if (JSON.stringify(s1) !== JSON.stringify(s2))
@@ -4811,37 +5203,31 @@ async function verify() {
     const hex = Array.from(new Uint8Array(digest))
       .map((x) => x.toString(16).padStart(2, "0"))
       .join("");
-    announce(
-      "Verified · same seed, positions, names and bodies · SHA-256 " +
+    if(current())announce(
+      `Verified ${requestedSeed} · same seed, positions, names and bodies · SHA-256 ` +
         hex.slice(0, 16),
     );
     return hex;
   } catch (e) {
-    announce("Verification failed: " + String(e));
+    if(current())announce(`Verification failed for ${requestedSeed}: ` + String(e));
     throw e;
   }
+}
+function canonicalSystemRef(g:Galaxy|undefined,value:string){
+  const parsed=parseAddress(value);
+  if(!g||!parsed||!('systemOrdinal' in parsed)||'slot' in parsed||formatAddress(parsed)!==value)return null;
+  return refByAddress(g,value);
 }
 async function findAddress() {
   const value = (
     document.getElementById("address") as HTMLInputElement
   ).value.trim();
   const g = catalogue.find((x) => value.startsWith(x.id + "/"));
-  const ref = g ? refByAddress(g, value) : null;
+  const ref = canonicalSystemRef(g,value);
   if (!ref) {
     announce("No system at that address in this universe seed.");
     return;
   }
-  const refreshingBody=preserveBodyState&&state.level==='body';
-  if(refreshingBody&&html===lastBodyPanelHtml)return;
-  lastBodyPanelHtml=state.level==='body'?html:null;
-  const scrollTop=content.scrollTop;
-  const focused=refreshingBody&&document.activeElement instanceof HTMLElement&&content.contains(document.activeElement)
-    ? document.activeElement:null;
-  const focusKey=focused?panelFocusKey(focused):null;
-  const detailsKey=(element:HTMLDetailsElement)=>element.id||element.querySelector('summary')?.textContent||'';
-  const detailsState=new Map(refreshingBody?Array.from(content.querySelectorAll('details'),element=>[detailsKey(element),element.open] as const):[]);
-  const address=refreshingBody?content.querySelector<HTMLInputElement>('#address'):null;
-  const addressState=address?{value:address.value,start:address.selectionStart,end:address.selectionEnd,direction:address.selectionDirection}:null;
   await navigate("system", {
     galaxy: g,
     coords: ref.cell.map((v) => Math.floor(v / 8)) as V3,
@@ -4875,12 +5261,13 @@ function pickRay(picker: THREE.Raycaster) {
     const point = new THREE.Vector3(),
       delta = new THREE.Vector3();
     for (const object of [space.anchors, space.nearby]) {
-      const positions = object.geometry.attributes.position,
-        refs = object.userData.refs as SystemRef[];
+      const positions = object.geometry.attributes.position;
       for (let i = 0; i < positions.count; i++) {
+        const ref=space.catalogueAtIndex(object,i,epoch);
+        if(!ref)continue;
         if (
           object === space.nearby &&
-          Math.hypot(...refs[i].position.map((v, a) => v - physical[a])) > 31
+          Math.hypot(...ref.position.map((v, a) => v - physical[a])) > 31
         )
           continue;
         point
@@ -4897,9 +5284,9 @@ function pickRay(picker: THREE.Raycaster) {
           score = angle;
           best = {
             object,
-            id: refs[i].id,
+            id: ref.id,
             kind: "catalogue-star",
-            title: refs[i].name,
+            title: ref.name,
           };
         }
       }
@@ -4976,11 +5363,6 @@ renderer.domElement.addEventListener("pointermove", (e) => {
     );
 });
 renderer.domElement.addEventListener(
-  if(refreshingBody){
-    if(focusKey)Array.from(content.querySelectorAll<HTMLElement>('button,input,summary,a'))
-      .find(element=>panelFocusKey(element)===focusKey)?.focus({preventScroll:true});
-    content.scrollTop=scrollTop;
-  }
   "wheel",
   (e) => {
     if (!flight) return;
@@ -4988,8 +5370,6 @@ renderer.domElement.addEventListener(
     e.stopImmediatePropagation();
     flightThrottle = THREE.MathUtils.clamp(
       flightThrottle * Math.exp(-e.deltaY * 0.003),
-  const body=state.sys?bodyById(id):undefined;
-  if(body&&state.sys)civilizationObservations.syncContext({universeSeed:seed,bodyAddress:formatAddress(bodyAddressFor(state.sys,body)),dateNs:epoch,versions:civilizationWorldVersions(),focused:state.level==='body'&&!journey.active&&!renderer.xr.isPresenting},seed);
       0.1,
       64,
     );
@@ -4999,15 +5379,19 @@ renderer.domElement.addEventListener(
 window.addEventListener("keydown", (e) => {
   if (
     !flight ||
-    (e.target as HTMLElement).matches("input,textarea") ||
     ($("help-dialog") as HTMLDialogElement).open
   )
     return;
   if (e.key === "Escape") {
-    if(walker){flightKeys.clear();announce('Walking paused. Drag to look or use WASD to continue.');return;}
+    if(walker){clearFlightKeys();announce('Walking paused. Drag to look or use WASD to continue.');return;}
     toggleFlight();
     return;
   }
+  if (
+    e.target instanceof Element &&
+    e.target.closest('input,textarea,select,button,a[href],summary,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="textbox"],[role="combobox"],[role="slider"],[role="spinbutton"],[role="listbox"],[role="menuitem"]')
+  )
+    return;
   if (["w", "a", "s", "d", "q", "e", "shift", " "].includes(e.key.toLowerCase())) {
     e.preventDefault();
     if(e.key===' '&&!e.repeat)walker?.requestJump();
@@ -5016,12 +5400,21 @@ window.addEventListener("keydown", (e) => {
     orbitAssist = null; approachAltitude = null;
     surfaceJourney=null;startCruiseAfterLook=false;
     planetLook = null;
+    if(e.key.toLowerCase()==='w')physicalForwardHeld=true;
     flightKeys.add(e.key.toLowerCase());
   }
 });
-window.addEventListener("keyup", (e) => flightKeys.delete(e.key.toLowerCase()));
-window.addEventListener("pointerup", () => {if(touchForwardHeld){flightKeys.delete('w');touchForwardHeld=false;}});
-window.addEventListener("blur", () => flightKeys.clear());
+window.addEventListener("keyup", (e) => {
+  if(keyboardForwardHeld!==null&&e.key===keyboardForwardHeld){
+    e.preventDefault();keyboardForwardHeld=null;
+    releaseForwardIfIdle();
+  }
+  if(e.key.toLowerCase()==='w'){physicalForwardHeld=false;releaseForwardIfIdle();}
+  else flightKeys.delete(e.key.toLowerCase());
+});
+window.addEventListener("pointerup", releasePointerForward);
+window.addEventListener("pointercancel", releasePointerForward);
+window.addEventListener("blur", clearFlightKeys);
 renderer.domElement.addEventListener("click", (e) => {
   if (flight && lookDragged) return;
   if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
@@ -5038,10 +5431,6 @@ renderer.domElement.addEventListener("dblclick", (e) => {
   const h = hitTest(e.clientX, e.clientY);
   if (!h) return;
   if (h.kind === "region") region = (h as any).coords;
-  renderProfile.cpu('planetUpdate',()=>updatePlanetTiles(dt));
-  updateSettlementMarker();
-  const individualPreviewContext=settlementMarkerContext();
-  settlementIndividualPreviewScene.update(civilizationObservations.settlementIndividualPreviewPresentation(individualPreviewContext),individualPreviewContext?planetTiles:null);
   else selected = h.id;
   void explore();
 });
@@ -5062,12 +5451,16 @@ renderer.domElement.addEventListener("pointerleave", () => {
   $("hover").hidden = true;
 });
 $("generate").onclick = () => {
-  const value = input.value.trim();
+  const value = normalizeUniverseSeed(input.value);
+  input.value = value;
   if (!value) {
     announce("Enter a universe seed first.");
     return;
   }
   seed = value;
+  civilizationObservations.syncContext(null,seed);
+  speciesCompositions.syncContext(null);
+  speciesAssociations.syncContext(null);
   firstStarFocus=null;primordialSeed='';
   catalogue = galaxies(seed);
   galaxyLifecycles.clear();
@@ -5083,8 +5476,12 @@ $("reset").onclick = () => {
   if (flight) toggleFlight();
   fit(homePos.clone(), false, homeTarget.clone());
 };
-$("collapse").onclick = () => $("panel").classList.toggle("collapsed");
-$("help").onclick = () => ($("help-dialog") as HTMLDialogElement).showModal();
+$("collapse").onclick = () => {
+  const collapsed=$("panel").classList.toggle("collapsed");
+  $("collapse").setAttribute("aria-expanded",String(!collapsed));
+};
+$("help").onclick = () => {clearFlightKeys();($("help-dialog") as HTMLDialogElement).showModal();};
+$("help-dialog").addEventListener("cancel",clearFlightKeys);
 $("close-help").onclick = () => ($("help-dialog") as HTMLDialogElement).close();
 $('time-apply').onclick=()=>{try{seekDate(yearsToDate(($('date-years') as HTMLInputElement).value));}catch(error){announce(String(error));}};
 $('time-reset').onclick=()=>seekDate(CATALOGUE_EPOCH_NS);
@@ -5123,14 +5520,37 @@ $('time-day-forward').onclick=()=>seekDate(epoch+86400_000_000_000n>UNIVERSE_END
     updateDateUI();updateUniverseVisibility();updateEarlyUniverseView();panel();persist();
   };
   const fineSlider=$('fine-slider') as HTMLInputElement;
-  fineSlider.oninput=()=>{
+  // Keep the range fixed while seeking: the catalogue range also reaches into
+  // the preceding era, so deriving it from each new epoch can jump backwards.
+  let fineSliderPointerId:number|null=null;
+  fineSlider.onpointerdown=(event)=>{
+    fineSliderEraIndex=eraIndexAt(epoch);
+    fineSliderPointerId=event.pointerId;
+  };
+  const releaseFineSliderPointer=(event:PointerEvent)=>{
+    if(event.pointerId!==fineSliderPointerId)return;
+    fineSliderPointerId=null;
     const idx=eraIndexAt(epoch);
-    seekDate(fineFractionToT(idx,Number(fineSlider.value)/1000));
+    fineSlider.value=String(Math.round(tToFineFraction(idx,epoch)*1000));
+    const range=fineRangeForEra(idx);
+    fineSlider.disabled=range.hi<=range.lo;
+    fineSliderEraIndex=document.activeElement===fineSlider?idx:null;
+  };
+  window.addEventListener('pointerup',releaseFineSliderPointer);
+  window.addEventListener('pointercancel',releaseFineSliderPointer);
+  fineSlider.onfocus=()=>{fineSliderEraIndex??=eraIndexAt(epoch);};
+  fineSlider.onblur=()=>{fineSliderEraIndex=null;};
+  fineSlider.oninput=()=>{
+    fineSliderEraIndex??=eraIndexAt(epoch);
+    fineSliderSeeking=true;
+    try{seekDate(fineFractionToT(fineSliderEraIndex,Number(fineSlider.value)/1000));}
+    finally{fineSliderSeeking=false;}
   };
 }
 window.addEventListener("keydown", (e) => {
   if (
-    (e.target as HTMLElement).matches("input,textarea") ||
+    (e.target instanceof Element &&
+      e.target.closest('input,textarea,select,button,a[href],summary,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="textbox"],[role="combobox"],[role="slider"],[role="spinbutton"],[role="listbox"],[role="menuitem"]')) ||
     ($("help-dialog") as HTMLDialogElement).open
   )
     return;
@@ -5226,6 +5646,7 @@ renderer.setAnimationLoop(() => {
     frameTimes.push(frameMs);
     if (frameTimes.length > 600) frameTimes.shift();
   }
+  updateIndividualPreviewFocus();
   if (tween && !renderer.xr.isPresenting) {
     const t = Math.min(1, (now - tween.start) / tween.duration),
       s = t * t * (3 - 2 * t);
@@ -5245,6 +5666,7 @@ renderer.setAnimationLoop(() => {
     if (t === 1) tween = null;
   }
   if (!renderer.xr.isPresenting && !flight) controls.update();
+  individualPreviewCamera.capture();
   updateExplorationClock(elapsedSeconds);
   updateFlight(dt);
   applyPerfMotion(dt);
@@ -5267,7 +5689,6 @@ renderer.setAnimationLoop(() => {
         camera.updateProjectionMatrix();
       }
     }
-    light.position.set(-8, 12, 14);
   } else if (
     state.level === "body" &&
     surfaceInfo &&
@@ -5296,7 +5717,12 @@ renderer.setAnimationLoop(() => {
     controls.enabled = !renderer.xr.isPresenting && !flight;
   }
   if (playing){
+    const priorEpoch=epoch;
     epoch=advancePlayback(epoch,dt,tier);
+    if(epoch!==priorEpoch&&animalWorldSearch&&animalWorldSearch.dateNs!==epoch){
+      invalidateAnimalWorldSearch();
+      if(state.level==='galaxy')panel();
+    }
     const fate=alternateFuture();
     if(fate&&epoch>=fate.endDateNs){epoch=fate.endDateNs;playing=false;}
     if(fate&&state.level!=='universe'&&fate.stateAt(epoch)!=='ordinary-expansion'){
@@ -5319,6 +5745,20 @@ renderer.setAnimationLoop(() => {
         }
       }
     }
+    if(playing&&!followedPlanetId&&state.level==='body'&&state.body&&state.sys){
+      const body=state.body,entry=lifecycleFor(state.sys,body);
+      const stage=entry.kind==='star'?starStateAt(entry.lc,epoch).stage:planetStateAt(entry.lc,entry.starLc,epoch).stage;
+      if(stage==='unformed'||stage==='engulfed'){
+        playing=false;clearWalking();autopilot=null;
+        unfocusBody(false,body.id);
+        updateDateUI();
+        announce(stage==='engulfed'?`${body.name} was engulfed. Its history remains selected in the system view.`:`${body.name} has not formed yet. Its history remains selected in the system view.`);
+      }else if(entry.kind!=='star'&&stage==='solid'&&planetStateAt(entry.lc,entry.starLc,priorEpoch).stage!=='solid'){
+        playing=false;void focusBody(body,true);
+        updateDateUI();
+        announce(`${body.name} has solid ground. Continue playback to explore its later history.`);
+      }
+    }
   }
   if(now-lastDateSave>1000){
     updateDateUI();
@@ -5329,11 +5769,24 @@ renderer.setAnimationLoop(() => {
       else refreshSelectedWorldHistory();
     }
     else if(timeRunning()&&!playing&&state.level==='universe')refreshUniverseCivilizationEvents();
+    else if(timeRunning()&&!playing&&(state.level==='galaxy'||state.level==='sector')){
+      if(firstStarFocus)panel();else refreshDatedPopulation();
+    }
     else if(timeRunning()&&!playing&&(state.level==='system'||state.level==='body'&&followedPlanetId))refreshSelectedWorldHistory();
     if(timeRunning()||walker)persist();
     lastDateSave=now;
   }
   positionSystem();
+  renderProfile.cpu('planetUpdate',()=>updatePlanetTiles(dt));
+  updateSettlementMarker();
+  const individualPreviewContext=settlementMarkerContext();
+  const speciesPresentation=speciesAssociations.planetPresentation(individualPreviewContext);
+  const lineagePresentation=civilizationObservations.annualLineagePlanetPresentation(individualPreviewContext),evolutionPresentation=civilizationObservations.annualEvolutionPlanetPresentation(individualPreviewContext),planetSpeciesVisual=lineagePresentation??speciesPresentation??evolutionPresentation;
+  if(planetSpeciesVisual&&!speciesPlanetSceneActive){civilizationObservations.hideSettlementIndividualPreview();if(speciesPresentation)civilizationObservations.hideAnnualEvolutionPlanetPresentation();}
+  speciesPlanetSceneActive=!!planetSpeciesVisual;
+  settlementIndividualPreviewScene.update(planetSpeciesVisual??civilizationObservations.settlementIndividualPreviewPresentation(individualPreviewContext),individualPreviewContext?planetTiles:null);
+  if (renderer.xr.isPresenting) light.position.set(-8, 12, 14);
+  systemMarkers?.update(innerHeight,renderer.getPixelRatio());
   updateOpticalStarPoints();
   if (state.level === 'universe') updateUniverseVisibility();
   updateEarlyUniverseView();
@@ -5438,10 +5891,7 @@ async function boot() {
     )
       ? (sc as V3)
       : undefined;
-  civilizationObservations.syncContext(null,seed);
-  speciesCompositions.syncContext(null);
-  speciesAssociations.syncContext(null);
-  const ref = q.get("system") ? refByAddress(g, q.get("system")!) : null;
+  const ref = canonicalSystemRef(g,q.get("system")??'');
   if (ref) {
     const sys = system(ref),
       b = [...sys.stars, ...sys.planets, ...sys.moons].find(
@@ -5465,7 +5915,7 @@ async function boot() {
     }
   } else if (coords) await navigate("sector", { galaxy: g, coords });
   else await navigate("galaxy", { galaxy: g });
-  if(requestedFollow&&state.sys?.planets.some(body=>body.id===requestedFollow)){
+  if(requestedFollow&&state.sys?.planets.some(body=>body.id===requestedFollow)&&(state.level==='system'||state.body?.id===requestedFollow)){
     followedPlanetId=requestedFollow;
     if(state.level==='system')selected=requestedFollow;
     panel();persist();
@@ -5564,7 +6014,7 @@ Object.defineProperty(window, "__atlas", {
       clearWalking();
       if(!flight)toggleFlight();
       autopilot=null;orbitAssist=null;surfaceJourney=null;planetLook=null;approachAltitude=null;tween=null;flightCruise=false;
-      startCruiseAfterLook=false;landAfterCruise=false;flightKeys.clear();
+      startCruiseAfterLook=false;landAfterCruise=false;clearFlightKeys();
       const center=vec(bodyPosition(state.body,state.sys,epoch)),relative=vec(position);
       if(typeof clearanceM==='number'&&Number.isFinite(clearanceM))
         relative.setLength(state.body.radiusM+surfaceClearance(state.body,relative.toArray() as V3,snappedWaterLevelFor(state.body)).terrainElevation+clearanceM);
@@ -5626,7 +6076,6 @@ Object.defineProperty(window, "__atlas", {
         if(entry.kind==='star')return [b.id,starStateAt(entry.lc,epoch).stage];
         const st=planetStateAt(entry.lc,entry.starLc,epoch);
         let bio:string|null=null;
-  updateIndividualPreviewFocus();
         if(st.stage==='molten'||st.stage==='solid')
           bio=biosphereStateAt(seed,b.id,b,epoch,'baseline',CURRENT_VERSIONS,entry.starLc,
             b.kind==='moon'?sys.planets.find((p)=>p.id===b.parentId):undefined).stage;
@@ -5646,7 +6095,6 @@ Object.defineProperty(window, "__atlas", {
     // Stellar visual evolution diagnostic (this task): the resident system's
     // primary star's actually-rendered visual state, so a test can seek to
     // two different lifecycle stages and assert the mesh/light genuinely
-  individualPreviewCamera.capture();
     // changed -- not just that `starStateAt(...).stage` changed internally.
     get starVisual(){
       if(!state.sys)return null;
@@ -5675,7 +6123,7 @@ Object.defineProperty(window, "__atlas", {
     },
     get tier(){return tier;},
     set tier(value:string){if(PLAYBACK_TIERS.some((t)=>t.id===value))tier=value as TierId;},
-    get versions(){return CURRENT_VERSIONS;},
+    get versions(){return {...CURRENT_VERSIONS};},
     seek:(t:string)=>{
       const parsed=parseDate(t);
       if(parsed<0n||parsed>UNIVERSE_END_NS) throw new Error(`seek: t out of range [0, UNIVERSE_END_NS]: ${t}`);
@@ -5987,7 +6435,7 @@ function vrMenu(): VRMenu {
       { title: "← Back", action: parent },
       { title: "Fit model", action: () => vr?.reset() },
       { title: "Explore selection", action: () => void explore() },
-      { title: "Exit VR", action: () => void renderer.xr.getSession()?.end() },
+      { title: "Exit VR", action: () => void vr?.exit() },
     ],
   };
 }
@@ -5995,11 +6443,12 @@ vr = new AtlasVR(renderer, scene, camera, {
   root: () => root,
   menu: vrMenu,
   start: () => {
+    retireIndividualPreviewFocus();
     clearWalking();
     flight = false;
     orbitAssist = null; approachAltitude = null; planetLook = null; autopilot = null;
     surfaceJourney=null;startCruiseAfterLook=false;
-    flightKeys.clear();
+    clearFlightKeys();
     camera.near = 0.02;
     camera.updateProjectionMatrix();
     if (viewBlend) {
@@ -6058,4 +6507,3 @@ vr = new AtlasVR(renderer, scene, camera, {
   },
 });
 void boot();
-    retireIndividualPreviewFocus();

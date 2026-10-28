@@ -7,15 +7,19 @@ allows at most one optional biological package and independently checks its
 bundle pin and full artifact closure. No tests, builds or runtime checks were
 performed.
 
-## 2026-10-28 — Add lineage descendant planet mapping core
+## 2026-10-28 — Wire lineage descendant planet mapping into Atlas
 
-Added the Atlas-owned `atlas-annual-species-lineage-planet-presentation-1`
-schema and core author/reviewer. It independently reopens annual and lineage
-originals, confirms the exact descendant event and GLB, and pins an explicit
-body-fixed pose while preserving the Civ bundle and count boundaries. This
-increment is not yet wired to the lineage panel or shared planet scene; later
-descendants still use the isolated preview. No tests, builds or runtime checks
-were performed.
+The Atlas-owned `atlas-annual-species-lineage-planet-presentation-1` schema,
+author and reviewer independently reopen annual and lineage originals,
+confirm the exact descendant event and GLB, and pin an explicit body-fixed pose
+while preserving the Civ bundle and count boundaries. The lineage panel now
+authors and imports mappings, reviews saved files against
+fresh annual and lineage originals, and offers explicit Show/Hide/Focus through
+the shared planet scene. A shared intent token serializes all Species scene
+requests, so a superseded async source review cannot steal the scene. Atlas has
+one shared illustration owner at a time and the existing 16 MiB preview
+reservation remains in force. TypeScript checking passes; no tests or
+browser/device review were performed for this route.
 
 ## 2026-10-28 — Define Atlas-owned Species planet display mapping
 

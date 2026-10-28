@@ -670,7 +670,7 @@ occurrence, population, residency, terrain contact, rights, simulation or Atlas
 admission. The visual lifecycle has static typecheck and source review only; no
 tests, browser/device review or runtime visual check has run.
 
-### Later lineage descendant mapping core
+### Later lineage descendant planet illustration
 
 Atlas now has the separate versioned core contract
 `atlas-annual-species-lineage-planet-presentation-1` for a later descendant
@@ -682,11 +682,17 @@ parent species from the fresh annual review, re-reviews the exact descendant
 and event, and checks the selected GLB bytes. The JSON schema is
 `schemas/atlas-annual-species-lineage-planet-presentation-1.schema.json`.
 
-This is currently a core contract only. The lineage panel does not yet author,
-import, or show this mapping in the shared planet scene. Until that UI and scene
-route is integrated, later descendants remain available only through the
-existing isolated lineage specimen preview. This mapping does not retarget the
-Civ bundle pin or allocate annual counts to descendants.
+The lineage panel can author or load this mapping, review a saved mapping
+against fresh originals, download it, and explicitly Show, Hide or Focus the
+selected descendant in the shared Atlas planet scene. Show independently
+repeats all source checks. It competes for the existing single 16 MiB scene
+reservation; one Atlas illustration owns that scene at a time. The isolated
+specimen preview remains a separate option. A shared explicit-intent token
+serializes Species, annual-event and lineage Show requests, including pending
+source reviews; an older async review cannot reclaim the scene after a newer
+Show. This mapping does not retarget the Civ bundle pin or allocate annual
+counts to descendants. TypeScript checking passes; no tests or browser/device
+review have run for this route.
 
 ## Optional direct-source byte review for an annual event
 
