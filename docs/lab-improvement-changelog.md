@@ -1,3 +1,13 @@
+## 2026-10-28 — Push Species/Civilization workspace dependency closure
+
+Pushed `8f7b5fc` and `3b3e5bc` to `main`. The commits add the missing local
+import closure for the annual named-individual presentation and Species/
+Civilization workspace modules. The current `src/main.ts` host integration
+remains an uncommitted mixed worktree diff, so these new workspace panels are
+not exposed by this pushed snapshot. No tests, builds, runtime checks or deploy
+were run for the push. The shared workspace changelog records the broader
+cross-repository status.
+
 ## 2026-10-28 — Implement annual appearance-append review path
 
 Astra traced the mismatch between Species Lab's append-representation package
