@@ -1,3 +1,14 @@
+## 2026-10-28 — Review Settlement Civ development context in Atlas
+
+The annual Settlement workspace now accepts the optional
+`settlement-development-context-1` original. Atlas freshly reopens the exact
+plan-2 and Civ annual transport, verifies all plan/resident/sample/destination
+joins, and compares arc population/era against the rebuilt resident observation.
+The result is displayed in the annual workspace under the existing 32 MiB
+retained-source cap. It selects no Settlement level, Building or Species and
+establishes no residents or placement. Static source/document inspection only;
+no tests, builds, schema validation or browser checks were run.
+
 ## 2026-10-28 — Activate an annual Species anchor for downstream workflows
 
 The multi-anchor Species series now exposes an explicit per-anchor activation

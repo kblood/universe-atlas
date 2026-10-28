@@ -119,6 +119,9 @@ Universe controls support source inspection and preparation; explicit Show/Hide/
 Focus uses the same single scene owner and 16 MiB terrain-budget reservation as
 the legacy preview. Shared retained originals remain capped at 32 MiB. Source
 wiring is present; browser/resource/camera behavior remains unverified.
+The optional Settlement `settlement-development-context-1` sidecar is separately
+reopened against those exact plan/Civ originals and can display the sampled arc
+population and era. It does not choose a settlement or building level.
 The v1 representative path still requires the appearance ZIP's complete bundle
 hash to match the original Civ composition pin. A separate v2 workspace path
 accepts an explicit composition ZIP plus one directly appended appearance ZIP,

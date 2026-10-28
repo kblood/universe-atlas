@@ -54,6 +54,25 @@ The successful plan status is `current-supplied-annual-declarations-only`.
 Population, historical residence, physical placement, Building capacity validity
 and simulation-change flags remain false.
 
+## Optional Civ development-era context
+
+The annual workspace can also retain a Settlement Lab
+`settlement-development-context-1` original, separately charged to the existing
+32 MiB shared source budget. **Freshly review Civ development context** reopens
+the exact plan-2 and current annual Civ originals through the Atlas-owned plan
+reader. It checks the sidecar's plan byte pin, Civ transport pin, resident record
+digest/key, exact sample and destination, then compares the arc population and
+era to the independently rebuilt resident observation. The current Atlas date
+must still be the exact supplied plan sample.
+
+Atlas displays the sampled Civ arc era (E0–E7) and arc population, preserving a
+null era for a zero-population arc. It does not infer a Settlement development
+level, architectural style, Species evolution level, Building, population,
+residence or planet location. The sidecar remains proposal-only and does not
+change plan-2 or any simulation state. The reader is Atlas-owned and has no
+Settlement Lab runtime import. See Settlement Lab's
+[source contract](../../settlement-lab/docs/annual-development-context.md).
+
 ## Annual occupant declarations without GLB
 
 `src/atlas-settlement-annual-occupant-context.ts` freshly calls
