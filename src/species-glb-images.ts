@@ -6,6 +6,7 @@ export const SPECIMEN_STATIC_TEXTURED_PREVIEW_VERSION='atlas-species-static-text
 export type SpecimenEmbeddedImage=Readonly<{byteOffset:number;byteLength:number;mimeType:'image/png'|'image/jpeg';width:number;height:number}>;
 export type SpecimenEmbeddedTexture=Readonly<{source:number;magFilter:number;minFilter:number;wrapS:number;wrapT:number}>;
 export type SpecimenGlbPreviewProfile=Readonly<{version:typeof SPECIMEN_STATIC_TEXTURED_PREVIEW_VERSION;
+  sceneIndex:number;sceneCount:number;
   images:readonly SpecimenEmbeddedImage[];textures:readonly SpecimenEmbeddedTexture[];
   accessorBytes:number;animationBytes:number;nodeCount:number;primitiveCount:number;vertexCount:number;drawElementCount:number;
   imagePixels:number;texturePixels:number;estimatedPreviewBytes:number}>;

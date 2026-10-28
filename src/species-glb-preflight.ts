@@ -18,7 +18,7 @@ function fields(value:unknown,allowed:readonly string[]):Row {
   const result=row(value);if(Object.keys(result).some(key=>!allowed.includes(key)))fail('unsupported image, texture, sampler or material field');return result;
 }
 function scalar(value:unknown,min:number,max:number):void {if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max)fail('invalid material factor');}
-export function preflightSpecimenGlb(bytes:Uint8Array):SpecimenGlbPreviewProfile {
+export function preflightSpecimenGlb(bytes:Uint8Array,requestedSceneIndex?:number):SpecimenGlbPreviewProfile {
   const cap=SPECIMEN_GLB_LIMITS;
   if(bytes.length<28||bytes.length>cap.bytes)fail('preview supports GLBs up to 32 MiB');
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),u32=(at:number)=>view.getUint32(at,true);
@@ -50,9 +50,9 @@ export function preflightSpecimenGlb(bytes:Uint8Array):SpecimenGlbPreviewProfile
   const buffers=list(json.buffers,1);if(buffers.length!==1)fail('exactly one embedded buffer is required');
   const bufferLength=integer(row(buffers[0]).byteLength,1,binaryLength);
   if(binaryLength-bufferLength>3)fail('embedded buffer length differs from BIN chunk');
-  const views=list(json.bufferViews,cap.bufferViews),accessors=list(json.accessors,cap.accessors),materials=list(json.materials,cap.materials),meshes=list(json.meshes,cap.meshes),nodes=list(json.nodes,cap.nodes),skins=list(json.skins,32),scenes=list(json.scenes,1);
-  if(scenes.length!==1||!meshes.length||!nodes.length)fail('require one scene with mesh nodes');
-  if(json.scene!==undefined&&json.scene!==0)fail('default scene index differs from sole scene');
+  const views=list(json.bufferViews,cap.bufferViews),accessors=list(json.accessors,cap.accessors),materials=list(json.materials,cap.materials),meshes=list(json.meshes,cap.meshes),nodes=list(json.nodes,cap.nodes),skins=list(json.skins,32),scenes=list(json.scenes,16);
+  if(!scenes.length||!meshes.length||!nodes.length)fail('require bounded scenes with mesh nodes');
+  const defaultScene=json.scene===undefined?0:index(json.scene,scenes),sceneIndex=requestedSceneIndex===undefined?defaultScene:integer(requestedSceneIndex,0,scenes.length-1);
   let viewBytes=0;
   for(const item of views){const v=row(item);if(v.buffer!==0)fail('bufferView must reference embedded buffer');const offset=integer(v.byteOffset??0,0,bufferLength),length=integer(v.byteLength,1,bufferLength);viewBytes+=length;if(offset+length>bufferLength||viewBytes>cap.accessorBytes)fail('bufferView bounds or aggregate copied slices exceed 32 MiB');if(v.byteStride!==undefined){integer(v.byteStride,4,252);if(v.byteStride%4)fail('bufferView stride must be a multiple of four');}}
   const imageLimits=SPECIMEN_IMAGE_LIMITS,images:SpecimenEmbeddedImage[]=[],textures:SpecimenEmbeddedTexture[]=[];
@@ -156,13 +156,19 @@ export function preflightSpecimenGlb(bytes:Uint8Array):SpecimenGlbPreviewProfile
     if(node.skin!==undefined)index(node.skin,skins);
     for(const child of list(node.children,cap.nodes)){const n=index(child,nodes);if(parents.has(n))fail('shared/multiply parented nodes are outside preview profile');parents.add(n);}
   }
-  const roots=list(row(scenes[0]).nodes,cap.nodes),seen=new Set<number>();
+  const seen=new Set<number>();
   const visit=(at:number,ancestors:Set<number>,depth:number):void=>{
     if(depth>32||ancestors.has(at))fail('node graph cycle or depth exceeds 32');if(seen.has(at))fail('duplicate scene root/node');seen.add(at);
     const next=new Set(ancestors).add(at);for(const child of nodes[at]!.children??[])visit(child,next,depth+1);
   };
-  for(const root of roots){const at=index(root,nodes);if(parents.has(at))fail('scene root also has a parent');visit(at,new Set(),0);}
-  // Validate unreachable nodes too; the loader loads all skin/animation targets.
+  // GLTFLoader creates every scene even when the caller mounts only one. Keep
+  // scene graphs disjoint and validate/count every allocation before decode.
+  for(const scene of scenes){
+    const roots=list(row(scene).nodes,cap.nodes);if(!roots.length)fail('empty scenes are outside the preview profile');
+    for(const root of roots){const at=index(root,nodes);if(parents.has(at))fail('scene root also has a parent');visit(at,new Set(),0);}
+  }
+  // All nodes, including skin/animation targets, must belong to one reviewed
+  // scene. Disjoint graphs avoid GLTFLoader node reuse across scene parents.
   for(let at=0;at<nodes.length;at++)if(!seen.has(at))fail('unreachable nodes are outside preview profile');
   for(const item of skins){
     const skin=row(item),joints=list(skin.joints,cap.joints);if(!joints.length||new Set(joints).size!==joints.length)fail('invalid bounded skin joints');joints.forEach(joint=>index(joint,nodes));
@@ -191,7 +197,7 @@ export function preflightSpecimenGlb(bytes:Uint8Array):SpecimenGlbPreviewProfile
   const objectOverhead=nodes.length*1024+primitiveCount*4096+materials.length*4096+textures.length*4096;
   const base=bytes.length*2+allocated*2+animationBytes+imagePixels*4+texturePixels*Math.ceil(16/3)+objectOverhead;
   const estimatedPreviewBytes=Math.ceil(base*1.2);
-  return Object.freeze({version:SPECIMEN_STATIC_TEXTURED_PREVIEW_VERSION,images:Object.freeze(images),textures:Object.freeze(textures),
+  return Object.freeze({version:SPECIMEN_STATIC_TEXTURED_PREVIEW_VERSION,sceneIndex,sceneCount:scenes.length,images:Object.freeze(images),textures:Object.freeze(textures),
     accessorBytes:allocated,animationBytes,nodeCount:nodes.length,primitiveCount,vertexCount:totalVertices,drawElementCount:totalElements,
     imagePixels,texturePixels,estimatedPreviewBytes});
 }

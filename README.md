@@ -19,6 +19,14 @@ retain their separate composition bundle. Its memory-only workspace provides
 review, preparation and explicit Show/Focus through the existing single-preview
 scene. Browser/runtime behavior remains unverified.
 
+The separate [annual Settlement workspace](docs/annual-settlement-plan-presentation.md)
+can filter authored instance symbols by a freshly reviewed Settlement
+development-level choice. When every exact Building definition referenced by
+those instances is supplied, it also shows their declared room bounds and level
+elevations as bounded wireframe envelopes on the reference sphere. This is a
+proposal display only; it creates no physical settlement, geometry, residents,
+capacity or simulation state.
+
 The Atlas-owned standalone [Species Package Inspector](species-package-inspector.html)
 reviews an already authored biological ZIP without Civ or planet context. Inspect
 exact species, individual and representation revisions, declared provenance and
@@ -122,6 +130,11 @@ wiring is present; browser/resource/camera behavior remains unverified.
 The optional Settlement `settlement-development-context-1` sidecar is separately
 reopened against those exact plan/Civ originals and can display the sampled arc
 population and era. It does not choose a settlement or building level.
+The optional `settlement-development-level-selection-1` sidecar is also freshly
+reopened against the same originals and displays an author's exact level and
+plan-instance selection for that sample. When fresh-reviewed with the existing
+symbols sidecar, it filters the shown reference markers to that instance set;
+it does not render building geometry or establish suitability or placement.
 The v1 representative path still requires the appearance ZIP's complete bundle
 hash to match the original Civ composition pin. A separate v2 workspace path
 accepts an explicit composition ZIP plus one directly appended appearance ZIP,
@@ -164,9 +177,12 @@ The settlement panel can separately attach an exact-sample
 [Settlement plan and explicit presentation mapping](docs/settlement-plan-presentation.md).
 Atlas reopens current binding/Civ sources and checks declaration conservation;
 Building and Species source states remain not-reviewed. Optional explicit Show
-renders only batched reference-sphere instance symbols, with no buildings,
-terrain projection, people, capacity validation or residence claim. Original
-plan/mapping bytes use the unchanged shared 32 MiB observation registry budget.
+renders batched reference-sphere instance symbols and can Show a separately
+bound Building GLB scene for one exact selected instance. The building mesh is
+illustrative; it adds no people, capacity validation or residence claim. The
+original plan/mapping/binding/GLB bytes use the unchanged shared 32 MiB
+observation registry budget. See the [Building visual import
+contract](docs/annual-settlement-building-visual-import.md).
 
 The separate [named member arrangement](docs/settlement-individual-arrangement.md)
 reopens an original Settlement sidecar against the original current plan and

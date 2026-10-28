@@ -106,7 +106,7 @@ export class SpeciesGlbObjectLoader {
   private queue:Promise<void>=Promise.resolve();
   private pending:{request:number;bytes:Uint8Array;frame:SpeciesGlbFrame}|null=null;
   dispose():void {this.request++;this.pending=null;this.release?.();this.release=null;}
-  async load(candidate:Pick<SpecimenCandidate,'representation'|'bytes'>,active:()=>boolean=()=>true):Promise<SpeciesGlbObject|null> {
+  async load(candidate:Pick<SpecimenCandidate,'representation'|'bytes'>,active:()=>boolean=()=>true,sceneIndex?:number):Promise<SpeciesGlbObject|null> {
     this.dispose();const request=this.request;
     // Capture the caller's exact bytes/frame before returning or entering the
     // serial queue. Only the newest queued snapshot is retained, so repeated
@@ -129,7 +129,7 @@ export class SpeciesGlbObjectLoader {
       try{
         // Inspection, image decode and GLTFLoader consume the same immutable
         // snapshot. No URL or caller-owned slice reaches resource resolution.
-        const profile=preflightSpecimenGlb(bytes),textures=await embeddedTextures(bytes,profile,resources,live);
+        const profile=preflightSpecimenGlb(bytes,sceneIndex),textures=await embeddedTextures(bytes,profile,resources,live);
         if(!live())return null;
         const manager=new LoadingManager();manager.setURLModifier(()=>{throw new TypeError('Specimen preview blocked a resource URL; only the exact embedded GLB bytes are allowed');});
         const loader=new GLTFLoader(manager);resources.install(loader);
@@ -145,14 +145,15 @@ export class SpeciesGlbObjectLoader {
           parser.loadTextureImage=()=>Promise.reject(new TypeError('Specimen preview denied the native texture resource path'));
           return {name:'ATLAS_specimen_deny_image_fallback'};
         });
-        const gltf=await loader.parseAsync(bytes.buffer,'');resources.capture(gltf.scenes);
+        const gltf=await loader.parseAsync(bytes.slice().buffer as ArrayBuffer,'');resources.capture(gltf.scenes);
         if(!live())return null;
         if(!Number.isFinite(frame.metersPerUnit)||frame.metersPerUnit<1e-6||frame.metersPerUnit>1e6)throw new TypeError('Declared coordinate scale is outside the bounded specimen preview range');
         const axis=(name:unknown)=>{if(typeof name!=='string'||!/^[-+][XYZ]$/.test(name))throw new TypeError('Declared specimen coordinate axis is invalid');const vector=new Vector3();vector.setComponent('XYZ'.indexOf(name[1]!),name[0]==='-'?-1:1);return vector;};
         const up=axis(frame.up),forward=axis(frame.forward);
         if(up.dot(forward)!==0||!['right','left'].includes(frame.handedness))throw new TypeError('Declared specimen coordinate frame is invalid');
         const right=new Vector3().crossVectors(up,forward).multiplyScalar(frame.handedness==='right'?1:-1);
-        model=new Group();model.add(gltf.scene);model.applyMatrix4(new Matrix4().set(right.x,right.y,right.z,0,up.x,up.y,up.z,0,forward.x,forward.y,forward.z,0,0,0,0,1).scale(new Vector3().setScalar(frame.metersPerUnit)));model.updateMatrixWorld(true);
+        const selectedScene=gltf.scenes[profile.sceneIndex];if(!selectedScene||gltf.scenes.length!==profile.sceneCount)throw new TypeError('Parsed GLTF scene list differs from the complete preflight.');
+        model=new Group();model.add(selectedScene);model.applyMatrix4(new Matrix4().set(right.x,right.y,right.z,0,up.x,up.y,up.z,0,forward.x,forward.y,forward.z,0,0,0,0,1).scale(new Vector3().setScalar(frame.metersPerUnit)));model.updateMatrixWorld(true);
         const bounds=new Box3().setFromObject(model),size=bounds.getSize(new Vector3()),center=bounds.getCenter(new Vector3()),extent=Math.max(size.x,size.y,size.z);
         if(![...size.toArray(),...center.toArray(),extent].every(Number.isFinite)||extent<=1e-8||extent>1e12)throw new TypeError('The selected GLB has empty, nonfinite or excessive specimen bounds');
         return {group:model,bounds,size,center,extent,profile,dispose:cleanup};

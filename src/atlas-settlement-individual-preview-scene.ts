@@ -9,9 +9,13 @@ import {mountAtlasSettlementIndividualPreview,type AtlasIndividualPreviewMount} 
 import type {AtlasSettlementIndividualPreviewPresentation} from './atlas-settlement-individual-preview-panel.ts';
 import type {AtlasAnnualPreviewPresentation} from './atlas-settlement-annual-plan-panel.ts';
 import {reviewAtlasAnnualAppendPresentation} from './atlas-settlement-annual-append-presentation.ts';
+import {reviewAtlasAnnualSettlementBuildingVisual} from './atlas-settlement-building-visual.ts';
+import {mountAtlasAnnualBuildingVisual} from './atlas-settlement-building-visual-renderer.ts';
+import type {AtlasAnnualBuildingVisualPresentation} from './atlas-settlement-annual-plan-panel.ts';
 import type {AtlasAnnualNamedPreviewPresentation} from './atlas-settlement-annual-individual-preview-panel.ts';
-type AuthoredPreviewPresentation=AtlasSettlementIndividualPreviewPresentation|AtlasAnnualPreviewPresentation|AtlasAnnualNamedPreviewPresentation;
+type AuthoredPreviewPresentation=AtlasSettlementIndividualPreviewPresentation|AtlasAnnualPreviewPresentation|AtlasAnnualNamedPreviewPresentation|AtlasAnnualBuildingVisualPresentation;
 type PreviewReview=AuthoredPreviewPresentation['review'];
+type NonBuildingPreviewReview=Exclude<PreviewReview,import('./atlas-settlement-building-visual.ts').AtlasSettlementBuildingVisualReview>;
 type PreparedPreviewMember={review:PreviewReview;representation:any;bytes:Uint8Array;estimate:number};
 const members=(presentation:AuthoredPreviewPresentation):readonly PreviewReview[]=>'reviews' in presentation&&presentation.reviews?presentation.reviews:[presentation.review];
 
@@ -45,7 +49,7 @@ export class AtlasSettlementIndividualPreviewScene {
     target.group.updateWorldMatrix(true,true);
     const box=new Box3().setFromObject(this.mount.root),bounds=box.getBoundingSphere(new Sphere());
     if(box.isEmpty()||!Number.isFinite(bounds.radius)||bounds.radius<=0||!bounds.center.toArray().every(Number.isFinite))return null;
-    const basis=presentation.review.bodyFixedBasis;
+    const basis='selectedScene' in presentation.review?presentation.review.mapping:presentation.review.bodyFixedBasis;
     const up=new Vector3(...basis.yAxisBodyFixed).transformDirection(target.group.matrixWorld);
     const forward=new Vector3(...basis.zAxisBodyFixed).transformDirection(target.group.matrixWorld);
     return {bounds,up,forward};
@@ -89,10 +93,20 @@ export class AtlasSettlementIndividualPreviewScene {
     try{
       await this.releasePending;
       if(!this.live(presentation,target,generation))return;
-      let reviews=members(presentation);
+      if('kind' in presentation&&presentation.kind==='annual-building-visual'){
+        const fresh=await reviewAtlasAnnualSettlementBuildingVisual(presentation.input);if(!this.live(presentation,target,generation))return;
+        const estimateProfile=preflightSpecimenGlb(fresh.geometryBytes,fresh.selectedScene.index),estimate=estimateProfile.estimatedPreviewBytes;
+        if(estimateProfile.sceneIndex!==fresh.selectedScene.index||estimateProfile.sceneCount!==fresh.selectedScene.count||!Number.isSafeInteger(estimate)||estimate<=0||estimate>SPECIMEN_GLB_LIMITS.runtimePreviewBytes)
+          throw new RangeError(`The selected Building GLB scene exceeds Atlas's complete-file 16 MiB preview estimate or scene profile.`);
+        const representation={coordinates:{metersPerUnit:1,handedness:'right',up:'+Y',forward:'+Z'}};
+        target.reserveIndividualPreview(estimate);if(!this.live(presentation,target,generation)){target.reserveIndividualPreview(0);return;}
+        this.ready={members:[{review:fresh,representation,bytes:fresh.geometryBytes,estimate}],estimate};this.state='waiting';
+        this.publish(presentation.token,'loading','Waiting for terrain memory to fit the selected Building scene.');return;
+      }
+      let reviews=members(presentation) as readonly NonBuildingPreviewReview[];
       if(reviews.length<1||reviews.length>4||('reviews' in presentation&&presentation.reviews&&(reviews.length<2||reviews[0]!==presentation.review)))throw new TypeError('A staged group needs two to four exact named individuals with its first review retained.');
       if(reviews.length>1){
-        const shared=(review:PreviewReview)=>{const {glb:_,...sources}=review.proposal.sources;return atlasSettlementCanonicalJson({sources,context:review.proposal.context,mapping:'mapping' in review.proposal?review.proposal.mapping:null});};
+        const shared=(review:NonBuildingPreviewReview)=>{const {glb:_,...sources}=review.proposal.sources;return atlasSettlementCanonicalJson({sources,context:review.proposal.context,mapping:'mapping' in review.proposal?review.proposal.mapping:null});};
         if(reviews.some(review=>!('kind' in review)||review.kind!=='annual-named-individual')||new Set(reviews.map(review=>review.individual?.id)).size!==reviews.length||reviews.some(review=>shared(review)!==shared(reviews[0]!)))throw new TypeError('Group members need unique named identities and exact shared original pins, context and body mapping.');
       }
       let archive:Awaited<ReturnType<typeof readBiologicalPackage>>;
@@ -139,12 +153,14 @@ export class AtlasSettlementIndividualPreviewScene {
 
   private async loadAndMount(presentation:AuthoredPreviewPresentation,target:PlanetRenderer,generation:number):Promise<void> {
     const candidate=this.ready;if(!candidate||this.state!=='waiting'||!this.live(presentation,target,generation))return;
-    this.state='loading';this.publish(presentation.token,'loading','Loading the pinned static GLBs serially.');
+    const buildingVisual='kind' in presentation&&presentation.kind==='annual-building-visual';
+    this.state='loading';this.publish(presentation.token,'loading',buildingVisual?'Loading the pinned Building GLB scene under the complete-file preview profile.':'Loading the pinned static GLBs serially.');
     const loaders=candidate.members.map(()=>new SpeciesGlbObjectLoader());this.loaders=loaders;
     const objects:SpeciesGlbObject[]=[];
     const operation=(async()=>{for(let index=0;index<candidate.members.length;index++){
       if(!this.live(presentation,target,generation))return false;
-      const member=candidate.members[index]!,object=await loaders[index]!.load({representation:member.representation,bytes:member.bytes},()=>this.live(presentation,target,generation));
+      const member=candidate.members[index]!,sceneIndex='selectedScene' in member.review?member.review.selectedScene.index:undefined,
+        object=await loaders[index]!.load({representation:member.representation,bytes:member.bytes},()=>this.live(presentation,target,generation),sceneIndex);
       if(!object)return false;objects.push(object);
       if(!this.live(presentation,target,generation))return false;
       if(object.profile.estimatedPreviewBytes!==member.estimate)throw new TypeError('Loaded GLB resource profile differs from its reserved estimate.');
@@ -152,18 +168,20 @@ export class AtlasSettlementIndividualPreviewScene {
     this.load=operation;
     try{
       if(!await operation||!this.live(presentation,target,generation))return;
-      const root=new Group();root.name=candidate.members.length>1?'Selected named illustrations · memory only':'Selected individual illustration';
+      const root=new Group();root.name=buildingVisual?'Selected annual Building scene proposal':candidate.members.length>1?'Selected named illustrations · memory only':'Selected individual illustration';
       const mounted:AtlasIndividualPreviewMount[]=[];target.group.add(root);
       let disposed=false;
       const dispose=()=>{if(disposed)return;disposed=true;root.removeFromParent();for(const mount of mounted)mount.dispose();for(const object of objects)object.dispose();};
       let mount:AtlasIndividualPreviewMount;
       try{
-        for(let index=0;index<candidate.members.length;index++)mounted.push(mountAtlasSettlementIndividualPreview(candidate.members[index]!.review,objects[index]!,{group:root,radiusM:target.body.radiusM}));
+        for(let index=0;index<candidate.members.length;index++){const member=candidate.members[index]!;mounted.push('selectedScene' in member.review?
+          mountAtlasAnnualBuildingVisual(member.review,objects[index]!,{group:root,radiusM:target.body.radiusM}):
+          mountAtlasSettlementIndividualPreview(member.review,objects[index]!,{group:root,radiusM:target.body.radiusM}));}
         const bounds=new Box3();for(const member of mounted)bounds.union(member.bodyLocalBounds);
         mount={root,bodyLocalBounds:bounds,dispose};
       }catch(error){dispose();throw error;}
       if(!this.live(presentation,target,generation)){mount.dispose();return;}
-      this.mount=mount;this.ready=null;this.state='shown';this.publish(presentation.token,'shown',`${candidate.members.length} selected static illustration(s) attached to the current planet. No settlement, population, residency or simulation claim is made.`);
+      this.mount=mount;this.ready=null;this.state='shown';this.publish(presentation.token,'shown',buildingVisual?'Selected annual plan Building scene attached at the authored body mapping and plan/binding transforms. No construction, occupancy, collision, suitability or rights claim is made.':`${candidate.members.length} selected static illustration(s) attached to the current planet. No settlement, population, residency or simulation claim is made.`);
     }catch(error){
       for(const loader of loaders)loader.dispose();
       this.ready=null;

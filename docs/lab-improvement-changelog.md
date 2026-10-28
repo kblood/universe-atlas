@@ -1,3 +1,20 @@
+## 2026-10-28 — Add an independent annual Building visual reader
+
+Atlas now reopens the exact annual plan, Civ transport, symbol mapping, selected
+Building original, `building-visual-binding-1` sidecar and GLB. It checks the
+current body/date context, exact plan instance and Building/artifact pins, and
+the selected scene's reachable node and mesh references. The annual plan
+workspace retains the binding/GLB originals under its shared 32 MiB source
+budget and offers explicit review plus Show/Hide for one selected instance. The
+shared Species GLB loader supports explicit scene indices while validating all
+parsed scenes and budgeting resources across the whole file. The Building mesh
+mount applies the authored body, instance and binding transforms and shares
+Species preview serialization. The visual remains proposal-only. No tests or
+builds were run. A repository-wide
+`tsc --noEmit` pass still reports errors in other annual Species,
+individual-preview and observation-panel modules; it reports none in the new
+Building reader, mount, preview-scene or annual-plan-panel code.
+
 ## 2026-10-28 — Keep annual cohort and Species planet association contracts separate
 
 The annual cohort guide now distinguishes its settlement/cell assignment

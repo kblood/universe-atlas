@@ -422,7 +422,7 @@ export class CivilizationObservationPanel {
   }
   private bindAnnualPlan(root:HTMLElement,getContext:()=>CivilizationObservationPanelContext|null,refresh:()=>void):void{
     const loaded=this.loaded,key=this.key,getOwner=()=>this.annualPlanOwner(getContext());
-    this.annualPlanWorkspace.bind(root,{getOwner,refresh,current:()=>this.loaded===loaded&&this.key===key&&!!getOwner(),claimPreview:()=>{this.individualPreview.hide();this.annualNamedWorkspace.hide();},claimSymbols:()=>this.planWorkspace.hide(),
+    this.annualPlanWorkspace.bind(root,{getOwner,refresh,current:()=>this.loaded===loaded&&this.key===key&&!!getOwner(),claimPreview:()=>{this.individualPreview.hide();this.annualPlanWorkspace.hide();this.annualNamedWorkspace.hide();},claimSymbols:()=>this.planWorkspace.hide(),
       canReplaceOccupant:(owner,bytes)=>{const entry=key?this.registry.get(key):null,now=annualOccupantOwner(getOwner());return !!loaded&&entry?.loaded===loaded&&!!now&&sameAnnualOccupantSources(owner,now)&&owner.attachment===now.attachment&&this.canRetainCurrentImport(entry.sourceBytes-annualOccupantComparisonBytes(loaded.annualOccupantComparison)+bytes);},
       replaceOccupant:(owner,value)=>{const entry=key?this.registry.get(key):null,now=annualOccupantOwner(getOwner());if(!loaded||entry?.loaded!==loaded||!now||!sameAnnualOccupantSources(owner,now)||owner.attachment!==now.attachment)return false;const bytes=entry.sourceBytes-annualOccupantComparisonBytes(loaded.annualOccupantComparison)+annualOccupantComparisonBytes(value);if(!this.canRetainCurrentImport(bytes))return false;entry.sourceBytes=bytes;loaded.annualOccupantComparison=value;return true;},
       canReplaceSymbols:(owner,bytes)=>{const entry=key?this.registry.get(key):null,now=getOwner();return !!loaded&&entry?.loaded===loaded&&!!now&&owner.identity===now.identity&&owner.annualIdentity===now.annualIdentity&&owner.planBytes===now.state?.planBytes&&owner.sidecar===now.symbolsState()&&owner.contextKey===now.contextKey&&owner.focused===now.focused&&this.canRetainCurrentImport(entry.sourceBytes-(loaded.annualPlanSymbols?.originalBytes.length??0)+bytes);},
@@ -1580,7 +1580,8 @@ export class CivilizationObservationPanel {
    * registry-owned; the scene must reopen and hash-check before GLB loading. */
   settlementIndividualPreviewPresentation(context:CivilizationObservationPanelContext|null) {
     const namedOwner=()=>this.annualNamedOwner(context),named=this.annualNamedWorkspace.presentation(namedOwner(),namedOwner);if(named)return named;
-    const annualOwner=()=>this.annualPlanOwner(context),annual=this.annualPlanWorkspace.presentation(annualOwner(),annualOwner);if(annual)return annual;
+    const annualOwner=()=>this.annualPlanOwner(context),building=this.annualPlanWorkspace.buildingVisualPresentation(annualOwner(),annualOwner);if(building)return building;
+    const annual=this.annualPlanWorkspace.presentation(annualOwner(),annualOwner);if(annual)return annual;
     const getOwner=()=>this.settlementIndividualPreviewOwner(context);
     return this.individualPreview.presentation(getOwner(),getOwner);
   }

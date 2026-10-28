@@ -104,6 +104,20 @@ Without the exact Building originals, only the existing point/tick symbols are
 available. See Settlement Lab's
 [authoring contract](../../settlement-lab/docs/annual-development-level-selection.md).
 
+Building Lab defines a proposal-only `building-visual-binding-1` sidecar that
+pins one exact geometry GLB scene and its explicit transform into Building-local
+coordinates. Atlas has an independent reader and explicit Show/Hide preview.
+The user joins the sidecar and GLB to one exact annual plan instance, Building
+original, symbol mapping and current body/date context, reviews those exact
+sources, then Shows the mesh. Atlas freshly reopens the sources, applies the
+binding/instance/body transforms, accounts the originals in the shared source
+registry and serializes preview parsing with Species GLB previews. The strict
+complete-file preview profile can reject bindings that Building Lab accepted.
+The mesh remains illustrative and does not establish construction, collision,
+occupancy, rights, suitability or physical placement. See the [Atlas import
+contract](annual-settlement-building-visual-import.md) and the [Building
+binding contract](../../building-lab/docs/building-visual-binding.md).
+
 ## Annual occupant declarations without GLB
 
 `src/atlas-settlement-annual-occupant-context.ts` freshly calls
