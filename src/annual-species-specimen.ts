@@ -7,7 +7,8 @@ import {refKey,type JsonObject} from './species-composition-sources.ts';
 type ExactRef=Readonly<{id:string;revision:number}>;
 type RepresentativeIdentity=Readonly<{kind:'representative';sampleKey:string;derivation:{algorithm:{id:string;version:string};seed:string}}>;
 type AnnualSpecimenSubject=Readonly<{kind:'species';ref:ExactRef}|{kind:'individual';ref:ExactRef;name:string;identity:RepresentativeIdentity}>;
-export type AnnualSpecimenChoice=Readonly<{id:string;revision:number;name:string;species:ExactRef;speciesName:string;subject:AnnualSpecimenSubject}>;
+export type AnnualSpecimenProvenance=Readonly<{kind:'charactercreator-glb'|'imported-glb';exporter:{id:string;version:string};glb:{id:string;path:string;sha256:string;byteLength:number};credits:JsonObject;assetInventory:'declared-complete';assetCount:number;declaredLicenseCount:number;unresolvedLicenseCount:number}>;
+export type AnnualSpecimenChoice=Readonly<{id:string;revision:number;name:string;species:ExactRef;speciesName:string;subject:AnnualSpecimenSubject;provenance:AnnualSpecimenProvenance}>;
 export type AnnualSpecimenReview={biological:BiologicalPackage;choices:readonly AnnualSpecimenChoice[];row:JsonObject};
 const need=(ok:unknown,message:string):void=>{if(!ok)throw new TypeError(`Annual specimen: ${message}`);};
 const equal=(a:Uint8Array,b:Uint8Array)=>a.length===b.length&&a.every((value,index)=>value===b[index]);
@@ -65,7 +66,12 @@ export function speciesSpecimenChoicesAtInstant(biological:BiologicalPackage,ins
   const subject:AnnualSpecimenSubject=individual?{kind:'individual',ref:{id:individual.id,revision:individual.revision},name:individual.name,
    identity:{kind:'representative',sampleKey:individual.identity.sampleKey,derivation:{algorithm:{id:individual.identity.derivation.algorithm.id,version:individual.identity.derivation.algorithm.version},seed:individual.identity.derivation.seed}}}:
    {kind:'species',ref:{id:species.id,revision:species.revision}};
-  choices.push({id:representation.id,revision:representation.revision,name:representation.name,species:{id:species.id,revision:species.revision},speciesName:species.name,subject});
+  const assets=representation.assets as JsonObject[],glb=representation.artifacts.glb as JsonObject,exporter=representation.exporter as JsonObject;
+  choices.push({id:representation.id,revision:representation.revision,name:representation.name,species:{id:species.id,revision:species.revision},speciesName:species.name,subject,
+   provenance:{kind:representation.kind,exporter:{id:exporter.id,version:exporter.version},glb:{id:glb.id,path:glb.path,sha256:glb.sha256,byteLength:glb.byteLength},credits:representation.credits as JsonObject,
+    assetInventory:representation.assetInventory as 'declared-complete',assetCount:assets.length,
+    declaredLicenseCount:assets.filter((asset:JsonObject)=>asset.license.status==='declared').length,
+    unresolvedLicenseCount:assets.filter((asset:JsonObject)=>asset.license.status==='unresolved').length}});
  }
  return choices;
 }

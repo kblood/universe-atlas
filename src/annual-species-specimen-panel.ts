@@ -42,24 +42,27 @@ export class AnnualSpeciesSpecimenPanel{
  }
  html(owner:AnnualSpecimenOwner|null):string{
   this.sync(owner);this.preview.dispose();if(!owner)return '';
-  const exact=owner.dateNs===BigInt(owner.row.effectiveNs),choices=this.receipt?.choices??[];
+  const exact=owner.dateNs===BigInt(owner.row.effectiveNs),choices=this.receipt?.choices??[],selectedChoice=this.selected===null?null:choices[this.selected]??null;
   return `<details data-annual-specimen-root ${this.original||this.busy||this.error?'open':''}><summary>Valgfri illustrativ specimen ved præcis annual-sample</summary>
    <p class="code">Inspiceret leveret sample: år ${owner.row.year} · ${escape(owner.row.effectiveNs)} ns<br>Aktuel Atlas-dato: ${owner.dateNs} ns</p>
    <label>Komplet original Species biologisk base-ZIP<input type="file" accept=".zip,application/zip" data-annual-specimen-file="base"></label>
    ${owner.starterBiologicalBytes?`<button type="button" data-annual-specimen-use-starter ${this.busy?'disabled':''}>Brug starterens beholdte Species-ZIP</button><p>Starterens ${owner.starterBiologicalBytes.length} ZIP-bytes tilhører denne import og er allerede talt i kilderegisteret. Brug dem her, og review den inspicerede sample eksplicit. Ryd her fjerner kun specimen-valget.</p>`:''}
    <p>${this.original?`${this.original.length} base-ZIP-bytes${this.originalShared?' delt med starteren uden ekstra kildecharge':''}.`:'Ingen base-ZIP valgt.'} Den originale bundle.json skal matche refinementets eksakte Species-pin. Ingen association-pakke er nødvendig.</p>
+   ${this.original?'<button type="button" data-annual-specimen-download="base">Download valgte originale base-ZIP-bytes</button>':''}
    ${this.original?`<fieldset><legend>Valgfrit: én direkte appearance-append fra samme base</legend>
     <label>Komplet appearance-ZIP<input type="file" accept=".zip,application/zip" data-annual-specimen-file="appearance"></label>
     <p>${this.appearance?`${this.appearance.length} beholdte appearance-ZIP-bytes.`:'Ingen appearance-ZIP valgt.'} Begge ZIP-originaler skal samlet passe ved siden af alle øvrige originaler i det fælles 32 MiB-kilderegister.</p>
     <label>Vælg én direkte append fra ZIP’en<select data-annual-specimen-append-choice ${!this.appearance||this.busy?'disabled':''}><option value="">Ingen append valgt</option>${this.appendCandidates.map((candidate,index)=>`<option value="${index}" ${this.appendCandidateIndex===index?'selected':''}>${escape(candidate.name)} · ${escape(candidate.representation.id)}@${candidate.representation.revision} · ${escape(candidate.appendRecordPath)}</option>`).join('')}</select></label>
     ${this.appearance&&!this.appendCandidates.length?'<p>ZIP’en er indlæst, men ingen deklareret direkte append-record blev fundet.</p>':''}
     <button type="button" data-annual-specimen-clear-append ${!this.appearance&&!this.busy?'disabled':''}>Ryd appearance-append</button>
+    ${this.appearance?'<button type="button" data-annual-specimen-download="appearance">Download valgte originale appearance-ZIP-bytes</button>':''}
     <p>Én direkte append skal bevare basebiologi, individer, tidligere repræsentationer og deres artifact-bytes. Vælg kandidaten eksplicit; Atlas genåbner begge ZIP’er og efterprøver ID, revision, record-sti og alle source-pins. Kæder og nye biologiske definitioner accepteres ikke. Civ beholder sit oprindelige bundle-pin.</p></fieldset>`:''}
    <button type="button" data-annual-specimen-review ${!this.original||this.busy?'disabled':''}>Review valgte originaler og append</button>
    <p role="status">${this.busy?'Indlæser ZIP eller genåbner annual-originaler og den præcise sample…':this.error?`Afvist: ${escape(this.error)}`:this.receipt?`Eksakte originalpins og artifact-bytes reviewet · ${(this.original?.length??0)+(this.appearance?.length??0)} ZIP-bytes · ${this.sourceBytes} ekstra kildebytes i specimen-workspace.`:'Ingen aktuelle originaler reviewet.'}</p>
    ${this.receipt?`<p class="code">ZIP SHA-256 ${this.receipt.archiveSha256}<br>Original bundle.json SHA-256 ${this.receipt.bundleSha256}</p>
     ${this.receipt.append?`<p class="code">Appearance ZIP SHA-256 ${this.receipt.append.archiveSha256}<br>Appearance bundle.json SHA-256 ${this.receipt.append.bundleSha256}<br>Append-record SHA-256 ${this.receipt.append.recordSha256}<br>Append GLB SHA-256 ${this.receipt.append.glb.sha256} · ${this.receipt.append.glb.byteLength} bytes</p>`:''}
     ${choices.length?`<label>Vælg præcis repræsentation og subject eksplicit<select data-annual-specimen-choice ${this.busy?'disabled':''}><option value="" ${this.selected===null?'selected':''}>Ingen repræsentation valgt</option>${choices.map((choice,index)=>`<option value="${index}" ${this.selected===index?'selected':''}>${choice.source==='append'?'Direkte append':'Original base'} · ${escape(choice.speciesName)} · ${escape(choice.species.id)}@${choice.species.revision} → ${escape(choice.name)} · ${escape(choice.id)}@${choice.revision} · ${escape(subjectLabel(choice))}</option>`).join('')}</select></label>`:'<p>Ingen egnede repræsentationer: ukendte partitionssamples, manglende GLB, navngivne individer eller species-/repræsentantintervaller uden for samplet giver ingen kandidat.</p>'}`:''}
+   ${selectedChoice?`<details><summary>Valgt GLB og provenance-deklarationer · uverificeret</summary><p class="code">${escape(selectedChoice.provenance.kind)} · exporter ${escape(selectedChoice.provenance.exporter.id)}@${escape(selectedChoice.provenance.exporter.version)}<br>GLB ${escape(selectedChoice.provenance.glb.path)} · ${selectedChoice.provenance.glb.byteLength} bytes · SHA-256 ${escape(selectedChoice.provenance.glb.sha256)}<br>Credits-evidence: ${escape(JSON.stringify(selectedChoice.provenance.credits))}</p><p>Asset inventory coverage: ${escape(selectedChoice.provenance.assetInventory)} · ${selectedChoice.provenance.assetCount} asset records · ${selectedChoice.provenance.declaredLicenseCount} deklareret licens · ${selectedChoice.provenance.unresolvedLicenseCount} uafklaret licens. Disse er kildeclaims, ikke rettighedsreview. Download ZIP-originalerne ovenfor for at inspicere alle per-asset provenance- og licensfelter.</p></details>`:''}
    <button type="button" data-annual-specimen-preview ${!exact||this.selected===null||this.busy?'disabled':''}>Preview eksplicit valgt specimen</button>
    <button type="button" data-annual-specimen-clear ${!this.original&&!this.busy&&!this.error?'disabled':''}>Ryd specimen-ZIP / afventende læsning</button>
    <p>${exact?'Atlas står på den inspicerede samples præcise fulde ns-tid. Hvert Preview genreviewer alle originaler.':'Preview kræver den inspicerede samples præcise fulde ns-tid. Brug annual-samplets eksisterende datoknap.'}</p>
@@ -101,6 +104,14 @@ export class AnnualSpeciesSpecimenPanel{
     }
     this.busy=false;host.refresh();
    }catch(error){if(active(request)){this.busy=false;this.error=error instanceof Error?error.message:String(error);host.refresh();}}})();
+  };
+  for(const button of panel.querySelectorAll<HTMLButtonElement>('[data-annual-specimen-download]'))button.onclick=()=>{
+   if(!button.isConnected||!current())return;const role=button.dataset.annualSpecimenDownload,bytes=role==='base'?this.original:role==='appearance'?this.appearance:null;if(!bytes)return;
+   let url:string|null=null,anchor:HTMLAnchorElement|null=null;try{
+    url=URL.createObjectURL(new Blob([bytes.slice().buffer],{type:'application/zip'}));anchor=document.createElement('a');anchor.href=url;
+    anchor.download=role==='base'?'biological-species-package.zip':'species-appearance-append.zip';document.body.append(anchor);anchor.click();const retained=url;
+    setTimeout(()=>URL.revokeObjectURL(retained),30000);
+   }catch(error){if(url)URL.revokeObjectURL(url);this.error=error instanceof Error?error.message:String(error);host.refresh();}finally{anchor?.remove();}
   };
   const appendChoice=panel.querySelector<HTMLSelectElement>('[data-annual-specimen-append-choice]');if(appendChoice)appendChoice.onchange=()=>{
    if(!current())return;const value=appendChoice.value,index=Number(value);this.retire();this.receipt=null;

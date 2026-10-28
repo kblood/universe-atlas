@@ -11,6 +11,12 @@ const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp
 const sameOwner=(a:AnnualLineageContextOwner|null,b:AnnualLineageContextOwner|null):boolean=>!!a&&!!b&&a.identity===b.identity&&a.annual===b.annual&&
  a.context.envelopeBytes===b.context.envelopeBytes&&a.context.annualBytes===b.context.annualBytes&&a.context.universeSeed===b.context.universeSeed&&a.context.bodyAddress===b.context.bodyAddress&&a.context.labBody===b.context.labBody;
 const reference=(value:{id:string;revision:number})=>`${escape(value.id)}@${value.revision}`;
+const subjectLabel=(choice:AnnualSpeciesLineageRepresentation):string=>{
+ const subject=choice.subject,ref=`${subject.ref.id}@${subject.ref.revision}`;
+ if(subject.kind==='species')return `subject.kind=species · ${ref}`;
+ const identity=subject.identity;
+ return `subject.kind=individual · ${subject.name} · ${ref} · identity.kind=representative · sampleKey=${identity.sampleKey} · algorithm=${identity.derivation.algorithm.id}@${identity.derivation.algorithm.version} · seed=${identity.derivation.seed}`;
+};
 const need=(ok:unknown,message:string):void=>{if(!ok)throw new TypeError(message);};
 export class AnnualSpeciesLineageContextPanel{
  private owner:AnnualLineageContextOwner|null=null;private result:AnnualSpeciesLineageContext|null=null;private originals:Originals|null=null;
@@ -42,7 +48,7 @@ export class AnnualSpeciesLineageContextPanel{
  html(owner:AnnualLineageContextOwner|null):string{
   this.sync(owner);if(!owner)return '';const result=this.result;
   const pin=(label:string,value:{sha256:string;byteLength:number})=>`<li>${escape(label)} · ${value.byteLength} bytes · <span class="code">${escape(value.sha256)}</span></li>`;
-  const visualChoices=result?this.visualChoices:[],eventDate=result?.event.instantNs===owner.dateNs.toString();
+  const visualChoices=result?this.visualChoices:[],eventDate=result?.event.instantNs===owner.dateNs.toString(),selectedChoice=visualChoices.find(row=>`${row.id}@${row.revision}`===this.representationKey);
   return `<details data-annual-lineage-context-root><summary>Later authored lineage context · separat fra original count source</summary>
    <h5>Original count source</h5><p class="code">Uændret composition bundle SHA-256: ${escape(owner.annual.refinement.speciesSource.bundleSha256)}<br>Annual refinement SHA-256: ${escape(owner.annual.refinement.refinementSha256)}</p>
    <h5>Later authored lineage context</h5><p>Vælg eksplicit en komplet original base Species ZIP, én direct-parent extension ZIP og én authored event JSON. Indtast efterkommerens præcise ID/revision. Positivt tildelte anker-species udledes kun fra frisk review af de fire annual-originaler. Valgfrie biologi- og eventvedhæftninger kræves ikke. Originalerne beholdes kun i hukommelsen og skal passe i det fælles 32 MiB-register.</p>
@@ -57,10 +63,13 @@ export class AnnualSpeciesLineageContextPanel{
     <p>Eksakte direct parents: ${result.descendant.parents.map(reference).join(', ')}<br>Snit med positivt tildelte anker-species: ${result.assignedParentSpecies.map(reference).join(', ')}</p>
     <button type="button" data-annual-lineage-seek>Gå eksplicit til eventets præcise instant</button>
     <h5>Illustrativ descendant-specimen ved eventets instant</h5>
-    ${visualChoices.length?`<label>Vælg en exact direct-descendant GLB-repræsentation<select data-annual-lineage-representation ${this.busy||this.specimenBusy?'disabled':''}><option value="">Ingen repræsentation valgt</option>${visualChoices.map(row=>{const key=`${row.id}@${row.revision}`;return `<option value="${escape(key)}" ${this.representationKey===key?'selected':''}>${escape(row.name)} · ${escape(key)}</option>`;}).join('')}</select></label>
+    ${visualChoices.length?`<label>Vælg en exact descendant-species / repræsentant-GLB<select data-annual-lineage-representation ${this.busy||this.specimenBusy?'disabled':''}><option value="">Ingen repræsentation valgt</option>${visualChoices.map(row=>{const key=`${row.id}@${row.revision}`;return `<option value="${escape(key)}" ${this.representationKey===key?'selected':''}>${escape(row.name)} · ${escape(key)} · ${escape(subjectLabel(row))}</option>`;}).join('')}</select></label>
+     ${selectedChoice?`<p class="code">Eksakt descendant species: ${reference(selectedChoice.species)}<br>${escape(subjectLabel(selectedChoice))}</p>`:''}
+     ${selectedChoice?`<details><summary>Valgt descendant-GLB provenance · uverificeret</summary><p class="code">${escape(selectedChoice.provenance.kind)} · exporter ${escape(selectedChoice.provenance.exporter.id)}@${escape(selectedChoice.provenance.exporter.version)}<br>GLB ${escape(selectedChoice.provenance.glb.path)} · ${selectedChoice.provenance.glb.byteLength} bytes · SHA-256 ${escape(selectedChoice.provenance.glb.sha256)}<br>Credits-evidence: ${escape(JSON.stringify(selectedChoice.provenance.credits))}</p><p>Asset inventory coverage: ${escape(selectedChoice.provenance.assetInventory)} · ${selectedChoice.provenance.assetCount} asset records · ${selectedChoice.provenance.declaredLicenseCount} deklareret licens · ${selectedChoice.provenance.unresolvedLicenseCount} uafklaret licens. Claims er ikke et rettighedsreview. Hent den eksakte extension ZIP nedenfor for fuld per-asset provenance.</p></details>`:''}
      <button type="button" data-annual-lineage-preview ${!this.representationKey||!eventDate||this.busy||this.specimenBusy?'disabled':''}>Preview exact descendant ved event-tid</button>
      <p>${eventDate?'Atlas står på eventets præcise nanosekund.':'Preview kræver eksplicit navigation til eventets præcise instant.'} Hvert Preview genreviewer annual-originaler, lineage-pakker og event. Ingen count eller planettilstedeværelse følger af visningen.</p>
-     <div data-annual-lineage-specimen-host></div>`:'<p>Extension-pakken indeholder ingen direkte descendant-species GLB-repræsentation til preview.</p>'}
+     <div data-annual-lineage-specimen-host></div>`:'<p>Ingen egnet descendant-GLB ved eventets instant: en direkte species-GLB eller en eksakt identity.kind=representative med samme species-revision kræves. Navngivne individer og intervaller uden for event-tiden giver ingen kandidat.</p>'}
+    <p>En repræsentant skal pege på den eksakte descendant-revision; både species- og repræsentantens halvt åbne intervaller skal indeholde eventets nanosekund. Sample-key, algoritme og seed er authored metadata. Navngivne identity.kind=individual tilbydes ikke. En repræsentant er en illustration og tælles ikke som individ eller beboer.</p>
     <div class="mini-buttons"><button type="button" data-annual-lineage-download="base">Download original base ZIP</button><button type="button" data-annual-lineage-download="extension">Download original extension ZIP</button><button type="button" data-annual-lineage-download="event">Download original event JSON</button></div>
     <details><summary>Eksakte originale pins og parent provenance</summary><ul>${Object.entries(result.sources).map(([label,value])=>pin(label,value)+('path' in value?`<li class="code">${escape(value.path)}</li>`:'')).join('')}</ul></details>
     <p>Bevarede records: ${result.records.preservedSpecies} species, ${result.records.preservedIndividuals} individer, ${result.records.preservedRepresentations} repræsentationer. ${result.records.relocatedArtifactPaths} artifact-stier flyttet med identiske bytes. Tilføjet: én species, ${result.records.newIndividuals} individer og ${result.records.newRepresentations} repræsentationer.</p>
@@ -131,7 +140,7 @@ export class AnnualSpeciesLineageContextPanel{
    if(!current()||!originals||this.originals!==originals)return;const role=button.dataset.annualLineageDownload;if(role!=='base'&&role!=='extension'&&role!=='event')return;
    let url:string|null=null,anchor:HTMLAnchorElement|null=null;try{
     for(const previous of this.urls)URL.revokeObjectURL(previous);this.urls.clear();url=URL.createObjectURL(new Blob([originals[role].slice().buffer],{type:role==='event'?'application/json':'application/zip'}));this.urls.add(url);
-    anchor=document.createElement('a');anchor.href=url;anchor.download=`original-lineage-${role}.${role==='event'?'json':'zip'}`;document.body.append(anchor);anchor.click();const retained=url;setTimeout(()=>{URL.revokeObjectURL(retained);this.urls.delete(retained);},1000);
+    anchor=document.createElement('a');anchor.href=url;anchor.download=`original-lineage-${role}.${role==='event'?'json':'zip'}`;document.body.append(anchor);anchor.click();const retained=url;setTimeout(()=>{URL.revokeObjectURL(retained);this.urls.delete(retained);},30000);
    }catch(error){if(url){URL.revokeObjectURL(url);this.urls.delete(url);}this.error=error instanceof Error?error.message:String(error);host.refresh();}finally{anchor?.remove();}
   };
   const specimen=this.specimen,specimenHost=panel.querySelector<HTMLElement>('[data-annual-lineage-specimen-host]');

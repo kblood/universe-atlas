@@ -192,8 +192,12 @@ without constructing an annual row or assignment. The annual-sample path retains
 its existing assignment selection semantics, including zero-count assignments.
 The picker and selected-subject disclosure show the exact subject revision and,
 for a representative, its name, `sampleKey`, derivation algorithm/version and
-seed as authored metadata. Choice metadata stays outside the versioned v1
-context result and is detached and recursively frozen.
+seed as authored metadata. After selection, the panel also shows the exact GLB
+artifact pin, exporter ID/version, credits-evidence reference and aggregate
+declared/unresolved license counts. These remain unverified source claims; the
+extension ZIP download exposes the complete per-asset inventory. Choice metadata
+stays outside the versioned v1 context result and is detached and recursively
+frozen.
 
 **Preview** is enabled only while Atlas is at the event's exact
 nanosecond instant. Every preview reopens the annual originals, both lineage
@@ -206,7 +210,9 @@ representative is not individually counted or inferred to be a resident. The
 preview is not a planet marker, cohort count or evidence of occurrence,
 inheritance or cause.
 
-Owner checks include the loaded annual identity, exact annual attachment and
+Only one original ZIP/event download URL is held at a time; the next download
+or panel retirement revokes it, otherwise its 30-second timeout does. Owner
+checks include the loaded annual identity, exact annual attachment and
 envelope/annual source buffers plus universe/body/lab binding. Selected count rows,
 optional biology and optional evolution attachments are excluded. Date changes
 retire pending reads. Annual parent replacement/drop, body/import reset, pagehide

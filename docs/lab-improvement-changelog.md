@@ -1,3 +1,44 @@
+## 2026-10-28 — Preserve provenance in lineage specimen previews
+
+Annual descendant-specimen choices now show the selected GLB pin, exporter,
+credits evidence and aggregate asset/license-declaration counts, with original
+extension ZIP available for full inspection. Lineage-source download URLs now
+use a 30-second revocation window. Rights remain unverified. Static source
+inspection only; no tests or runtime checks were run.
+
+## 2026-10-28 — Show annual specimen asset provenance summary
+
+An explicit annual GLB selection now shows its exact artifact pin, exporter
+ID/version, credits-evidence reference and compact asset/license-declaration
+counts. The panel keeps the original ZIP downloads available for full
+per-asset inspection; no claim is accepted as a license or rights review.
+Static source inspection only; no tests or runtime checks were run.
+
+## 2026-10-28 — Download retained annual specimen source packages
+
+The annual specimen workspace now offers downloads of the exact retained base
+and optional appearance ZIP bytes. This lets users inspect the full Species
+representation, exporter, credit, asset-inventory and license declarations
+that accompany the bounded GLB preview. Downloads remain source copies only;
+they confer no rights or acceptance. Static source inspection only; no tests
+or runtime checks were run.
+
+## 2026-10-28 — Clarify annual evolution source-byte review
+
+The annual evolution panel now distinguishes the authored event declaration
+from the optional direct-source ZIP review below it. After review, it shows the
+exact Species-bundle and event source pins checked against the ZIP. That review
+can check retained original ZIP, artifact and location bytes; it does not
+establish evidence truth, authenticity, causality or population effects. Static
+source inspection only; no tests or runtime checks were run.
+
+## 2026-10-28 — Align Species presentation digest labels across the handoff
+
+The Atlas presentation attachment now labels the retained proposal digest as
+`presentation.json`, matching the Species editor status and handoff manifest.
+The displayed digest and retained original are unchanged. Static source
+inspection only; no tests or runtime checks were run.
+
 ## 2026-10-28 — Review an authored Settlement development level in Atlas
 
 The annual Settlement workspace now accepts the optional

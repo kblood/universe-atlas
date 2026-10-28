@@ -391,6 +391,14 @@ appearance replacement attempt retires the prior appearance ZIP, review,
 selection and pending work while preserving the base. Whole-workspace Clear,
 sample/owner change, parent retirement or pagehide releases both sources.
 
+The panel can download **valgte originale base-ZIP-bytes** as
+`biological-species-package.zip`, and the optional exact appearance original as
+`species-appearance-append.zip`. These downloads preserve the retained ZIP
+bytes, allowing the complete representation, exporter, credits, asset inventory
+and license declarations to be inspected outside Atlas. Their presence and
+byte-validity do not review rights or accept the declarations. Download object
+URLs are revoked after 30 seconds.
+
 Choices resolve direct species subjects at the exact assigned ID/revision,
 including zero-count assignments, within the species' declared half-open
 interval at the inspected sample's full nanosecond instant. An individual subject
@@ -429,8 +437,13 @@ return to its original choices. Choosing a different discovered candidate
 retires the prior review, selection, canvas and pending work immediately.
 
 The receipt displays separate base ZIP/bundle, appearance ZIP/bundle,
-append-record and appended GLB digests, including the GLB byte length. Each Preview, including
-a base choice while an append is attached, freshly repeats annual/base review
+append-record and appended GLB digests, including the GLB byte length. After an
+explicit representation choice, the panel also shows that exact GLB artifact
+pin, exporter ID/version, credits-evidence reference, declared asset-inventory
+coverage and aggregate declared/unresolved license counts. Those are claims from
+the exact Species representation record, not rights approval; use the original
+ZIP download controls above to inspect every per-asset provenance/license row.
+Each Preview, including a base choice while an append is attached, freshly repeats annual/base review
 and the complete direct-append proof. Final guards recheck the exact retained
 sample, annual pins, all annual/owner originals, owner context, both ZIP originals
 and explicit selection after asynchronous work. The selected source route and
