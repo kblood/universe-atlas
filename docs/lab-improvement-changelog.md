@@ -1,3 +1,12 @@
+## 2026-10-28 — Match Species evolution algorithm exclusions
+
+Atlas's independent annual/planet evolution event reader now rejects both
+Species individual variation algorithms, `species-lab-discrete-uniform` and
+`species-lab-dependent-discrete`. Species Lab's producer already rejects both;
+Atlas previously rejected only the first. The consumer and producer now agree
+on the closed exclusion while retaining independent validators and repository
+ownership. No tests or builds were run.
+
 ## 2026-10-28 — Clarify annual event planet mapping authoring
 
 Corrected the annual Species event placement walkthrough to match the actual

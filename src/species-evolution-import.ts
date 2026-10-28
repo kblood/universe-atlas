@@ -35,7 +35,7 @@ export function reviewAtlasEvolutionEvent(value:unknown,bundle:JsonObject,bundle
     if(!artifacts.has(row.sourceArtifactSha256)||!['authored','measurement','derivation'].includes(row.claimKind))fail('event evidence has missing artifact or unsupported claim');
   }
   const derivation=closed(event.derivation,['algorithm','seed','rationale','evidenceRefs'],'evolution derivation');version(derivation.algorithm);text(derivation.seed,256);text(derivation.rationale);evidenceRefs(derivation.evidenceRefs,evidence);
-  if(derivation.algorithm.id==='species-lab-discrete-uniform')fail('individual variation sampler is not an evolution algorithm');
+  if(['species-lab-discrete-uniform','species-lab-dependent-discrete'].includes(derivation.algorithm.id))fail('individual variation sampler is not an evolution algorithm');
   if(event.environment?.status==='unknown'){const row=closed(event.environment,['status','reason'],'unknown environment');text(row.reason);}
   else{
     const row=closed(event.environment,['status','description','inputs','evidenceRefs'],'declared environment');

@@ -41,6 +41,8 @@ Atlas hashes every listed original document and independently checks:
 
 - `species-evolution-event-proposal-1` closed declarations, evidence/source
   references, versioned algorithm, explicit environment and partial coverage;
+  both Species individual samplers (`species-lab-discrete-uniform` and
+  `species-lab-dependent-discrete`) are rejected as event algorithms;
 - exact bundle digest, descendant revision and exact origin instant;
 - equality of the event source set with the descendant's complete exact lineage
   parent set, and source applicability under half-open biological intervals;
