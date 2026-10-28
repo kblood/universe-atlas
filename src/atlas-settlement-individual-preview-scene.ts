@@ -30,6 +30,13 @@ export class AtlasSettlementIndividualPreviewScene {
 
   constructor(private readonly report:(token:string,status:'loading'|'shown'|'rejected',message?:string)=>void){}
 
+  /** Status observers only update detached UI. A callback failure must not
+   * leave a loaded scene mounted under a rejected state or retain its lease. */
+  private publish(token:string,status:'loading'|'shown'|'rejected',message?:string):void {
+    try{this.report(token,status,message);}
+    catch(error){console.error('Atlas individual preview status observer failed.',error);}
+  }
+
   /** Never reuse mount-time world bounds: the body can have rebased or changed
    * render units since attachment. This reads geometry without moving it. */
   focusFrame(presentation:AuthoredPreviewPresentation,target:PlanetRenderer|null):{bounds:Sphere;up:Vector3;forward:Vector3}|null {
@@ -51,7 +58,7 @@ export class AtlasSettlementIndividualPreviewScene {
     if(this.token!==presentation.token||this.renderer!==target){
       this.clear();const generation=++this.generation;
       this.token=presentation.token;this.renderer=target;this.state='preparing';
-      this.report(presentation.token,'loading','Checking the original package and estimating the scene reservation.');
+      this.publish(presentation.token,'loading','Checking the original package and estimating the scene reservation.');
       void this.prepare(presentation,target,generation);
       return;
     }
@@ -119,21 +126,20 @@ export class AtlasSettlementIndividualPreviewScene {
       target.reserveIndividualPreview(estimate);
       if(!this.live(presentation,target,generation)){target.reserveIndividualPreview(0);return;}
       this.ready={members:candidates,estimate};this.state='waiting';
-      this.report(presentation.token,'loading','Waiting for terrain memory to fit the complete illustration reservation.');
+      this.publish(presentation.token,'loading','Waiting for terrain memory to fit the complete illustration reservation.');
     }catch(error){
       if(this.live(presentation,target,generation)){
-        // Preparation may have acquired the reservation before its final
-        // status callback failed. A rejected preview must not keep terrain
-        // admission reduced until the user explicitly clears the panel.
+        // Release any lease acquired before a later preparation failure. A
+        // rejected preview must not keep terrain admission reduced until clear.
         target.reserveIndividualPreview(0);this.ready=null;
-        this.state='rejected';this.report(presentation.token,'rejected',error instanceof Error?error.message:String(error));
+        this.state='rejected';this.publish(presentation.token,'rejected',error instanceof Error?error.message:String(error));
       }
     }
   }
 
   private async loadAndMount(presentation:AuthoredPreviewPresentation,target:PlanetRenderer,generation:number):Promise<void> {
     const candidate=this.ready;if(!candidate||this.state!=='waiting'||!this.live(presentation,target,generation))return;
-    this.state='loading';this.report(presentation.token,'loading','Loading the pinned static GLBs serially.');
+    this.state='loading';this.publish(presentation.token,'loading','Loading the pinned static GLBs serially.');
     const loaders=candidate.members.map(()=>new SpeciesGlbObjectLoader());this.loaders=loaders;
     const objects:SpeciesGlbObject[]=[];
     const operation=(async()=>{for(let index=0;index<candidate.members.length;index++){
@@ -157,11 +163,11 @@ export class AtlasSettlementIndividualPreviewScene {
         mount={root,bodyLocalBounds:bounds,dispose};
       }catch(error){dispose();throw error;}
       if(!this.live(presentation,target,generation)){mount.dispose();return;}
-      this.mount=mount;this.ready=null;this.state='shown';this.report(presentation.token,'shown',`${candidate.members.length} selected static illustration(s) attached to the current planet. No settlement, population, residency or simulation claim is made.`);
+      this.mount=mount;this.ready=null;this.state='shown';this.publish(presentation.token,'shown',`${candidate.members.length} selected static illustration(s) attached to the current planet. No settlement, population, residency or simulation claim is made.`);
     }catch(error){
       for(const loader of loaders)loader.dispose();
       this.ready=null;
-      if(this.live(presentation,target,generation)){this.state='rejected';this.report(presentation.token,'rejected',error instanceof Error?error.message:String(error));}
+      if(this.live(presentation,target,generation)){this.state='rejected';this.publish(presentation.token,'rejected',error instanceof Error?error.message:String(error));}
     }finally{
       if(this.load===operation)this.load=null;
       if(generation!==this.generation||!this.mount){
