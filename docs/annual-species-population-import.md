@@ -240,8 +240,8 @@ only displayed time context.
 The annual refinement, its digest, counts, definitions-not-loaded/applicability-
 unknown fields and verification flags remain untouched. This separate review
 establishes no planetary occurrence, scientific causation, inheritance,
-continuity, demographic effect or population provider. Direct external evidence
-source bytes remain outside this feature's scope.
+continuity, demographic effect or population provider. The separate optional direct-source review below can inspect exact source
+bytes without amending these event review flags.
 
 ## Optional illustrative visual comparison for an annual event
 
@@ -312,7 +312,73 @@ life or occupancy at the event instant. Other source parents are not aggregated,
 and appearance establishes no causation, inheritance, continuity, population
 transfer, planet presence, rights, scientific truth or Atlas admission. The
 sidecar's false verification flags and the annual refinement, counts and unknown
-gaps remain unchanged. Direct external evidence bytes stay outside this slice.
+gaps remain unchanged. Direct external evidence bytes have their own optional review below.
+
+## Optional direct-source byte review for an annual event
+
+The inspected annual event also offers **Valgfrie direkte evidens- og inputbytes**.
+Select one original Species Lab direct event source ZIP. This uses the existing
+`species-evolution-event-source-package-review-1` receipt and fixed package paths:
+`sources/species-bundle.json`, `evolution-event.json`,
+`evolution-source-review.json` and `artifacts/<sha256>.bin`. No association ZIP,
+evolution overlay, visual sidecar, generated model or new producer contract is
+required. The ZIP reader remains capped at **72 MiB** and 258 entries, but the
+entire ZIP must fit beside all other originals in the unchanged **shared 32 MiB
+retained-source registry**. Capacity is checked before `arrayBuffer()` and again
+before commit. There is no overflow store or budget increase.
+
+`src/annual-species-evolution-source.ts` requires the exact retained event object,
+snapshots its original bytes and the biological bundle, and freshly invokes
+`readAnnualSpeciesEvolution` for that selected event. This reopens the four
+current annual originals, strict complete bundle and exact lineage relation.
+Fresh refinement/bundle digests and event hash, length, ID, revision and full
+nanosecond instant must match the retained pins. Retained event and bundle bytes
+and pins are checked again before returning. Current owner/date/request guards
+retire stale work throughout asynchronous review.
+
+The extracted `src/species-evolution-source-originals.ts` independently reviews
+the original ZIP against those exact bundle/event bytes and hash/length pins.
+It preserves the existing stored ZIP allowlist, CRC32/header/path/order checks,
+per-entry/aggregate byte caps and bounded unique-key JSON parsing. Artifact
+interpretations are explicit JSON or opaque streams, and must exactly cover
+every declared non-bundle source digest. Every artifact SHA-256 and length is
+checked. Distinct evidence/environment references must address the whole stream
+or an existing RFC 6901 location under that interpretation. The complete
+imported receipt must equal the independently reconstructed receipt; a producer
+success flag alone grants no authority. No file is extracted, fetched, executed
+or sent to the visual loader.
+
+`species-evolution-source-import.ts` remains the association workflow's wrapper:
+it still requires its retained packet row, canonical `events/event-NNN.json`
+entry, bundle original, source pins and exact reviewed proposal. The shared
+review keeps the same receipt, ZIP format, closure and false science flags.
+
+One `AnnualSpeciesEvolutionSourcePanel` is shared across planet and active
+Universe views. It retains one private original ZIP and its entry subarrays;
+those views share the ZIP buffer and are **not charged a second time**. Decoded
+source JSON and fresh annual/bundle/event/hash buffers are transient additional
+memory. The registry measures retained original source bytes, not total memory.
+Artifact and addressed-location lists page in groups of 16. Downloads preserve
+the exact ZIP, receipt and artifact bytes with fixed or digest-derived names.
+Only one download object URL is held by this panel at a time; replacement,
+Clear, retirement and a short timeout revoke it.
+
+Choosing another ZIP immediately clears the prior review, retained bytes and
+charge, including failed replacements. Explicit Clear retires pending work too.
+Changing the inspected event or owning import, annual/biology/event replacement
+attempts, parent Clear/removal, detached panel and pagehide reset the workspace
+and release its source charge. A date change retires pending reads and download
+URLs while preserving the same event's completed byte review. The review is
+inspectable away from the event instant and does not assert occurrence at the
+Atlas date. Both views use the same selected-event workspace and original charge.
+
+This separate result establishes exact listed bytes, SHA-256 hashes and
+addressable source locations only. The existing annual event result retains
+`directEvidenceBytesVerified:false`; biological causation, inheritance, replay,
+authenticity, rights, evidence truth, population effects and planet occurrence
+remain unverified. The Species bundle's full artifact closure is not established
+by this direct-source ZIP. Annual refinement, counts, unknown rows and gaps are
+unchanged. Source inspection only; no tests, builds or runtime checks were run.
 
 ## Retained byte budget and lifecycle
 

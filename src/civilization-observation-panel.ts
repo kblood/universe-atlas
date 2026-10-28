@@ -34,6 +34,7 @@ import {readAnnualSpeciesBiology,ANNUAL_SPECIES_BIOLOGY_MAX_BYTES,type AnnualSpe
 import {readAnnualSpeciesEvolution,ANNUAL_SPECIES_EVOLUTION_LIMITS,type AnnualSpeciesEvolutionAttachment} from './annual-species-evolution-import.ts';
 import {annualEvolutionViewState} from './annual-species-evolution-view.ts';
 import {AnnualSpeciesEvolutionVisualPanel,type AnnualEvolutionVisualOwner} from './annual-species-evolution-visual-panel.ts';
+import {AnnualSpeciesEvolutionSourcePanel} from './annual-species-evolution-source-panel.ts';
 import {readAnnualSettlementSpeciesAttachment,ANNUAL_SETTLEMENT_SPECIES_MAX_BYTES,type AnnualSettlementSpeciesAttachment} from './annual-settlement-species-import.ts';
 import {annualCohortHtml,annualCohortViewState} from './annual-settlement-species-view.ts';
 import {readAnnualSettlementIndividualMembership,ANNUAL_MEMBERSHIP_MAX_BYTES,type AnnualMembershipAttachment} from './annual-settlement-individual-membership-import.ts';
@@ -161,6 +162,7 @@ export class CivilizationObservationPanel {
   private annualSpeciesEvolutionBusy=false;
   private annualSpeciesEvolutionError:string|null=null;
   private annualEvolutionVisual=new AnnualSpeciesEvolutionVisualPanel();
+  private annualEvolutionSource=new AnnualSpeciesEvolutionSourcePanel();
   private annualSpeciesSelection={planet:annualSpeciesViewState(),universe:annualSpeciesViewState()};
   private annualCohortRequest=0;
   private annualCohortBusy=false;
@@ -196,7 +198,7 @@ export class CivilizationObservationPanel {
 
   constructor(){
     if(typeof window!=='undefined')window.addEventListener('pagehide',()=>{
-      this.annualEvolutionVisual.reset();
+      this.annualEvolutionVisual.reset();this.annualEvolutionSource.reset();
       ++this.annualMembershipRequest;this.annualMembershipBusy=false;this.annualMembershipError=null;
       for(const entry of this.registry.values())if(entry.loaded.annualMembership){entry.sourceBytes-=entry.loaded.annualMembership.sourceBytes;entry.loaded.annualMembership=null;}
       for(const view of ['planet','universe'] as const){const prefix=`civ-annual-membership-${view}`;document.getElementById(`${prefix}-result`)?.replaceChildren();const status=document.getElementById(`${prefix}-status`);if(status)status.textContent='Annual membership blev ryddet ved pagehide. Genindlæs annual cohort og membership-originalerne.';const input=document.getElementById(`${prefix}-file`) as HTMLInputElement|null;if(input){input.value='';input.disabled=true;}}
@@ -250,7 +252,7 @@ export class CivilizationObservationPanel {
       for(const retained of imports)for(const saved of retained.settlementBindings.values()){
         saved.review=null;saved.reviewContext=null;saved.reviewError=null;}}
     const next=context?identity(context):null;
-    if(next!==this.activeBodyKey){this.annualEvolutionVisual.retire();this.dropAnnualCohorts();++this.allocationRequest;this.allocationBusy=false;this.allocationError=null;
+    if(next!==this.activeBodyKey){this.annualEvolutionVisual.retire();this.annualEvolutionSource.retire();this.dropAnnualCohorts();++this.allocationRequest;this.allocationBusy=false;this.allocationError=null;
     ++this.annualSpeciesEvolutionRequest;this.annualSpeciesEvolutionBusy=false;this.annualSpeciesEvolutionError=null;
     ++this.annualSpeciesBiologyRequest;this.annualSpeciesBiologyBusy=false;this.annualSpeciesBiologyError=null;
     ++this.annualSpeciesRequest;this.annualSpeciesBusy=false;this.annualSpeciesError=null;
@@ -269,7 +271,7 @@ export class CivilizationObservationPanel {
   }
 
   private clear():void {
-    this.annualEvolutionVisual.reset();
+    this.annualEvolutionVisual.reset();this.annualEvolutionSource.reset();
     this.dropAnnualCohorts();
     this.individualPreview.retire(this.loaded?.settlementIndividualPreview);
     this.hideSettlementPoint();
@@ -449,7 +451,7 @@ export class CivilizationObservationPanel {
   }
 
   private annualSpeciesHtml(dateNs:Ns,view:'planet'|'universe'):string{
-    return annualSpeciesHtml(this.loaded!.annualSpecies,dateNs,view,this.annualSpeciesSelection[view],this.annualSpeciesBusy,this.annualSpeciesError,this.loaded!.annualSpeciesBiology,this.annualSpeciesBiologyBusy,this.annualSpeciesBiologyError,this.loaded!.annualSpeciesEvolution,this.annualSpeciesEvolutionBusy,this.annualSpeciesEvolutionError,()=>this.annualEvolutionVisual.html(this.annualEvolutionVisualOwner(dateNs,view)));
+    return annualSpeciesHtml(this.loaded!.annualSpecies,dateNs,view,this.annualSpeciesSelection[view],this.annualSpeciesBusy,this.annualSpeciesError,this.loaded!.annualSpeciesBiology,this.annualSpeciesBiologyBusy,this.annualSpeciesBiologyError,this.loaded!.annualSpeciesEvolution,this.annualSpeciesEvolutionBusy,this.annualSpeciesEvolutionError,()=>{const owner=this.annualEvolutionVisualOwner(dateNs,view);return this.annualEvolutionVisual.html(owner)+this.annualEvolutionSource.html(owner);});
   }
 
   private annualEvolutionVisualOwner(dateNs:Ns,view:'planet'|'universe'):AnnualEvolutionVisualOwner|null{
@@ -466,7 +468,7 @@ export class CivilizationObservationPanel {
   }
 
   private dropAnnualSpeciesEvolution():void{
-    this.annualEvolutionVisual.reset();
+    this.annualEvolutionVisual.reset();this.annualEvolutionSource.reset();
     ++this.annualSpeciesEvolutionRequest;this.annualSpeciesEvolutionBusy=false;this.annualSpeciesEvolutionError=null;
     const loaded=this.loaded;if(loaded?.annualSpeciesEvolution){for(const entry of this.registry.values())if(entry.loaded===loaded)entry.sourceBytes-=loaded.annualSpeciesEvolution.sourceBytes;loaded.annualSpeciesEvolution=null;}
     for(const view of ['planet','universe'] as const)this.annualSpeciesSelection[view].evolution=annualEvolutionViewState();
@@ -570,6 +572,15 @@ export class CivilizationObservationPanel {
       this.annualEvolutionVisual.bind(root,{
         getOwner:()=>{const date=getDate();return stable()&&date!==null?this.annualEvolutionVisualOwner(date,view):null;},refresh,
         canReplace:bytes=>stable()&&this.canRetainCurrentImport(entry!.sourceBytes-this.annualEvolutionVisual.sourceBytes+bytes),
+        replaceCharge:(before,after)=>{
+          if(!entry||key===null||this.registry.get(key)!==entry)return after===0;
+          if(after>0&&(!stable()||!this.canRetainCurrentImport(entry.sourceBytes-before+after)))return false;
+          entry.sourceBytes=entry.sourceBytes-before+after;return true;
+        }
+      });
+      this.annualEvolutionSource.bind(root,{
+        getOwner:()=>{const date=getDate();return stable()&&date!==null?this.annualEvolutionVisualOwner(date,view):null;},refresh,
+        canReplace:bytes=>stable()&&this.canRetainCurrentImport(entry!.sourceBytes-this.annualEvolutionSource.sourceBytes+bytes),
         replaceCharge:(before,after)=>{
           if(!entry||key===null||this.registry.get(key)!==entry)return after===0;
           if(after>0&&(!stable()||!this.canRetainCurrentImport(entry.sourceBytes-before+after)))return false;

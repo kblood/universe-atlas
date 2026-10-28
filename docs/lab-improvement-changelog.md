@@ -1,3 +1,20 @@
+## 2026-10-28 - Optional annual evolution event direct-source byte review
+
+Added a separate selected annual event source-ZIP reviewer and shared planet /
+Universe panel. Fresh annual originals, strict biology bundle and exact event
+pins precede independent ZIP, artifact hash and source-location review. The
+association direct-source API retains its packet/context joins around the same
+extracted reviewer; no producer contract or receipt version changed.
+
+The original ZIP is charged once to the unchanged shared 32 MiB source registry;
+entry subarrays share its buffer. Over-budget files reject before allocation,
+with capacity checked again before retention. Replacement attempts, owner/event
+changes, parent cleanup and pagehide retire the workspace; date changes retire
+pending work while completed byte review stays inspectable. Annual event
+`directEvidenceBytesVerified:false`, science flags, counts and unknown gaps stay
+unchanged. Source inspection only; no tests, builds, runtime checks, commits,
+publication or sync were run for this addition.
+
 ## 2026-10-28 — Push Species/Civilization workspace dependency closure
 
 Pushed `8f7b5fc` and `3b3e5bc` to `main`. The commits add the missing local
