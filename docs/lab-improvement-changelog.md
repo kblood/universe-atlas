@@ -14374,3 +14374,17 @@ Luna's static review caught and closed stale-wrapper identity, ZIP-buffer retent
 Added an explicit, memory-only group preview for two to four distinct named individuals sharing the same freshly reviewed arrangement, membership, source pins, annual context and body mapping. Each member retains its exact authored selection and pose; the scene reopens the shared ZIP once, verifies each GLB, totals preflight estimates before decoding, and mounts serially with independent loaders under the existing 16 MiB reservation. Staging retains only scene fields, including a frozen instance ID/translation/yaw projection; parent replays, transport snapshots, occupant workspace and allocation rows are omitted. Existing one-person preview remains available. This does not create population, residence, settlement or simulation state.
 
 Astra identified the group-illustration gap; Sol implemented the panel/scene flow. Luna's static review found and closed retained replay and instance-allocation memory issues. No tests, build, typecheck, schema, browser/runtime/device checks, deployment, publication, commit, repository synchronization or push ran.
+
+## Annual evolution direct-source audit · 2026-10-28
+
+Reviewed the existing annual Species event reader against Species Lab's direct-
+source event ZIP. Atlas currently checks annual event/lineage declarations and
+optional illustrative GLBs, but does not attach the external direct-source ZIP;
+the annual result continues to report direct evidence bytes as unverified.
+This is distinct from the separate association evolution source-package path.
+
+Proposed next slice: an optional attachment for one exact selected annual event,
+with fresh annual/bundle/event pin checks and a narrow result for original-byte
+correspondence and pointer addressability. It must not alter annual counts or
+claim evidence truth, causation, inheritance, occurrence or rights. No code,
+tests, build or runtime behavior changed during this audit.
