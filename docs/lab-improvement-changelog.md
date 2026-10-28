@@ -1,3 +1,13 @@
+## 2026-10-28 — Independent Species individual visual timeline reader
+
+Added an Atlas-owned reader for Species Lab's authored individual visual
+timeline. It validates original sidecar bytes, exact bundle pin, named
+individual/species revisions, half-open segment bounds and the selected
+representation against the full biological ZIP artifact closure. Exact sample
+gaps return no representation; recipe references remain inspect-only. The
+reader is an API and is not wired into the annual named preview UI. No tests,
+builds, browser checks or assets ran.
+
 ## 2026-10-28 — Separate later authored lineage context beside annual counts
 
 Added an independent planet/Universe annual lineage workspace for explicit base

@@ -176,6 +176,12 @@ individual transforms. The user-facing preview workflow, resource reservation
 and main-scene lifecycle are not wired yet; no residence or population claim is
 made.
 
+Atlas also has a standalone [Species individual visual timeline reader](docs/species-individual-visual-timeline-import.md).
+It reopens the authored Species timeline and exact biological ZIP, then selects
+only the representation interval that contains the requested named-individual
+sample. Gaps remain unassigned. The reader API is not yet connected to this
+preview UI.
+
 An explicit [selected occupant source inspection](docs/settlement-plan-occupant-context.md)
 can reopen one instance's original complete Building definition and its assigned
 Species profile's direct-source ZIP. Exact bytes, profile pins, the fresh Civ

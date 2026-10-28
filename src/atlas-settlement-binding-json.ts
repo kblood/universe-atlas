@@ -46,8 +46,10 @@ export function copyAtlasSettlementJson(value:unknown):AtlasFiniteJson {
     ancestors.add(value);
     for(const key of keys){
       if(array&&key==='length')continue;
+      if(typeof key!=='string')return fail('own enumerable data properties required');
       const descriptor=Object.getOwnPropertyDescriptor(value,key);
-      if(typeof key!=='string'||!descriptor||!('value' in descriptor)||!descriptor.enumerable)fail('own enumerable data properties required');
+      if(!descriptor)return fail('own enumerable data properties required');
+      if(!('value' in descriptor)||!descriptor.enumerable)return fail('own enumerable data properties required');
       if(array&&(!/^(0|[1-9][0-9]*)$/.test(key)||Number(key)>=value.length))fail('dense arrays without extra fields required');
       text(key);
       Object.defineProperty(out,key,{value:visit(descriptor.value,depth+1),enumerable:true,writable:true,configurable:true});
