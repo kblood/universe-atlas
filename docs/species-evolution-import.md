@@ -254,3 +254,24 @@ milestone. The earlier evolution packet implementation was checked with
 `npx tsc --noEmit` (exit 0); coordinator build/review evidence is reported
 separately. The optional direct-source attachment slice received static source
 inspection only; no tests, build, typecheck, browser or network was run.
+
+## Atlas-authored planet presentation contract
+
+`src/annual-species-evolution-planet-presentation.ts` defines the separate,
+versioned `atlas-annual-species-evolution-planet-presentation-1` mapping in
+[`schemas/atlas-annual-species-evolution-planet-presentation-1.schema.json`](../schemas/atlas-annual-species-evolution-planet-presentation-1.schema.json).
+It records an explicit source/descendant visual choice and body-fixed pose for
+one reviewed annual evolution event. Its coordinates use the reference-sphere
+frame and metre offset; they do not establish terrain contact or occurrence.
+
+The author and reviewer reopen the exact annual, biology, event and comparison
+originals, bind the mapping to the exact event instant and selected representation,
+and pin the original GLB bytes. Fixed claims keep occurrence, population,
+residency, causation, inheritance, rights, simulation and Atlas admission
+unverified. This contract does not change annual counts or retarget Civ pins.
+
+This is currently a data contract and source-level author/review API. It is not
+wired into a panel, export/import controls or the planet scene, and has no
+browser/runtime acceptance evidence. The existing species/lineage presentation
+routes remain separate. No tests, builds, typechecks or runtime checks were run
+for this contract.

@@ -14962,3 +14962,13 @@ companion now follows those semantics while retaining fatal UTF-8, duplicate-key
 depth, size, text, and finite-number bounds. This changes no Civ counts or
 population/effect claims. No tests, builds, browser checks, asset generation,
 publishing or synchronization were run.
+
+## 2026-10-28 · Specify annual Species event planet presentation
+
+Documented the separate Atlas-owned, versioned mapping and source-level
+author/review API for placing one explicitly selected source or descendant GLB
+at an annual evolution event instant. The contract reopens and pins the annual,
+biology, event, comparison and GLB originals, and keeps population, occurrence,
+causation, inheritance and admission claims false. Panel controls and scene
+integration are not implemented; no tests, builds, typechecks or runtime checks
+were run for this contract.
