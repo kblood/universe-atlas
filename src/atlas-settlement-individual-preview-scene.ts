@@ -1,0 +1,169 @@
+/** Main-scene owner for one explicit illustration or staged named group. */
+import {Box3,Group,Sphere,Vector3} from 'three';
+import type {PlanetRenderer} from './planet-renderer.ts';
+import {readBiologicalPackage} from './species-biological-package.ts';
+import {atlasSettlementSha256,atlasSettlementCanonicalJson} from './atlas-settlement-binding-json.ts';
+import {preflightSpecimenGlb,SPECIMEN_GLB_LIMITS} from './species-glb-preflight.ts';
+import {SpeciesGlbObjectLoader,type SpeciesGlbObject} from './species-glb-object.ts';
+import {mountAtlasSettlementIndividualPreview,type AtlasIndividualPreviewMount} from './atlas-settlement-individual-preview-renderer.ts';
+import type {AtlasSettlementIndividualPreviewPresentation} from './atlas-settlement-individual-preview-panel.ts';
+import type {AtlasAnnualPreviewPresentation} from './atlas-settlement-annual-plan-panel.ts';
+import {reviewAtlasAnnualAppendPresentation} from './atlas-settlement-annual-append-presentation.ts';
+import type {AtlasAnnualNamedPreviewPresentation} from './atlas-settlement-annual-individual-preview-panel.ts';
+type AuthoredPreviewPresentation=AtlasSettlementIndividualPreviewPresentation|AtlasAnnualPreviewPresentation|AtlasAnnualNamedPreviewPresentation;
+type PreviewReview=AuthoredPreviewPresentation['review'];
+type PreparedPreviewMember={review:PreviewReview;representation:any;bytes:Uint8Array;estimate:number};
+const members=(presentation:AuthoredPreviewPresentation):readonly PreviewReview[]=>'reviews' in presentation&&presentation.reviews?presentation.reviews:[presentation.review];
+
+/** One preview at a time. The estimate is reserved from terrain before texture
+ * decoding or GLTF parsing. A stale async load retains its lease until settled. */
+export class AtlasSettlementIndividualPreviewScene {
+  private loaders:SpeciesGlbObjectLoader[]=[];
+  private generation=0;
+  private token:string|null=null;
+  private renderer:PlanetRenderer|null=null;
+  private mount:AtlasIndividualPreviewMount|null=null;
+  private load:Promise<unknown>|null=null;
+  private releasePending:Promise<void>=Promise.resolve();
+  private ready:{members:PreparedPreviewMember[];estimate:number}|null=null;
+  private state:'preparing'|'waiting'|'loading'|'shown'|'rejected'|null=null;
+
+  constructor(private readonly report:(token:string,status:'loading'|'shown'|'rejected',message?:string)=>void){}
+
+  /** Never reuse mount-time world bounds: the body can have rebased or changed
+   * render units since attachment. This reads geometry without moving it. */
+  focusFrame(presentation:AuthoredPreviewPresentation,target:PlanetRenderer|null):{bounds:Sphere;up:Vector3;forward:Vector3}|null {
+    if(!target||this.state!=='shown'||!this.mount||this.mount.root.parent!==target.group||
+      !this.live(presentation,target,this.generation))return null;
+    target.group.updateWorldMatrix(true,true);
+    const box=new Box3().setFromObject(this.mount.root),bounds=box.getBoundingSphere(new Sphere());
+    if(box.isEmpty()||!Number.isFinite(bounds.radius)||bounds.radius<=0||!bounds.center.toArray().every(Number.isFinite))return null;
+    const basis=presentation.review.bodyFixedBasis;
+    const up=new Vector3(...basis.yAxisBodyFixed).transformDirection(target.group.matrixWorld);
+    const forward=new Vector3(...basis.zAxisBodyFixed).transformDirection(target.group.matrixWorld);
+    return {bounds,up,forward};
+  }
+
+  update(presentation:AuthoredPreviewPresentation|null,target:PlanetRenderer|null):void {
+    if(!presentation||!target||!target.group.parent||!target.group.visible||!presentation.isCurrent()){
+      this.clear();return;
+    }
+    if(this.token!==presentation.token||this.renderer!==target){
+      this.clear();const generation=++this.generation;
+      this.token=presentation.token;this.renderer=target;this.state='preparing';
+      this.report(presentation.token,'loading','Checking the original package and estimating the scene reservation.');
+      void this.prepare(presentation,target,generation);
+      return;
+    }
+    if(!presentation.isCurrent()) {this.clear();return;}
+    if(this.state==='waiting'&&this.ready&&target.canLoadIndividualPreview())void this.loadAndMount(presentation,target,this.generation);
+  }
+
+  clear():void {
+    const renderer=this.renderer,mount=this.mount,pending=this.load;
+    ++this.generation;this.token=null;this.renderer=null;this.ready=null;this.state=null;this.mount=null;this.load=null;
+    mount?.dispose();for(const loader of this.loaders)loader.dispose();this.loaders=[];
+    if(renderer){
+      if(pending){
+        this.releasePending=this.releasePending.catch(()=>{}).then(()=>pending.catch(()=>{})).then(()=>renderer.reserveIndividualPreview(0));
+      }else renderer.reserveIndividualPreview(0);
+    }
+  }
+
+  private live(presentation:AuthoredPreviewPresentation,target:PlanetRenderer,generation:number):boolean {
+    // The observation host intentionally returns a fresh lightweight wrapper
+    // on each render-loop poll. The explicit Show token and live owner check,
+    // rather than wrapper object identity, define continuity.
+    return generation===this.generation&&this.token===presentation.token&&this.renderer===target&&presentation.isCurrent()&&
+      !!target.group.parent&&target.group.visible;
+  }
+
+  private async prepare(presentation:AuthoredPreviewPresentation,target:PlanetRenderer,generation:number):Promise<void> {
+    try{
+      await this.releasePending;
+      if(!this.live(presentation,target,generation))return;
+      let reviews=members(presentation);
+      if(reviews.length<1||reviews.length>4||('reviews' in presentation&&presentation.reviews&&(reviews.length<2||reviews[0]!==presentation.review)))throw new TypeError('A staged group needs two to four exact named individuals with its first review retained.');
+      if(reviews.length>1){
+        const shared=(review:PreviewReview)=>{const {glb:_,...sources}=review.proposal.sources;return atlasSettlementCanonicalJson({sources,context:review.proposal.context,mapping:'mapping' in review.proposal?review.proposal.mapping:null});};
+        if(reviews.some(review=>!('kind' in review)||review.kind!=='annual-named-individual')||new Set(reviews.map(review=>review.individual?.id)).size!==reviews.length||reviews.some(review=>shared(review)!==shared(reviews[0]!)))throw new TypeError('Group members need unique named identities and exact shared original pins, context and body mapping.');
+      }
+      let archive:Awaited<ReturnType<typeof readBiologicalPackage>>;
+      if('appendSources' in presentation&&presentation.review.kind==='annual-plan-appended-illustration'){
+        if(!presentation.appendSources)throw new TypeError('The appended annual preview requires both exact source ZIPs.');
+        const fresh=await reviewAtlasAnnualAppendPresentation(presentation.review.proposal,presentation.appendSources,presentation.isCurrent);
+        if(!this.live(presentation,target,generation))return;
+        archive=fresh.appendReview.appearance;reviews=[fresh];
+      }else if('biologicalPackageBytes' in presentation){
+        const biologicalPackageBytes='biologicalPackageBytes' in presentation?presentation.biologicalPackageBytes:undefined;
+        if(!biologicalPackageBytes)throw new TypeError('The annual preview requires its exact original biological ZIP.');
+        const proposal:any=presentation.review.proposal;
+        archive=await readBiologicalPackage(new Blob([biologicalPackageBytes.slice().buffer as ArrayBuffer]),new Set([proposal.sources.speciesBundle.sha256]));
+        if(!this.live(presentation,target,generation))return;
+        if(archive.byteLength!==proposal.sources.biologicalPackage.byteLength||archive.archiveSha256!==proposal.sources.biologicalPackage.sha256||archive.bundleSha256!==proposal.sources.speciesBundle.sha256)
+          throw new TypeError('The fresh biological ZIP, bundle or archive digest differs from the reviewed original.');
+      }else throw new TypeError('The active preview does not contain its required exact source ZIP.');
+      const candidates:PreparedPreviewMember[]=[];let estimate=0;
+      // One archive reopening and all digest/preflight work finish before any
+      // image decode or GLTF parse. Each eventual object has its own loader.
+      for(const review of reviews){
+        const bytes=archive.entries.get(review.glbPath),pin=review.proposal.sources.glb;
+        if(!bytes||bytes.length!==pin.byteLength||await atlasSettlementSha256(bytes)!==pin.sha256)throw new TypeError('A selected GLB artifact no longer matches its reviewed path, length and SHA-256.');
+        if(!this.live(presentation,target,generation))return;
+        const profile=preflightSpecimenGlb(bytes),memberEstimate=profile.estimatedPreviewBytes;
+        if(!Number.isSafeInteger(memberEstimate)||memberEstimate<=0)throw new RangeError('Invalid individual scene estimate.');
+        estimate+=memberEstimate;candidates.push({review,representation:review.representation,bytes,estimate:memberEstimate});
+      }
+      if(!Number.isSafeInteger(estimate)||estimate>SPECIMEN_GLB_LIMITS.runtimePreviewBytes)
+        throw new RangeError(`The selected illustrations need an estimated ${(estimate/1048576).toFixed(1)} MiB scene reservation; Atlas allows 16 MiB in total.`);
+      target.reserveIndividualPreview(estimate);
+      if(!this.live(presentation,target,generation)){target.reserveIndividualPreview(0);return;}
+      this.ready={members:candidates,estimate};this.state='waiting';
+      this.report(presentation.token,'loading','Waiting for terrain memory to fit the complete illustration reservation.');
+    }catch(error){
+      if(this.live(presentation,target,generation)){
+        this.state='rejected';this.report(presentation.token,'rejected',error instanceof Error?error.message:String(error));
+      }
+    }
+  }
+
+  private async loadAndMount(presentation:AuthoredPreviewPresentation,target:PlanetRenderer,generation:number):Promise<void> {
+    const candidate=this.ready;if(!candidate||this.state!=='waiting'||!this.live(presentation,target,generation))return;
+    this.state='loading';this.report(presentation.token,'loading','Loading the pinned static GLBs serially.');
+    const loaders=candidate.members.map(()=>new SpeciesGlbObjectLoader());this.loaders=loaders;
+    const objects:SpeciesGlbObject[]=[];
+    const operation=(async()=>{for(let index=0;index<candidate.members.length;index++){
+      if(!this.live(presentation,target,generation))return false;
+      const member=candidate.members[index]!,object=await loaders[index]!.load({representation:member.representation,bytes:member.bytes},()=>this.live(presentation,target,generation));
+      if(!object)return false;objects.push(object);
+      if(!this.live(presentation,target,generation))return false;
+      if(object.profile.estimatedPreviewBytes!==member.estimate)throw new TypeError('Loaded GLB resource profile differs from its reserved estimate.');
+    }return true;})();
+    this.load=operation;
+    try{
+      if(!await operation||!this.live(presentation,target,generation))return;
+      const root=new Group();root.name=candidate.members.length>1?'Selected named illustrations · memory only':'Selected individual illustration';
+      const mounted:AtlasIndividualPreviewMount[]=[];target.group.add(root);
+      let disposed=false;
+      const dispose=()=>{if(disposed)return;disposed=true;root.removeFromParent();for(const mount of mounted)mount.dispose();for(const object of objects)object.dispose();};
+      let mount:AtlasIndividualPreviewMount;
+      try{
+        for(let index=0;index<candidate.members.length;index++)mounted.push(mountAtlasSettlementIndividualPreview(candidate.members[index]!.review,objects[index]!,{group:root,radiusM:target.body.radiusM}));
+        const bounds=new Box3();for(const member of mounted)bounds.union(member.bodyLocalBounds);
+        mount={root,bodyLocalBounds:bounds,dispose};
+      }catch(error){dispose();throw error;}
+      if(!this.live(presentation,target,generation)){mount.dispose();return;}
+      this.mount=mount;this.ready=null;this.state='shown';this.report(presentation.token,'shown',`${candidate.members.length} selected static illustration(s) attached to the current planet. No settlement, population, residency or simulation claim is made.`);
+    }catch(error){
+      for(const loader of loaders)loader.dispose();
+      this.ready=null;
+      if(this.live(presentation,target,generation)){this.state='rejected';this.report(presentation.token,'rejected',error instanceof Error?error.message:String(error));}
+    }finally{
+      if(this.load===operation)this.load=null;
+      if(generation!==this.generation||!this.mount){
+        for(const loader of loaders)loader.dispose();for(const object of objects)object.dispose();
+        if(this.renderer===target)target.reserveIndividualPreview(0);
+      }
+    }
+  }
+}
