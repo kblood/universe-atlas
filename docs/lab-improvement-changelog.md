@@ -4,8 +4,11 @@ Corrected the annual Species event placement walkthrough to match the actual
 panel action, **Opret mapping fra koordinatkladde**, and documented the
 latitude, longitude, heading and reference-sphere offset limits enforced by
 Atlas. It also describes the pole-meridian orientation and the validated
-right-handed body-fixed basis. This is documentation-only; no runtime behavior
-or integration claim changed. No tests or builds were run.
+right-handed body-fixed basis. Annual event and annual lineage mapping inputs
+now expose those same limits through native numeric-field bounds. Species's
+existing exact-sample mapping already used bounded fields. This changes input
+guidance only; the versioned mapping contract and review behavior are unchanged.
+No tests or builds were run.
 
 ## 2026-10-28 — Package the Species lineage route in Atlas
 
