@@ -8,6 +8,9 @@ export const TOTAL_BUDGET_BYTES=256*1024*1024;
 // reserved here, so terrain admission cannot consume their headroom.
 export const WATER_ENVIRONMENT_RESERVE_BYTES=28*1024*1024;
 export const LEGACY_LIFE_RESERVE_BYTES=16*1024*1024;
+/** One static named-individual scene preview can consume at most this added
+ * reservation. It is taken from terrain admission; it does not grow the core. */
+export const INDIVIDUAL_PREVIEW_RESERVE_MAX_BYTES=16*1024*1024;
 /** Shared Composer admission80MiB, measured one-job-worker reserve40MiB,
  * staged/receiving results16MiB and flora16MiB. Total core stays256MiB: terrain receives the
  * remaining budget. These ceilings require the migration's live resource gate. */
@@ -22,9 +25,11 @@ export const ROCK_RESERVE_BYTES=ROCK_BUDGET_BYTES;
 export const TERRAIN_BUDGET_BYTES=TOTAL_BUDGET_BYTES-WATER_ENVIRONMENT_RESERVE_BYTES-LIFE_RESERVE_BYTES-ROCK_RESERVE_BYTES-GROUND_RESOURCE_BYTES;
 /** Reserve only resources whose owners exist. Ocean-only worlds still retain
  * their shared normal atlas; they cannot allocate an absent river/environment. */
-export function terrainBudgetForReservations(waterEnvironmentReserveBytes=WATER_ENVIRONMENT_RESERVE_BYTES,cloudAllocatedBytes=0){
-  if(!Number.isFinite(waterEnvironmentReserveBytes)||waterEnvironmentReserveBytes<0||waterEnvironmentReserveBytes>WATER_ENVIRONMENT_RESERVE_BYTES||!Number.isFinite(cloudAllocatedBytes)||cloudAllocatedBytes<0)throw new Error('Invalid terrain resource reservation');
-  return TOTAL_BUDGET_BYTES-waterEnvironmentReserveBytes-LIFE_RESERVE_BYTES-ROCK_RESERVE_BYTES-GROUND_RESOURCE_BYTES-cloudAllocatedBytes;
+export function terrainBudgetForReservations(waterEnvironmentReserveBytes=WATER_ENVIRONMENT_RESERVE_BYTES,cloudAllocatedBytes=0,individualPreviewReservedBytes=0){
+  if(!Number.isFinite(waterEnvironmentReserveBytes)||waterEnvironmentReserveBytes<0||waterEnvironmentReserveBytes>WATER_ENVIRONMENT_RESERVE_BYTES||
+    !Number.isFinite(cloudAllocatedBytes)||cloudAllocatedBytes<0||!Number.isFinite(individualPreviewReservedBytes)||individualPreviewReservedBytes<0||individualPreviewReservedBytes>INDIVIDUAL_PREVIEW_RESERVE_MAX_BYTES)
+    throw new Error('Invalid terrain resource reservation');
+  return TOTAL_BUDGET_BYTES-waterEnvironmentReserveBytes-LIFE_RESERVE_BYTES-ROCK_RESERVE_BYTES-GROUND_RESOURCE_BYTES-cloudAllocatedBytes-individualPreviewReservedBytes;
 }
 // n=32: 108336 bytes of geometry, doubled for CPU/GPU, plus a 130x130 RGBA
 // map with the existing conservative 7/3 mip allocation.
@@ -60,8 +65,9 @@ export const RENDERER_MEMORY_BUDGET=Object.freeze({coreBytes:TOTAL_BUDGET_BYTES,
  *   fixed reserves (water environment, life, rocks), allocated cloud targets
  *   and pending tile reservations. Terrain admission keeps it within the core
  *   budget. */
-export function rendererMemoryAccounting(p:{residentBytes:number;oceanNormalBytes:number;rockOwnedBytes:number;cloudAllocatedBytes:number;pendingTiles:number;waterEnvironmentReserveBytes?:number}){
+export function rendererMemoryAccounting(p:{residentBytes:number;oceanNormalBytes:number;rockOwnedBytes:number;cloudAllocatedBytes:number;pendingTiles:number;waterEnvironmentReserveBytes?:number;individualPreviewReservedBytes?:number}){
   const waterReserve=p.waterEnvironmentReserveBytes??WATER_ENVIRONMENT_RESERVE_BYTES;
+  const individualPreviewReserve=p.individualPreviewReservedBytes??0;
   return {accountedBytes:p.residentBytes+GROUND_RESOURCE_BYTES+p.oceanNormalBytes+p.rockOwnedBytes,
-    reservedCombinedBytes:p.residentBytes+GROUND_RESOURCE_BYTES+waterReserve+LIFE_RESERVE_BYTES+ROCK_RESERVE_BYTES+p.cloudAllocatedBytes+p.pendingTiles*PENDING_TILE_BYTES};
+    reservedCombinedBytes:p.residentBytes+GROUND_RESOURCE_BYTES+waterReserve+LIFE_RESERVE_BYTES+ROCK_RESERVE_BYTES+individualPreviewReserve+p.cloudAllocatedBytes+p.pendingTiles*PENDING_TILE_BYTES};
 }

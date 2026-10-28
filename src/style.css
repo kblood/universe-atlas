@@ -56,6 +56,15 @@ a:focus-visible {
   position: fixed;
   inset: 0;
 }
+.atlas-settlement-marker-layer {position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:3;}
+.atlas-settlement-marker {position:absolute;pointer-events:auto;max-width:min(230px,calc(100vw - 32px));min-height:42px;
+  padding:7px 9px;text-align:left;background:#14232fee;border:1px solid #e4bd73;color:#f7e1b5;line-height:1.35;
+  box-shadow:0 2px 12px #000b;font-size:11px;cursor:pointer;touch-action:manipulation;}
+.atlas-settlement-marker[hidden],body.in-vr .atlas-settlement-marker-layer {display:none;}
+.atlas-settlement-marker strong,.atlas-settlement-marker span,.atlas-settlement-marker small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.atlas-settlement-marker strong {font-size:10px;letter-spacing:.02em;}
+.atlas-settlement-marker small {font-size:9px;color:#c8d3dd;white-space:normal;overflow-wrap:anywhere;}
+.atlas-settlement-marker:focus-visible {outline:2px solid #fff0cb;outline-offset:3px;}
 #early-cosmos {
   position: fixed;
   inset: 0;
