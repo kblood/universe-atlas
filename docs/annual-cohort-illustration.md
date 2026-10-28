@@ -22,6 +22,10 @@ Building and Settlement repositories and producer contracts are unchanged.
    and choose one positive species assignment. A default browsed destination
    does not constitute an explicit marker selection. Cell residual assignments
    remain labelled cell residuals; they are not relabelled settlements.
+   When the same exact annual refinement and Species bundle pin are also loaded,
+   Atlas offers a link from the selected assignment to that sample's Annual
+   Species specimen review. The user still reviews/chooses a representation
+   separately; it is not automatically attached to the cohort marker.
 3. Under **Authored cohort illustration**, enter all three body-fixed X/Y/Z
    components and a rationale. Direction inputs start empty. Supply a finite
    unit vector with length 1 within `1e-12`; the authoring path does not normalize
@@ -30,8 +34,28 @@ Building and Settlement repositories and producer contracts are unchanged.
    JSON, shows its complete exact text, UTF-8 byte length and SHA-256, and charges
    the proposal bytes to the same retained-source registry as the annual import.
 5. Download the exact proposal bytes if desired. No proposal is persisted or
-   automatically adopted. This slice has no proposal reimport or consumer API.
-   **Hide & discard local proposal** removes the marker and releases those bytes.
+   automatically adopted. **Hide & discard local proposal** removes the marker
+   and releases those bytes. The download URL remains available for 30 seconds.
+
+To reopen a saved proposal, import the current annual cohort transport and
+spatial originals, focus the same planet at the same full sample instant, and
+select **Reopen a saved proposal against the current annual and spatial sources**.
+Atlas restores the record, destination, species assignment, direction and
+rationale only after rebuilding the canonical proposal from current sources and
+requiring byte-for-byte equality. That rechecks the exact annual transport pin,
+active parent/history status, selected record and assignment, planet seed/body,
+WorldVersions, sample instant, and all false claims. Changed JSON whitespace,
+edited fields, stale parents, another sample/body/version, or a proposal for a
+different assignment is rejected. Reopening does not persist or adopt the
+proposal; it only restores the local illustration and allows downloading the
+same exact canonical bytes again.
+
+The specimen-review link appears only when the cohort and annual Species
+attachments agree on the exact refinement SHA-256, Species bundle SHA-256 and
+sample year/tick/full instant, and both contain the selected positive exact
+species revision. The link opens that annual sample's existing Species GLB
+reviewer. A selected specimen remains a separate visual review and is not
+resident, count, location or presence evidence.
 
 The presentation layer reuses the existing overlay projection and planet
 occlusion. This annual marker always projects its explicitly authored direction
@@ -90,7 +114,8 @@ Date/body/seed/version/focus changes, source replacement/removal, record,
 destination or species selection, direction/rationale edits, Clear, Hide,
 pagehide, hidden documents, XR entry and renderer replacement retire the Show
 intent. Returning to a former date cannot revive it. Proposal download controls
-also require the current exact request and selection.
+also require the current exact request and selection; their object URL is revoked
+after 30 seconds.
 
 Only one proposal's original bytes are retained, and only while that request is
 shown. They are charged/released in the existing **32 imports / 32 MiB total

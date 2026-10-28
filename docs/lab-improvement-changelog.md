@@ -1,3 +1,37 @@
+## 2026-10-28 — Link cohort assignments to exact-sample Species review
+
+When the active cohort and Annual Species attachments share the exact
+refinement, Species bundle pin and full sample—and the selected positive species
+revision is present in both—the planet panel now links directly to the existing
+Annual Species specimen reviewer at that sample. It opens review only; GLB
+selection stays explicit and remains separate from cohort count/presence.
+Static source/document review only; no tests, builds or runtime checks were run.
+
+## 2026-10-28 — Retain annual cohort proposal download URLs briefly
+
+The exact canonical proposal download now retains its object URL for 30 seconds,
+matching the user-visible handoff window used by related source downloads. Its
+request and selection guards remain in place. Static source/document review
+only; no tests, builds or runtime checks were run.
+
+## 2026-10-28 — Reopen saved annual cohort illustrations
+
+The annual planet marker can now reopen its downloaded canonical proposal after
+the exact current annual transport and spatial source are loaded. Atlas rebuilds
+the proposal from active supplied parents, exact record/assignment, body, sample
+and WorldVersions, and accepts only byte-for-byte equality before restoring the
+marker. No proposal adoption or simulation authority is added. Static source
+inspection only; no tests, builds or runtime checks were run.
+
+## 2026-10-28 — Keep annual Settlement specimen provenance visible
+
+The annual Settlement presentation now renders a compact provenance summary
+for the exact freshly reviewed planet GLB, independent of the potentially
+truncated full species-context preview. It shows the GLB pin, exporter, credits
+reference, inventory coverage and aggregate license-declaration counts while
+keeping rights unverified and the original source ZIP downloadable. Static
+source/document review only; no tests, builds or runtime checks were run.
+
 ## 2026-10-28 — Preserve provenance in lineage specimen previews
 
 Annual descendant-specimen choices now show the selected GLB pin, exporter,

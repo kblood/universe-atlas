@@ -4,7 +4,8 @@ import {annualSpeciesBiologicalInterval,type AnnualSpeciesBiologyAttachment} fro
 import {annualSpeciesEvolutionHtml,annualEvolutionViewState,type AnnualEvolutionViewState} from './annual-species-evolution-view.ts';
 import type {AnnualSpeciesEvolutionAttachment,AnnualEvolutionRow} from './annual-species-evolution-import.ts';
 const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-const PAGE=25;
+export const ANNUAL_SPECIES_PAGE_SIZE=25;
+const PAGE=ANNUAL_SPECIES_PAGE_SIZE;
 export type AnnualSpeciesViewState={selected:number;samplePage:number;assignmentPage:number;gapPage:number;date:string|null;evolution:AnnualEvolutionViewState};
 export const annualSpeciesViewState=():AnnualSpeciesViewState=>({selected:0,samplePage:0,assignmentPage:0,gapPage:0,date:null,evolution:annualEvolutionViewState()});
 export function annualSpeciesHtml(attachment:AnnualSpeciesAttachment|null,dateNs:bigint,view:'planet'|'universe',state:AnnualSpeciesViewState,busy:boolean,error:string|null,biology:AnnualSpeciesBiologyAttachment|null=null,biologyBusy=false,biologyError:string|null=null,evolution:AnnualSpeciesEvolutionAttachment|null=null,evolutionBusy=false,evolutionError:string|null=null,visualHtml:(row:AnnualEvolutionRow)=>string=()=> '',specimenHtml:(row:JsonObject)=>string=()=> '',lineageContextHtml:()=>string=()=> ''):string{
