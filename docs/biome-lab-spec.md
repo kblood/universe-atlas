@@ -72,6 +72,12 @@ Reject malformed inputs. Biome blend uses a stable global boundary at X=0,
 with a smooth noisy transition, never the current camera or patch edge. A
 single-biome patch has weight zero for the optional second biome.
 
+The blend-coordinate validation envelope includes one full 8 m candidate cell
+beyond the maximum origin, patch size and competition halo. Candidate-cell
+indices include the final halo cell, whose seeded sample may fall past the
+nominal halo edge; this overscan keeps every generated sample inside the
+validated domain without changing candidate positions or interior digests.
+
 Use globally addressed candidates with separate recipe/hash channels. Resolve
 competition with deterministic priorities and sufficient neighbour halo; a
 patch requested separately must agree with the overlap of a larger request.
@@ -105,12 +111,200 @@ separate visual acceptance step and future diagnostic-mask measurement.
 `biome-lab.html` loads `src/biome-lab.ts` and `src/biome-lab.css`. It provides:
 
 - Seed, primary biome, optional second biome and regenerate controls.
+- Draft settings show a notice while their effective seed, primary biome or
+  ecotone differs from the applied settings. When a complete applied patch is
+  ready, Discard draft settings restores exactly those three controls to its
+  settings without regeneration. It leaves the applied configuration/patch,
+  URL/replay, camera, visibility, recipe inspection, pinned reference, exports,
+  renderer/preview freshness and generation error unchanged. The action is
+  confirmed in the existing status with "Draft inputs restored. The applied
+  patch is unchanged."
+  It is hidden and disabled when no settings differ or `labReady` is false. A
+  rejected seed draft that preserves the last ready patch can still be
+  discarded; a failed rebuild that invalidates readiness cannot.
 - Orbit/rotate, pan and zoom through Three OrbitControls; ground inspection
   and overhead preset buttons; clear scale and navigation hints.
 - Instanced representations of recipes with distinct forms and size ranges.
-- Actual organism/rock counts by recipe, estimated canopy/ground coverage,
-  bytes/draws and a stable digest; list fauna separately as planned.
-- Export the complete configuration, version, digest and metrics to JSON.
+- Show **Filters include X of Y placements** beside recipe inspection, counting
+  committed patch placements with the same recipe/vegetation predicate used for
+  mesh visibility. This reports filter-enabled placements, independent of the
+  camera and WebGL preview; grass placements are patches. Zero matches explicitly
+  reports that no placements are enabled; an empty applied patch has its own
+  message. Refresh on recipe selection, vegetation changes and rebuild completion
+  or failure, including replay recipe resolution. The count is unavailable while
+  `labReady` is false, remains available during WebGL loss, and retains the current
+  applied-patch count when seed pre-validation rejects a draft without invalidating
+  readiness. Draft inputs and pinned reference metrics do not supply the count.
+  Do not update this readout from the animation loop.
+- Accepted placement counts by recipe (grass records count patches, not
+  individual organisms), patch area in hectares, estimated canopy/ground
+  coverage, accounted buffers in KiB (1 KiB = 1,024 bytes), render calls and a
+  stable digest; list fauna separately as planned. Each recipe row reports
+  accepted placements per hectare as its complete patch count divided by the
+  committed patch area, rounded to at most two decimal places. Grass rows
+  explicitly label these placements as grass patches.
+- List the sorted union of recipes declared by the applied primary and distinct
+  secondary biomes and recorded placement-count keys, with shared recipes listed
+  once. An absent count displays zero accepted density and **0 · No accepted
+  placements** as plain text; this does not identify why no placement was accepted.
+  Only positive-count rows are inspection buttons, and the inspection selector
+  continues to include only recipes with accepted placements.
+- Recipe rows also show authored candidate intensity per hectare before
+  competition, taken from the committed primary biome definition. Ecotones
+  show primary and secondary endpoint intensities separately, including zero
+  when a recipe is absent from an endpoint. These values are neither averaged
+  over the patch nor a promised accepted density: spatial blend weights and
+  competition determine the generated placements. Counts, area and intensities
+  describe the applied patch, regardless of unapplied settings or visibility
+  and recipe inspection filters. Area is displayed to at most four decimal
+  places; density calculations use the unrounded `patch.areaHa` value.
+- Each recipe row shows **Authored size parameter** from the recipe's
+  `minSizeM`–`maxSizeM` range and **Accepted size parameter** from the minimum
+  and maximum `sizeM` among that recipe's accepted placements in the complete
+  committed patch, regardless of visibility or recipe inspection filters.
+  Display endpoints use at most two decimal places and metres; aggregation
+  uses the original values. A single placement has equal endpoints. Missing
+  recipe metadata makes the authored range unavailable; no accepted placements
+  displays **Unavailable — no accepted placements** for the accepted range.
+  These are generator size parameters, not measured canopy heights or geometry
+  dimensions. Zero-count rows remain plain text and recipe sorting is unchanged.
+- Pin a complete applied patch as a comparison reference, replace it with the
+  current applied patch or clear it. The reference retains only its generator
+  version, configuration, digest, area, count/recipe-count records, competition
+  rejection count and footprint estimates in the current tab; it retains no
+  placements, geometry or scene
+  and is cleared on reload. Show reference/current seed, biomes and digest,
+  then four count paragraphs in fixed order: trees, shrubs, grass patches and
+  rocks. Each shows `Reference N · Current N · Difference ±N` from complete-patch
+  accepted placement records; grass counts are patches, not individual
+  organisms. Show separate canopy
+  and ground patch footprint rows with `Reference N.N% · Current N.N% ·
+  Difference ±N.N pp`, reference/current candidates rejected by competition and
+  their signed current-minus-reference difference, and recipe counts over the
+  sorted union of recipe IDs. Each recipe row shows `Reference N · Current N ·
+  Difference ±N`, treating absent counts as zero, retaining its name/ID and
+  labelling grass counts as grass patches and other counts as placements.
+  The comparison summary also counts recipe IDs whose current counts are higher,
+  lower or equal to reference across that full union, treating missing counts as
+  zero and displaying zero direction counts. The three counts total the union
+  size and describe recipe-count changes, not ecology. They render only with a
+  pinned reference and ready current patch, independently of Changed recipes only,
+  recipe inspection and vegetation visibility filters. Export contracts stay unchanged.
+  Footprint endpoints and differences are rounded independently to one decimal;
+  differences use the unrounded current-minus-reference estimates in percentage
+  points (`pp`), without another area normalization. Retain the disclaimer that
+  footprints are projected recipe envelopes, not visible pixel coverage or
+  measured ecological cover. Count differences are current minus reference;
+  zero is displayed as `0`. Refresh the
+  current comparison only after
+  a successful complete rebuild. A failed rebuild retains the reference but
+  marks current unavailable while `labReady` is false; seed pre-validation
+  that leaves the applied patch ready also leaves its comparison intact. Draft
+  inputs, visibility/inspection filters and camera changes do not affect these
+  complete-patch metrics. Replay URLs, generation and patch identity remain
+  unchanged. The downloadable patch JSON keeps its existing payload fields and
+  adds a version-1 artifact envelope so consumers can distinguish format
+  version from generator version.
+- In Any direction, **Changed recipes only** filters rendered comparison recipe rows where current
+  and reference counts differ, treating missing counts as zero. Show **Showing X
+  of Y recipes** and, when the enabled filter has no matches, **No recipe counts
+  differ.** The checkbox stays outside the replaced comparison panel to preserve
+  focus. Its initially unchecked preference survives pinning, replacing, clearing
+  and regeneration in this tab, resets on reload, and remains retained while the
+  control is disabled without a ready current patch and pinned reference. Patch
+  identities, all summary metrics and complete comparison JSON remain unchanged.
+- **Comparison count direction** offers Any (default), Higher and Lower outside
+  the replaced comparison panel. It filters the derived visible recipe IDs before
+  the existing order, using current-minus-reference accepted placement counts and
+  missing counts zero. Higher/Lower exclude equal counts and ignore the retained
+  Changed recipes only preference, which matters in Any. Grass counts are patches;
+  directions do not rank ecological quality. The visible count names the direction
+  and a zero-match direction says no recipe counts are higher/lower than reference.
+  Enabled only with a complete current patch and pinned reference, its tab-local
+  preference survives pinning, replacing, clearing and regeneration, resets on
+  reload and is retained while disabled. Full-union summary totals, export union
+  and ordering, stale inspection guards, scene and applied filters stay unchanged.
+- Comparison recipe rows with known metadata and a positive current count offer
+  an **Inspect current [recipe name]** button while a reference is pinned and
+  `labReady` is true. Reference-only and zero-current rows remain text-only.
+  The command uses the existing recipe inspection path, updating the selector,
+  visibility, inspection status, recipe-row state and replay URL; Show vegetation
+  still controls plants. It leaves the reference and complete-patch comparison
+  metrics intact. On click, require the same applied patch and pinned reference
+  objects captured when rendering the row, current readiness, a known recipe,
+  a positive current count and an enabled button still connected inside the
+  comparison panel. Stale or detached actions do nothing.
+- Use reference settings replaces only the draft seed, primary biome and ecotone
+  fields with the pinned reference configuration. It preserves an empty ecotone
+  or one equal to the primary biome exactly, refreshes the draft notice and
+  reports that Regenerate applies the copied settings in its own accessible
+  status. The action requires a reference, rechecks it on click and remains
+  available after a failed rebuild. It neither rebuilds nor changes the applied
+  patch, pinned metrics, replay URL, renderer, camera, visibility or inspection.
+- Export comparison JSON is a separate action available only with a pinned
+  reference and a complete current patch; its handler rechecks both conditions.
+  The version-1 `biome-patch-comparison` artifact snapshots reference and current
+  identities separately: generator version, configuration, digest, areaHa,
+  type/recipe counts, exact `rejected.competition` counts and canopy/ground
+  projected footprint estimates. It records
+  `differenceDirection: "current-minus-reference"`, unrounded
+  `differences.areaHa` in hectares (not normalized), unrounded type counts,
+  recipe-count differences over the sorted union of IDs (absent counts zero),
+  numeric `differences.rejected.competition` (current minus reference), and
+  numeric footprint differences in percentage points. These rejection fields
+  extend the version-1 metric artifact additively. UI and export scope describe
+  candidates rejected by competition, not ecological quality or coverage.
+  Scope metadata states
+  that these are complete applied patches independent of drafts, visibility and
+  recipe filters or camera; both exported snapshots contain metrics only and
+  omit placements. Each patch keeps its own seed, biomes and area. No normalization
+  or claim of matching experimental conditions is made.
+  One detached metric snapshot drives JSON, filename and download feedback.
+  Dedicated accessible `comparison-export-status` reports preparation,
+  synchronous failures and **Download requested**, which does not confirm a
+  saved file. Failures are retryable and leave readiness and generation errors
+  intact. Comparison URLs have their own tracked idempotent cleanup, independent
+  of patch JSON/PNG exports, on failure, the one-second download grace period
+  and `pagehide`. This action has not received new browser acceptance.
+- Export the complete configuration, generator version, digest, metrics and
+  placements to a typed `biome-patch` JSON artifact with `schemaVersion: 1`.
+  The artifact schema version is independent of the `version` generator
+  identifier and does not enter the deterministic patch digest; existing
+  payload fields remain available.
+  The existing `labReady` guard remains independent of WebGL preview and PNG
+  availability. A request captures the applied patch/digest once for its JSON,
+  filename and dedicated accessible `json-export-status`; unapplied settings
+  and visibility/recipe filters do not change the complete patch contents.
+  Preparation, synchronous snapshot/serialization/Blob/URL/DOM/activation
+  failure and **Download requested** feedback use that export status without
+  changing generation readiness, errors or renderer freshness. Download
+  requested does not confirm a saved file. Each URL is tracked immediately
+  after creation and owns idempotent cleanup for failure, the one-second
+  download grace period and `pagehide`; repeated exports own independent
+  timers/URLs and can be retried. Existing JSON payload fields and PNG lifecycle
+  are retained. This change has not received new browser acceptance.
+- Save the current canvas as a PNG at its backing pixel resolution, retaining
+  the current camera, visible recipe/vegetation filters and inspection fog.
+  Controls and diagnostics are excluded. Export requires a valid patch and an
+  available WebGL preview; changes to the preview while encoding cancel the
+  pending download. PNG encoding has a 15-second deadline: timeout reports a
+  failure and enables another attempt when the preview is available. Preview
+  changes, export completion and `pagehide` clear the timer; leaving the page
+  also cancels pending PNG requests and releases the busy state. Late callbacks
+  from cancelled or timed-out requests cannot change status or create a
+  download, even if browser encoding continues. Each PNG URL owns idempotent
+  cleanup for failure, its one-second download grace period and `pagehide`,
+  independently of JSON and clipboard requests. Returning through the browser
+  back/forward cache preserves the preview and permits another PNG attempt.
+  This image export has not received new browser acceptance.
+- Reopen an applied patch from a replay URL containing its seed, primary biome,
+  optional ecotone, named camera preset, vegetation visibility and optional
+  named recipe inspection. A recipe must be a known, nonempty ID; omission means
+  no recipe selection. Unknown biome/view/recipe values and seeds longer than
+  80 characters are ignored with a status message. Replay links reproduce the
+  current generator output and named view; they do not store an arbitrary
+  OrbitControls camera pose, and old links can change when the generator version
+  changes.
 - A link back to Universe Atlas and a visible statement that this is controlled
   lab terrain and not a completed planetary environment.
 
@@ -120,9 +314,29 @@ account typed-array buffers. Avoid per-frame generation, transparent blended
 crowns and unbounded shadows. The controlled bed can be flat to isolate biome
 composition; include metre scale cues and biome ground-colour transition.
 
+Keep RAF active for OrbitControls damping and render recovery, but draw only
+when the scene or camera is dirty or the preview is recovering. Existing counter
+invalidation also requests a draw; only a successful render with a live context
+clears it. Hidden/departed pages skip preview work, and visibility or BFCache
+return requests a fresh draw. PNG saving still renders explicitly before encoding.
+
 For automation expose read-only `window.__biomeLab` diagnostics with ready,
 config, counts, recipeCounts, digest, coverage, renderer calls/triangles and
 accounted bytes. Do not expose a second mutable generator implementation.
+
+The detached `renderer` snapshot includes `fresh`, independent of patch
+readiness and the `previewState` lifecycle. Regeneration, recipe/vegetation
+visibility, camera movement, named views, fitting, resize and WebGL
+loss/restoration invalidate the counters. While pending, `fresh` is false,
+`calls`, `triangles`, `memory.geometries` and `memory.textures` are `null`, and
+the displayed render-call count is cleared to a pending/unavailable label.
+WebGL reporting context loss before its event also makes the snapshot stale.
+Numeric zero is a valid fresh counter. A successful render followed by a
+context-loss check makes all four counters numeric and immediately refreshes
+the displayed count; later fresh frames retain the 300 ms display throttle.
+PNG saving continues to use GPU availability and can render its own fresh
+frame while measurements are pending. `accountedBytes` remains the independent
+buffer estimate. This freshness change has not received new browser acceptance.
 
 ## Verification
 
@@ -138,6 +352,20 @@ OrbitControls interaction, export JSON and inspect screenshots for coverage
 and distinct silhouettes. No runtime exceptions, bounded draw/resource use,
 repeat regeneration without resource growth. Include desktop and narrow layout.
 Passing these tests establishes a functioning lab, not a natural-looking planet.
+
+Targeted manual comparison checks (not run for this change): pin the initial
+applied patch and confirm zero deltas; edit draft seed/biomes without applying,
+then change filters/camera and confirm the comparison is unchanged; regenerate
+a different single biome and an ecotone and inspect signed counts, percentage
+points and added/removed recipe IDs; replace the reference and confirm zeros;
+compare reference/current competition rejection counts against each applied
+patch's `rejected.competition`, including the signed UI/JSON delta and exported
+exact per-patch values; confirm draft/filter/camera changes leave them unchanged;
+clear and re-pin. Exercise a rebuild failure and confirm reference retention,
+current unavailable and disabled pin/replace; recover by successful regeneration.
+Exercise invalid seed pre-validation while a complete patch is applied and
+confirm its current comparison is retained. Reload and confirm no reference
+persists. Inspect the controls and long seed/digest text at narrow width.
 
 Publish the lab alongside the app, with a discoverable entry from its controls.
 Document measured results and remaining work in this file. Keep source
@@ -164,6 +392,13 @@ The lab is implemented at `biome-lab.html` with nine biome presets, 19 element
 recipes, repeatable seeds, optional two-biome transitions, ground/overhead views,
 OrbitControls and JSON exports. Universe Atlas has a Biome lab link beside its
 view controls. No ecosystem is installed on a planet by opening this lab.
+
+Replay links use `seed`, `primary`, optional `blend`, and `view` query
+parameters. The address bar tracks only the successfully generated
+configuration and the last named view preset; manual camera orbit is not
+serialized. Invalid replay parameters fall back to the default or remaining
+valid values and are reported in the status line. The `Copy replay link` button
+copies the normalized current URL when clipboard access is available.
 
 The final unit suite passes 119 tests, including eight new ecology cases.
 Those exercise repeatability, multiple overlapping patch requests, finite

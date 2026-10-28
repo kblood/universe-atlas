@@ -29,7 +29,8 @@ conflict, the amendments win:
 ### 1.1 Forcing (per body, cached)
 
 `climateForcingFor(body, opts?)` returns a frozen `ClimateForcing`. It is
-cached in a 64-entry FIFO keyed by `seed|anchorTempK[|lapse override]`, and
+The 64-entry FIFO key includes seed, resolved anchor temperature, anchor
+provenance (`catalogue` or `override`), body inputs, and any lapse override;
 eviction never changes values.
 
 | Field | Source | Provenance |
@@ -241,6 +242,12 @@ temperature:
 | 310-325 K | 171 | 0 | 23.5 | 61.1 | 36.3 | 33.7 | 33.1 |
 
 Gravity drives the result. Median snow by gravity tercile:
+
+In `scripts/climate-calibration-report.mjs`, an empty `byGravityTercile` group
+emits `{gravityMS2:[null,null],n:0,medianSnow:null,medianSnowFixed6p5:null}`.
+Null means no sampled bodies in that group, not zero gravity or snow. The gravity
+range retains exactly two elements; populated groups keep their existing range
+and median calculations.
 
 | g tercile | gravity rule | fixed 6.5 K/km |
 |---|---|---|

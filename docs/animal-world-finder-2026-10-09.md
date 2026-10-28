@@ -15,6 +15,10 @@ from the next system. This is a finder, not an exhaustive galaxy census.
 Date seeks discard results and obsolete worker responses; visiting rechecks
 life at the current date. No terrain scan, seed, model or world data changes.
 
+At viewport widths through 800 px, the search, planet-result and continuation
+buttons each have a minimum 44 px touch target. Planet selection, pagination
+and their state remain unchanged by this presentation rule.
+
 For LETHRA-001/G001 at the reference date, the first batch finds Daunune,
 Anitar, Ceriris, Naytar and Oratis after eight systems (about 21 ms for the
 search in a local Node diagnostic). This timing is descriptive, not a budget.

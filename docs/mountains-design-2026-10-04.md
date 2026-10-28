@@ -50,6 +50,18 @@ Prototype scripts (pure Node, no browser, no GPU, not registered in `npm test`):
 - `scripts/mountain-lod-footprint.mjs` re-measures the lod-consistency colour and class rows on
   the test's own 12-tile selection, first with point samples and then with footprint means.
 
+`mountain-metrics.mjs` accepts only `--root <checkout>`, `--out <file.json>`, `--png <dir>`,
+`--sites <count>` and `--synthetic alpine|dome`, each at most once. It validates the entire
+argument list before importing the selected checkout, measuring, creating directories or writing
+outputs. Missing, empty or whitespace-only operands, operands beginning with `--`, repeated or
+unknown flags, positional arguments and `--flag=value` syntax are rejected. Valid path operands
+retain their whitespace; spell a flag-looking path explicitly, for example `--out ./--report.json`.
+The default root is this script's checkout; an explicit root is resolved from the working
+directory. The default site count is 8 and must be a positive safe integer; synthetic names must be
+exactly `alpine` or `dome`. With no `--synthetic`, it measures Atlas terrain. With no `--out`, JSON
+goes to stdout; with no `--png`, it writes no images. Explicit output paths remain relative to the
+working directory. Invalid arguments leave existing outputs untouched.
+
 Evidence is under `test-results/design-mountains-2026-10-04/`: the metrics and footprint JSON, the
 logs, and hillshade PNGs.
 
@@ -57,8 +69,10 @@ Words used below: **main** means `b8d38d3`. **d3** means the held RELIEF-PRESENT
 (`0893ad2`), read read-only from `universe-atlas-wt/r2-relief-present`. **Site** means one of the
 8 highest well-separated land samples per world: the highest land samples of a 20 000-direction
 Fibonacci set, each at least 300 km from the others. The sites are picked from each field's own
-heights. **Nyquist(L)** is 2 x tileEdge(L)/32, the shortest wavelength a level-L height lattice can
-hold. **Colour Nyquist(L)** is 2 x tileEdge(L)/128, the same for the 128-texel colour texture.
+heights. Each metrics report stores the exact unit direction and unrounded ground height for every
+site; its rounded latitude and height are display fields. **Nyquist(L)** is 2 x tileEdge(L)/32,
+the shortest wavelength a level-L height lattice can hold. **Colour Nyquist(L)** is 2 x
+tileEdge(L)/128, the same for the 128-texel colour texture.
 
 How the site numbers aggregate (as `scripts/mountain-metrics.mjs` computes them):
 
@@ -914,6 +928,12 @@ count.
 - `node scripts/mountain-lod-footprint.mjs` with K=4 and K=2, on main and on d3. The point columns
   reproduce the test's reported RGB values exactly (section 1.2 c). It is a report-proxy, not
   production validation.
+  The report additively includes top-level `directionSelection`, keyed by body
+  name and then class, with each class's `count` and copied exact unit-direction
+  triples in `directions`. These come from the same `picks` already flattened
+  into `dirs`, retaining class/direction order and full numeric precision without
+  re-selection. They document selected directions, not unique tiles; existing
+  `worlds` metric rows, formulas, CLI and output lifecycle are unchanged.
 - Astra read-only review (gpt-6-astra, 2026-10-04): FIX-BLOCKERS-FIRST, 2 blockers and 8 majors.
   All are addressed in this version:
   - the outside-belt bit-identity rule (section 1.3);

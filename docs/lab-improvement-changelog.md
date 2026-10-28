@@ -1,3 +1,11 @@
+## 2026-10-28 — Documentation index and handoff refreshed
+
+Reconciled the Atlas README, lab integration contracts, and improvement-loop
+handoff with the current source-backed documentation in this repository. This
+is a documentation-only update; the related implementation work remains in the
+working tree and is not part of this docs commit. No tests, builds, runtime
+checks, assets, deployment or publication were run.
+
 ## Annual plan occupant comparisons independent of GLB - 2026-10-27
 
 Added separate annual plan-2 selected-source inspection and a native panel for

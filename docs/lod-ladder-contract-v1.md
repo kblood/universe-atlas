@@ -516,6 +516,55 @@ Evidence is under `test-results/finish-round-2026-10-04/INT/`.
 
 ## 9. Measured numbers (2026-10-03; BEFORE = shipped main, AFTER = this contract)
 
+When `--json <destination>` is supplied, the report removes that destination after all CLI arguments and
+counts pass validation, before loading either checkout. A missing destination is allowed; any other
+removal error aborts the run. Removal unlinks only the named entry, including a symlink itself. Once
+invalidation succeeds, a later failure cannot leave the previous report at that destination looking
+current. The previous report is unavailable from that point, and a replacement appears only at the final
+write; that write is not atomic, so consumers must require a successful process exit before using it.
+Invalid arguments leave the destination untouched, and runs without `--json` do not remove or write a
+report file.
+
+Current report availability: a coarse-retention rate with a zero denominator and an empty mean-bias
+sample are unavailable (`NaN` in `summariseRetention`, `-` in text, `null` in JSON), rather than measured
+zeroes. Empty summit/metadata summaries use the same unavailable representation. Each measured retention
+row exposes `samples` in JSON and a trailing `land/snow/forest/peak/bias/metaTiles` count in text:
+
+- `land`: dense reference points at or above zero ground height; the denominator for snow and forest
+  false positives (these rates are fractions of all reference land, not only reference negatives).
+- `referenceSnow` / `referenceForest`: reference points classified as snow / forest potential; the
+  denominators for their respective kept rates.
+- `referencePeak`: reference points at or above each measured tile's land-height p90; the denominator
+  for both peak kept and `peakFalseOfPeakArea` (false positives relative to reference peak area).
+- `bias`: coarse-minus-reference height samples used by `meanBiasM`.
+- `metadataTiles`: land-bearing tile measurements with metadata used by the metadata summit summaries.
+  The existing `tiles` field counts land-bearing tile measurements used by the lattice summit summaries.
+  These are measurements per selected direction, not deduplicated tile identities.
+
+The counts describe the evidence used by a row; positive-denominator calculations are unchanged. The
+historical measurements below and the contract tolerances retain their original values.
+
+Cross-level disagreement rates with no denominator samples are unavailable (`NaN` in the summary,
+`-` in text, `null` in JSON), not measured zeroes. `samples` counts non-shared child-lattice comparisons
+used by height and ocean metrics; `landSamples` counts those comparisons whose child raw ground height is
+at or above zero and supplies the snow, forest, and name-rate denominators.
+
+The optional build benchmark keeps `build` as a numeric-level map whose values contain the BEFORE and
+AFTER measurements in that order. Its top-level `buildContext` is `null` when the benchmark does not run
+(it requires both `--bench 1` and `--before`); an absent field in an older report means its benchmark
+context was not recorded, even if `build` contains measurements. When the benchmark runs, it records:
+
+- `body`: only the selected body's `id` and `name`.
+- `checkout`: `AFTER`, whose terrain selects the benchmark's land directions.
+- `requestedBenchK`: the requested direction count, including the default of 12.
+- `directionCount`: the actual selected count, which can be lower after the 4000-candidate scan.
+- `directions`: the exact already-selected direction vectors passed to `benchBuild`, in selection order.
+- `levels` and `rounds`: the measured levels and repetition count passed to `benchBuild`.
+- `columns`: `["BEFORE", "AFTER"]`, the order of the measurement arrays in `build`.
+
+Each build-time summary pools the selected directions over all rounds at its level; the context records
+that selection without regenerating directions or changing the benchmark measurements.
+
 Full table: `test-results/relief-round-2026-10-03/P3-LOD-CONTRACT/report-v2.txt` and `.json`.
 
 **BEFORE reproduces the plan's shipped figures.** For example, Maithea L6->7 gives 97/761/1564 m and RGB

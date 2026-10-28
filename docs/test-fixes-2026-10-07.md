@@ -200,6 +200,48 @@ accepted.
     "Rejected" message, never creates the slot directory, and writes no report.
 - `npx tsc --noEmit` passes.
 
+## Render-probe pose runtime reset, 2026-10-21
+
+`scripts/render-probe.browser.mjs` now navigates to the same fixture URL before
+each pose, waits for Atlas readiness and walking (or the existing `--nowalk`
+delay), restores `window.__poses`, then applies the requested pose and date and
+settles the scene. Variants remain sequential within each pose. This prevents a
+variant such as `noShadowCache` from leaving page-local runtime state in the next
+pose's baseline. The fixture query still determines initial shadow-cache settings;
+the runner does not force them on.
+
+The same browser context, page, CDP session and GPU lock are retained. Browser
+cache and storage remain shared, so arbitrary variant code that writes storage
+is not isolated by this reset. Profiling windows, sample indices, query guards
+and teardown retain their existing behavior. This follow-up was inspected in
+source and checked for whitespace only; no browser, script, test or build was run.
+
+## Render-probe output identity validation, 2026-10-21
+
+`scripts/render-probe.browser.mjs` rejects empty, unknown or repeated `--poses`
+entries and requires `--variants` to be a nonempty JSON array of exact
+`[name, code]` string pairs with nonempty, unique names. Empty code remains
+valid. The checks run before the preview server starts, GPU lock acquisition or
+browser launch, so invalid inputs cannot produce partial measurements.
+
+With `--shots`, every resulting `<pose>-<variant>.png` basename is checked for
+path separators, control characters and Windows-invalid filename characters.
+Filenames must also be unique without regard to case. Valid labels are kept
+verbatim in report rows and screenshot paths; the report schema, pose ordering,
+fresh navigation per pose and sequential variants remain unchanged. This change
+was inspected in source and checked for whitespace only; no browser, script,
+test or build was run.
+
+## Render-probe option names, 2026-10-22
+
+`scripts/render-probe.browser.mjs` rejects unknown option names before preview
+startup, GPU lock acquisition or browser work. Supported options remain `--dist`,
+`--port`, `--poses`, `--variants`, `--query`, `--window`, `--cpuprofile`, `--shots`,
+`--out` and `--nowalk`. This allowlist validates option names only; it leaves the
+runner's value parsing and other existing validation rules unchanged. The combined
+diff's separate `--window` value checks remain documented above. This change was
+inspected in source only; no browser, script, test or build was run.
+
 ## What remains
 
 - These gates were **not run** on this branch: `npm run test:full` (about 28 min) and

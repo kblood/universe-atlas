@@ -212,6 +212,13 @@ scene is the 2 km hover: 342 leaves, 140 visible, 454 resident. The table
 shows `update()` ms per frame, with 400 stationary frames and 300 turning
 frames (0.25°/frame) per round.
 
+The current harness runs every revision once sequentially per round. Round 0
+preserves argument order; each subsequent round cyclically rotates the starting
+revision: `A/B/C`, `B/C/A`, `C/A/B`, then repeats. This varies execution slots
+across rounds; result rows retain argument order. The final JSON includes
+`revisionSchedule: 'cyclic-rotation'` to identify this schedule. The historical
+measurements below predate this schedule change; no benchmark was rerun for it.
+
 | Revision | Stationary mean | p50 | p95 | Turning mean | p50 | p95 |
 |---|---|---|---|---|---|---|
 | `5ad62a6` (before) | 2.014 | 2.033 | 2.830 | 2.951 | 3.010 | 4.112 |

@@ -125,6 +125,10 @@ version stays `orogen-layout-1`.
 
 `node scripts/mountain-assembly-summits.mjs` took 105 s; its report is
 `test-results/mountains/assembly-2/m4/report.json`.
+The report starts with `complete:false` while incremental synthetic and
+assembled rows are being saved. It changes to `complete:true` only after the
+final gate is recorded. A report left at `false` is partial evidence; `true`
+means the full run finished, whether or not its acceptance gate passed.
 
 **Method.** A straight belt, with the world's tau and its real M1 half-width (the first M2 spectrum
 site), composed exactly as `terrain.ts` does inside a belt: `mountainRidgeTermM` with main's term 0.
@@ -209,6 +213,11 @@ Negative controls show that one changed height, colour or ocean flag breaks the 
 `scripts/mountain-assembly-cost.mjs <world>` ran in one fresh process per world on the eval checkouts
 of `2744237` and `92afaa3`, against main, one at a time with nothing else running. CPU-quiet lock
 not taken.
+The shared JSON records each per-world row with `complete:false` before timing
+starts, then replaces it with the measured row and `complete:true`. A failed
+rerun therefore cannot leave an older result looking current; rows for other
+worlds remain intact. The row includes branch/main terrain versions, main
+checkout path, Node version and whether L0 tiles were requested.
 
 - **Region:** 8 in-massif sites x 385^2 samples. Warm means 5 passes with 0 block rebuilds, which the
   script asserts.

@@ -70,6 +70,10 @@ Owner decision: Kasper, 2026-10-07, the creature kit is its own repo (`C:/LLM/IW
   `VENDOR.json`. An edit made directly in Atlas fails `tests/creature-kit-vendor.test.mjs`.
 - **Check without writing:** `node scripts/sync-creature-kit.mjs --kit <dir>` (exit 1 on drift). With
   `CREATURE_KIT_DIR` set, the vendor test also compares a kit checkout.
+- **Checkout selection:** `--kit <dir>` takes precedence over a nonempty `CREATURE_KIT_DIR`; otherwise the CLI
+  tries the sibling `../creature-kit`. An explicit flag or environment selection must exist and be a directory;
+  a missing path or regular file fails before any drift check or write. In check mode, an absent default sibling
+  still checks Atlas' pinned files offline. `--write` always needs a usable kit checkout.
 - **Line endings:** sha256 is over LF-normalised text, so the CRLF Windows checkout and the LF blobs hash the same.
 
 ## Sync 2 (2026-10-08, branch `infra/creature-kit-sync-2`, task R7)

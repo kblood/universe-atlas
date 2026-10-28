@@ -41,7 +41,29 @@ and RGBA8 classification stored in R. This is a lab allocation estimate, not
 a production memory budget. Compression, multiple species and variants are
 not included.
 
+The capture body now attempts each owned cleanup independently, in order:
+batch, asset family, render target, renderer, then forced context loss. A capture,
+load, readback or receiver failure keeps its original thrown value even if cleanup
+also fails. After a successful capture, cleanup instead reports its first failure
+after attempting every release. Explicit failure flags also preserve thrown
+`undefined`, `null` and other falsy values. This is a source-only lifecycle fix;
+no new capture, runtime check or asset acceptance evidence was generated. Renderer
+setup before the existing capture-body boundary and shared disposers retain their
+existing behavior.
+
 ## Coverage comparison and limitations
+
+The current lab adds a signed difference map beside its absolute grayscale
+map, using the same validated mesh/capture alpha readbacks. Cyan shows captured
+alpha above mesh alpha; magenta shows captured alpha below mesh alpha; black
+shows equality. Intensity is `abs(capture alpha - mesh alpha) / 255`. The summary
+and JSON include mean capture excess alpha (`mean(max(capture - mesh, 0) / 255)`)
+and mean capture deficit alpha (`mean(max(mesh - capture, 0) / 255)`) alongside
+mean absolute alpha disagreement. Each mean includes every output pixel.
+These describe synthetic centered orthographic alpha coverage, not canopy
+coverage, perspective output, or pass/fail. They introduce no acceptance
+thresholds or additional render/readback probes and do not change the historical
+evidence below.
 
 At native 128-pixel capture resolution, the mesh and reconstructed view differ
 by as much as 38% in silhouette coverage. In a matched-source experiment, a

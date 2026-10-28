@@ -5,6 +5,33 @@ on the existing BigInt nanosecond clock. The reference catalogue remains
 anchored at 13.787 billion years. This record distinguishes working queries
 and scenes from scientific or ecological models that still need development.
 
+## Universe seed interpretation
+
+Atlas and Temporal Transit use the idempotent `normalizeUniverseSeed` boundary.
+It removes C0 (U+0000–U+001F, including CR/LF) and DEL (U+007F) controls, removes
+unpaired UTF-16 surrogate units while retaining valid pairs, trims surrounding
+whitespace, caps at 80 UTF-16 code units without splitting a pair and trims the
+cap boundary again. Ordinary Unicode and internal spaces remain. An empty
+result is `''`; the helper does not choose a default universe.
+
+Startup selects the first candidate that remains non-empty after normalization.
+Atlas precedence is URL seed, saved `atlas-seed`, then `LETHRA-001`. Transit
+precedence is its URL seed, accepted Atlas departure URL seed, saved Atlas seed,
+then `LETHRA-001`. Storage remains optional. Generate normalizes its draft once,
+shows that canonical result in the input and rejects an empty result before
+replacing the current universe.
+
+Legacy URLs and stored seeds are interpreted through these rules. Removed
+controls, malformed surrogate units, outer whitespace or cap-boundary whitespace
+can therefore make a legacy raw seed resolve to a different canonical universe;
+an empty effective candidate falls through to the next source. Galaxy/system
+address parameters remain addresses within the selected canonical universe;
+there is no translation back to the old raw-seed catalogue. Catalogue algorithms,
+exact time handling, address formats and departure/return URL behavior are
+unchanged. The independent `/temporal-transit/<trip>` selection suffix is not
+normalized or capped, so trip variation remains available for 80-unit seeds.
+This pass received source/whitespace review only, with no new runtime evidence.
+
 ## Connected production path
 
 - `cosmic-background.ts` tabulates a homogeneous radiation, matter and

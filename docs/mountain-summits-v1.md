@@ -110,6 +110,10 @@ exit 1 when probing absent AGENTS.md / M2 evidence (not test failures). Other re
 inspection commands completed successfully. Evidence is local and reproducible under
 `test-results/mountains/M4/`: report.json, run.log, unit.log, checks.log, and 16 PNGs.
 
+The incremental `report.json` includes `complete:false` while the acceptance-plus-INFO run is
+in progress, then writes `complete:true` only in its terminal snapshot. Acceptance rows remain
+interpretable as rows when present; `complete` describes whether the whole report run finished.
+
 Coordinator re-run after the review fixes: `node --test tests/mountain-summits.test.mjs` exit 0,
 1.444 s (runner), 1.484 s wall. No new thresholds or source changes are proposed by this hand-off;
 open items are listed at the end.

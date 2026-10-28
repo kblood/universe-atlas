@@ -130,9 +130,12 @@ foliage.
 | Source / corrected normals | [Source normals](../test-results/tree-reference-ez-oak/ez-full-source-normals-close.png), [geometric normals](../test-results/tree-reference-ez-oak/ez-full-geometric-normals-close.png) |
 | Wood-reduced and upstream LOD controls | [Wood-reduced](../test-results/tree-reference-ez-oak/ez-wood-reduced-close.png), [LOD1](../test-results/tree-reference-ez-oak/ez-upstream-lod1-close.png), [LOD2](../test-results/tree-reference-ez-oak/ez-upstream-lod2-close.png) |
 
-The browser report's `src/tree-reference-lab.ts` hash matches the current lab
-source. Supplemental 10 m and 22 m views check physical card dimensions at
-other tree heights; they do not establish equal canopy coverage.
+The browser report records the `src/tree-reference-lab.ts` source hash used for
+the September 28, 2026 comparison. The lab source has since changed, so these
+measurements are historical evidence for that recorded snapshot and do not
+validate the current source. Supplemental 10 m and 22 m views check physical
+card dimensions at other tree heights; they do not establish equal canopy
+coverage.
 
 ## Limits and follow-up
 

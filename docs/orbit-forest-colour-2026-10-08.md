@@ -56,6 +56,13 @@ not browser or device acceptance. Maximum byte-channel change is 23, 22,
 
 Reproduce from Atlas, passing an explicit disposable review destination:
 
+After validating arguments and creating the output directory, the review removes
+only the existing `report.json` and `comparison.png` using non-recursive file
+deletion before generating textures. Missing aggregate files are allowed; other
+deletion errors stop the run. Invalid arguments leave existing outputs untouched.
+Individual before/after PNGs are retained and may be stale or partial after a
+generation failure; those images alone do not constitute a complete review.
+
 ```powershell
 node tests/helpers/test-slot.mjs --shared 2 -- node scripts/orbit-forest-review.mjs --output C:/LLM/IWSDK/Assets/_assetctl/orbit-forest-2026-10-08-review
 ```

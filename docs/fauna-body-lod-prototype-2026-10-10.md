@@ -99,3 +99,14 @@ cache replacement/eviction and fail-closed malformed inputs. The benchmark
 extends construction/quality evidence to all six juvenile morphologies. No
 source body, generator version, canonical world pin or production renderer is
 changed, and no external model, asset download or Blender pipeline is used.
+
+## Legacy LOD fixture configuration
+
+`tests/fauna-body-lod-lab.html` accepts `?data=/path/to/data.json` to load a
+fixture; the default is `/test-results/body-lod-assets/data.json`. Its streaming
+options are `paletteRingSize=1`, `2` or `3` (default `1`) and
+`paletteUploadMode=full` or `adaptive-rows` (default `full`). `movingStride`
+accepts integers from `1` to `128` (default `1`). Missing or empty option values
+use these defaults; numeric options retain JavaScript `Number` coercion.
+Invalid stride or palette options show a specific status with accepted values
+and stop before fixture loading, renderer creation or measurement publication.

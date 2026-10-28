@@ -30,6 +30,28 @@ not exist yet, so no question is calibrated today.
    calibration it is `NOT-CHECKED`. A report writes "VISUAL-ADVISORY, NOT-CHECKED, not a verdict" next to it.
 5. Exit 2 from `luna-vote` (Luna unavailable) is still "visual check NOT done", never a verdict.
 
+The massif capture helper's gate-bar diagnostic follows `luna-vote.mjs`
+`calibrationFor` question/prompt matching: `questions` must be an array, only
+non-null non-array objects with the exact case-sensitive question ID match,
+exactly one match is required, and its prompt must be a string whose trimmed
+text exactly matches the prompt file. It additionally requires `CALIBRATED`
+status and an array of object rows with exact `expect: PASS` or `expect: FAIL`
+labels before counting at least two of each. Unreadable files, malformed data
+and ambiguous IDs log `gate-bar NOT met` with a reason rather than passing or
+crashing. This diagnostic does not change advisory vote execution, capture or
+archive behavior; actual `luna-vote` citable stamps remain authoritative.
+
+The current-capture vote adapter admits a shot only when it is an object with
+explicit `setPoseError: null` and finite, nonnegative numeric `settledMs`, before
+considering either its ordinary or no-clouds image. Malformed body/view entries
+and ineligible shots are excluded with body/view identifiers and a reason in
+`luna-exits.log`. Older or custom reports missing these fields are excluded.
+Eligible paths retain report ordering and deduplication; if no eligible existing
+images remain, voting is skipped successfully without spawning Luna. Captures,
+screenshots, reports and archives remain available for diagnosis. Eligibility
+means pose and settle success, not visual correctness or a frozen scene; current
+report tag/window checks and advisory/citable-stamp rules remain unchanged.
+
 ## Tooling: `scripts/luna-capture/luna-capture-massif.sh`
 
 | Mode | Env | What it does |

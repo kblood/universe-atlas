@@ -8,6 +8,11 @@ metre-space animals in the planet's origin-relative frame. There is no camera
 altitude or ground-only gate. The caller supplies visible candidates in stable
 camera-first order and attaches lighting through `onMeshAdopted`.
 
+Imported `planet-composer-definition-1` records validate the source mapping
+ledger against a fresh mapping derived from the embedded genome. Editing a
+nonempty mapping string does not create a new valid provenance record; the
+source genome, resolved phenotype and recipe remain separate fields.
+
 The worker entry is intentionally supplied by the integration layer:
 
 ```ts
@@ -61,14 +66,28 @@ A partial block stays invisible while an existing tier continues to draw. Source
 preparation and integrity hashing happen outside update(); admission uses the
 prepared byte counts. The update reports admission time and actual copy time.
 
-This is a correctness baseline, not a completed planet performance gate. Cold
-animals are explicitly pending. Every missing source receives a first far job
-before any detail upgrades. Completed results survive brief visibility changes,
-and budget-blocked completed sources remain in a bounded staging LRU. Evicted
-staged sources retain actual byte requirements; a retry requires a resource
-revision and successful preflight, preventing a timed rebuild/discard loop.
-Admission gaps remain reported. Those gaps must be resolved before replacing the normal
-world renderer; this module is not wired into PlanetRenderer yet.
+## PlanetRenderer integration status
+
+The runtime connection is present. `src/main.ts` defaults ordinary atlas entry
+to the `composer` fauna generator; `?fauna-generator=archive-quadruped` selects
+the legacy renderer for controlled comparison. `PlanetRenderer` lazily creates
+`FaunaPlanetComposerRenderer` for eligible visible animals and submits the same
+camera-first habitat candidates used by its fauna path. Its diagnostics expose
+the selected generator, representation, owned bytes, active builds and pending
+members. The adapter uses the main WebGL2 renderer and the bounded policy below.
+
+This remains a provisional integration, not a completed planet performance or
+visual acceptance gate. The default policy limits capacity to 512 members and
+visibility to 600 m, with declared resident, worker and result ceilings. These
+values are configurable limits, not measured Quest heap peaks or a device
+qualification. Cold animals can remain pending; every missing source receives
+a first far job before detail upgrades. Completed results survive brief
+visibility changes, and budget-blocked results remain in a bounded staging LRU.
+Evicted staged sources retain their byte requirements; a retry requires a
+resource revision and successful preflight. Admission gaps remain in
+diagnostics. Validate real habitat distributions, combined planet budgets,
+visual quality and the intended device before treating this path as accepted
+production behavior.
 
 Default resident admission is 32 MiB, with a separate declared 16 MiB worker
 reserve and 8 MiB result ceiling. These are configurable limits, not measured

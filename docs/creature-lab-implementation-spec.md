@@ -104,6 +104,15 @@ Anatomy shows selected rig, skeleton toggle, neutral material, individual varian
 and juvenile/adult. Arena: idle/walk/run, play/pause/reset and scrub seconds,
 flat/slope/steps, 1/8/16 crowd choices, follow camera. Ground geometry uses the
 same height sampler and sufficient sample density to represent steps exactly.
+Paused Arena frames reuse the last fully successful rig update only when the
+rebuild generation, exact pose time, gait and terrain match. Cache validity is
+cleared before update work, on rebuild/disposal and after a failed frame update;
+it is committed only after every rig solve, follow adjustment and shadow fit
+succeeds. Pause after playback can reuse that final solved pose. Scrubbing,
+resetting or changing gait solves again when its inputs differ, and rebuilt
+terrain/species/date/mode views always solve afresh. Camera movement retains the
+paused pose while controls, labels, rendering and renderer metrics still run.
+Playback and every other mode continue updating rigs on each call.
 Ancestry: follow every `parentId` from selected species to founder and render
 the complete oldest-to-selected chain as side profiles, like an illustrated
 evolutionary sequence. Label each figure with names, dates, trait deltas/mutation
@@ -159,6 +168,44 @@ Archive display is separated from arena eligibility. Formation and early-life
 queries exclude inappropriate creatures. Exact date conversion remains the
 existing Myr-to-BigInt-nanoseconds contract.
 
+The experimental Composer's **Discard seed draft** button restores the applied
+random seed without generating an animal. It is outside the seed label and
+three-column generator row, enabled whenever the literal input differs from the
+applied seed, including whitespace-only differences; normalized `seedPending()`
+semantics remain unchanged. The button only restores the input, refreshes seed
+feedback/availability and focuses the seed field with `preventScroll`. It remains
+usable during build failures, partial herds and context loss. Applied recipe/seed,
+generator kind, edited comparison side, playback/time, pending share and errors
+are preserved; no commit, generation, edit, rebuild or renderer invalidation runs.
+The existing guarded Enter generation behavior is unchanged.
+
+The archived Planet skin inspector provides **Reframe current view** to fit the
+current specimen or comparison with the selected view and body/head framing.
+This camera-only action preserves specimen and pose state, and renderer
+measurements remain pending until the next successful frame.
+
+A ready comparison of exactly two procedural skins also shows read-only
+**First** and **Second** structural genome lengths: each built rig's
+`torsoLength`, `legLength`, `neckLength` and `tailLength`, in metres to two
+decimal places. These values
+come from the built individuals' genomes rather than input drafts or animated
+bounds or visual size. A **Second − First** row shows signed differences
+calculated from those unrounded built genome lengths, rounded independently
+of the displayed endpoints to two decimal places. Rounded zero is shown as
+`0.00 m`, without a sign. The selected-species baseline and first individual's
+morphology and mutation details remain visible. The pair detail is cleared and hidden while
+rebuilding, after failures, and outside a ready procedural pair; Blender
+reference comparisons do not show it.
+
+The same ready procedural pair also shows **First** and **Second** generator
+notes. Each built individual's recorded `mutationLog` is filtered against its
+own baseline species' `mutationLog`, preserving the remaining notes' original
+order. A side with no additional entries shows **No additional notes recorded**.
+These are generator notes rather than a full analysis of trait differences.
+They use plain text and are cleared and hidden with the structural genome
+lengths during rebuilds, after failures, when comparison is disabled, and on
+mode or source changes outside a ready procedural pair.
+
 Each articulated creature uses rigid ellipsoids, tapered limbs, a head, eyes,
 ears, tail, and optional horns or plates. A deterministic 128-square coat texture
 implements plain, stripe and spot patterns. Neutral view bypasses the coat.
@@ -175,6 +222,17 @@ torques. Turning/navigation, obstacle avoidance, behavioral AI, soft deformation
 physics balance, flying/swimming body plans and planetary agent integration are
 not implemented. End-of-loop/reset is a lab replay operation, not a history event.
 
+## Modular composer measurements
+
+The modular composer's neck, snout, leg, arm, tail, wing and trunk controls show
+dimensionless shape factors because their construction references and fitting
+rules differ. Its built construction dimensions read metres directly from the
+edited actor's `creature.graph.dims`: body, neck, snout, trunk, tail, arm, leg
+reach, front leg reach when present, and one-sided wing semi-span. Absent parts
+are omitted; an absent actor reports unavailable. Comparison follows the edited
+side, while a herd explicitly reports its first animal. These structural lengths
+include individual scaling and rig fitting and are not animated bounds.
+
 ## Research and provenance
 
 The implementation follows the [diversity and motion plan](creature-diversity-and-motion-plan-2026-09-14.md),
@@ -186,7 +244,11 @@ informs contact phases and terrain adaptation. This is our own bounded
 TypeScript implementation, not a port of those engines or learned controllers.
 No paper figures, external meshes, clips, model weights or generated art services
 were used. JSON exports preserve the world seed/version, species genomes,
-mutation logs, dates and selected movement scenario for reproduction.
+mutation logs, dates and selected movement scenario for reproduction. The
+complete lab JSON also records the current camera position, target, projection
+and view matrices, field of view, near plane and viewport aspect. This is a
+snapshot of view configuration, not evidence of a successfully rendered frame
+or an importable visual replay.
 
 ## Validation record — 2026-09-14
 

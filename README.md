@@ -1,5 +1,144 @@
 # Universe Atlas
 
+[Lab improvement changelog](docs/lab-improvement-changelog.md) — current work and
+recent results. [Detailed handoff and evidence](docs/lab-improvement-loop.md).
+
+An additive [annual named-individual illustration](docs/annual-settlement-individual-preview.md)
+consumes exact plan-2 and arrangement-2 originals plus independently replayed
+annual cohort/membership transports. It requires an explicit individual-subject
+GLB from the membership's individual-source ZIP while Building/profile sources
+retain their separate composition bundle. Its memory-only workspace provides
+review, preparation and explicit Show/Focus through the existing single-preview
+scene. Browser/runtime behavior remains unverified.
+
+The Atlas-owned standalone [Species Package Inspector](species-package-inspector.html)
+reviews an already authored biological ZIP without Civ or planet context. Inspect
+exact species, individual and representation revisions, declared provenance and
+licenses, and explicitly preview one selected GLB. The existing 128 MiB package
+and 32 MiB preview limits are shown beside imported sizes. This establishes no
+occurrence, population or historical membership; see the
+[standalone inspector contract](docs/species-package-inspector.md).
+
+The selected planet/moon's **Formation & life** panel includes an independent
+[Species composition packet review](docs/species-composition-import.md).
+Cards show exact dated authored budget partitions with original-byte/context
+checks. An optional Civ authored decision ledger annotates explicit choices
+within that supplied ledger and retains replacement history. Cards add no
+population authority, surface pins or settlements.
+
+The Civilization observation panel separately accepts [settlement allocation
+ledger attachments](docs/settlement-allocation-import.md) against its exact
+retained annual/spatial sources. Complete resident and partial species cohort
+histories preserve explicit parent joins, stale states and separate residuals;
+counts are visible only at exact supplied sample instants.
+
+An optional [annual species allocation attachment](docs/annual-species-population-import.md)
+reopens four complete Civ CLI originals and independently recomputes their fixed
+anchor policy against the current exact annual/envelope bytes. Exact species
+counts, unassigned share, samples and unknown gaps appear on the selected planet
+and active Universe timeline import. Counts are current only at the full exact
+sample timestamp. This adds no inhabitants or demographic simulation and uses
+the unchanged shared 32 MiB source registry limit. Runtime review is outstanding.
+
+A separate [annual settlement species cohort consumer](docs/annual-settlement-species-import.md)
+reviews Civ's lossless request/eight-original transport against exact current
+whole annual/envelope/spatial sources. It reconstructs the resident parent,
+full annual policy and explicit later child allocation, then shows paged
+destination/species/history context in both panel paths. It uses its own
+attachment slot and adds no residents, placement or downstream membership.
+Static source evidence only.
+
+A separate [annual individual membership reader](docs/annual-settlement-individual-membership-import.md)
+reopens the original request and eleven source roles, freshly reconstructs the
+annual child and full membership append, and shows paged exact names/history/
+residuals/pins on planet and active Universe panels. Composition and individual
+bundles remain separately pinned; identity occupancy is checked after every
+append. Only the exact full sample timestamp can be current. This independent
+attachment uses the unchanged 32 MiB registry and creates no named resident,
+GLB, plan admission, demographic process or population authority. Static evidence
+only; runtime behavior remains unverified.
+
+The separate [annual settlement plan and representative illustration](docs/annual-settlement-plan-presentation.md)
+consumer accepts original `settlement-plan-2`, freshly reruns the annual cohort
+reader and compares every copied declaration at the exact nanosecond. Explicit
+Building/profile and biological originals resolve one positive instance/species
+allocation. A biological interval conflict leaves Civ counts unchanged and blocks
+the visual. Its own pinned sidecar authors the complete representative subject,
+body basis and local pose; plan placement remains `not-bound`. Planet and active
+Universe controls support source inspection and preparation; explicit Show/Hide/
+Focus uses the same single scene owner and 16 MiB terrain-budget reservation as
+the legacy preview. Shared retained originals remain capped at 32 MiB. Source
+wiring is present; browser/resource/camera behavior remains unverified.
+
+Its [discrete settlement sample review](docs/settlement-sample-timeline.md)
+selects one complete Civ settlement identity and compares separately reviewed
+counts/species at exact supplied dates. Sample buttons seek only Atlas time.
+Independent binding originals retain their exact dates and byte charges;
+fresh review and explicit Show remain required for each authored point.
+
+The same panel separately reviews [Species association timeline packets](docs/species-association-import.md),
+with exact supplied samples, unknown gaps and guarded sample seeks. Species
+allocation remains unknown; this timeline does not join the separate Civ imports.
+
+An imported association can attach [authored evolution proposal context](docs/species-evolution-import.md)
+from Species Lab's evolution review ZIP. Atlas independently checks original
+bytes, exact lineage and changed biological facts, then shows partial authored
+changes at exact instants. Planetary occurrence and population effects remain
+unverified; related events outside Atlas's time ceiling stay inspectable.
+
+An association also accepts an [authored exact-sample presentation](docs/species-planet-presentation-import.md)
+with the original sidecar, pinned projection and complete biological package.
+Atlas resolves the exact existing representation; its illustrative GLB preview
+is available only at the authored sample. Recipes remain inspectable declarations;
+planetary occurrence and species population remain unknown.
+
+The settlement panel can separately attach an exact-sample
+[cohort Species illustration](docs/settlement-species-presentation.md).
+Its independent Atlas sidecar selects one exact representation and complete
+subject after reopening the original Species link and biological package.
+Preview is a separate action in an isolated static canvas. The link retains
+`representationSelected: false`; no population count or residence is asserted.
+
+The settlement panel can separately attach an exact-sample
+[Settlement plan and explicit presentation mapping](docs/settlement-plan-presentation.md).
+Atlas reopens current binding/Civ sources and checks declaration conservation;
+Building and Species source states remain not-reviewed. Optional explicit Show
+renders only batched reference-sphere instance symbols, with no buildings,
+terrain projection, people, capacity validation or residence claim. Original
+plan/mapping bytes use the unchanged shared 32 MiB observation registry budget.
+
+The separate [named member arrangement](docs/settlement-individual-arrangement.md)
+reopens an original Settlement sidecar against the original current plan and
+explicitly selected Civ membership. It shows exact assigned/unassigned named
+references beside existing instance declarations and current symbol status.
+Roster partitions and existing allocation limits are recomputed; the sidecar
+creates no people, residence, capacity authority or simulation changes.
+
+The additive [named-individual preview proposal](docs/settlement-individual-preview.md)
+pins an exact arrangement, current plan mapping, membership, biological package
+and individual-subject GLB plus an explicitly authored local pose. Its separate
+renderer helper preserves the GLB origin while composing the body, instance and
+individual transforms. The user-facing preview workflow, resource reservation
+and main-scene lifecycle are not wired yet; no residence or population claim is
+made.
+
+An explicit [selected occupant source inspection](docs/settlement-plan-occupant-context.md)
+can reopen one instance's original complete Building definition and its assigned
+Species profile's direct-source ZIP. Exact bytes, profile pins, the fresh Civ
+cohort bundle digest and the complete recomputed source receipt must agree.
+Authored requirements (including unknowns), Building spaces/scenario and
+provenance appear beside separate allocation counts. The inspection leaves plan
+source states and symbol intent unchanged; it establishes no suitability,
+safety, capacity validity or residence. Both originals share the same registry.
+
+The separate [authored Building comparison consumer](docs/settlement-plan-occupant-assessment-context-1.md)
+requires an explicit space plus original operating-case and saved assessment
+bytes. It recomputes every saved field from fresh current sources, shows every
+requirement status and reason, and reports an exact existing plan reference or
+separate unattached context. The case has no Atlas time pin and does not establish
+conditions at the Atlas sample. All four originals share the unchanged registry;
+plan flags, allocations and symbol intent retain their independent meanings.
+
 ## Creature composer core lives in creature-kit — 2026-10-07
 
 The creature composer core (the `src/fauna-composer*.ts` / `fauna-coat-*` core
@@ -543,6 +682,9 @@ The [Biosphere Lab](biosphere-lab.html) inspects generated plant/animal morpholo
 planet-specific habitat ranges and dated lineages. Its [implementation record](docs/biosphere-lab-implementation-spec.md)
 separates the lab fixtures from full planetary ecology. The main app now gates
 nearby life by the formation and biosphere date.
+Community composition lists exact generated placement counts by species for the
+applied date and habitat, reports geology separately, and lets Inspect select
+and focus a species in that community.
 
 The [Creature Lab](creature-lab.html) adds four generated quadruped lineages,
 an articulated anatomy inspector, a walk/run arena and an ancestry display
@@ -556,6 +698,10 @@ deformation and animal behavior remain future work.
 The [Biome Lab](biome-lab.html) compares deterministic plant and rock communities
 on controlled terrain. Its [specification and validation](docs/biome-lab-spec.md)
 distinguish this test bench from the main Atlas's bounded near-ground life layer.
+Pin an applied patch in the lab to compare complete counts, recipe counts and
+footprint estimates after regeneration. The metric reference belongs only to
+the current tab and is cleared on reload; it does not retain a second scene
+or change patch exports or replay links.
 Full planet-wide ecosystem integration remains future work.
 The [broader validation plan](docs/planet-validation-labs-2026-09-14.md) links
 the terrain, vegetation and species research.
@@ -943,3 +1089,4 @@ Research and the broader roadmap are in the parent `docs` directory:
 `universe-atlas-v1-spec.md`.
 
 Current local tree integration now has [compact branching/spire batches](docs/compact-tree-families-2026-09-28.md) and atomic family replacement, with CPU and actual-game submission/date-return evidence. The [normal Trees control and package](docs/forest-asset-loading-2026-09-28.md) are implemented locally with 11 focused source, lifecycle and package checks. The [offline foliage loader](docs/offline-foliage-mips-2026-09-28.md) has 34 focused CPU checks plus a local GPU upload/readback check; matched medium-distance review is underway. Earlier single-family milestones remain historical; normal-control browser acceptance, Pine appearance and near/far matching are still pending.
+

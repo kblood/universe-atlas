@@ -5,6 +5,13 @@ the eight rows in `docs/mountains-design-2026-10-04.md` section 2.3. The numbers
 `node scripts/mountain-calibrate-m3.mjs --jobs 4` (exit 0). Evidence is written to
 `test-results/mountains/M3-r5/calibration/calibration.json`, which is gitignored and reproducible.
 
+The CLI defaults to four workers. `--jobs` accepts one separate positive safe integer operand
+written in decimal digits, for example `--jobs 4`. Repeated `--jobs`, `--jobs=4`, missing or empty
+operands, nonnumeric values, infinity, fractions, nonpositive values, and values above
+`Number.MAX_SAFE_INTEGER` are rejected before creating output directories, starting field workers,
+or writing reports, including when `--field` is supplied. Actual worker allocation is capped at the
+number of registered fields, so a valid larger request does not allocate idle workers.
+
 ## Owner decision (verbatim)
 
 > (a) "the M3 coherence row and the M3 pit row may be CALIBRATED against an eroded positive control

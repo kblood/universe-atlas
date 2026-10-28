@@ -10,6 +10,12 @@ without a new change, failure, or stated reason to distrust it.
 | Hand-off | `npx tsc --noEmit`; `npm run test:affected -- --base main` for all direct/transitive importers; `npm run test:life-guard -- --base main` and the relevant area contract/digest if touched; one relevant AFTER capture set. |
 | Merge | Coordinator alone: `npm run test:full`, `npm run test:perf`, relevant digests, `npm run test:golden`, `npm run test:browser` and the applicable VR/browser gates, one at a time. Rewrite known failures after reviewing the merged result. |
 
+For a concise affected-test selection in a very dirty worktree, use
+`npm run test:affected -- --base main --dry-run --summary`. It reports exact
+counts and at most eight examples for selected tests and paths outside the
+import graph. The ordinary dry-run remains exhaustive; omit `--summary` to see
+every changed path. `--summary` is accepted only together with `--dry-run`.
+
 ## Result classes (owner decision 2026-10-04)
 
 Every check reports into exactly one class. A report names the class next to
@@ -30,6 +36,12 @@ VISUAL-ADVISORY rules:
   Exit 2 means Luna was unavailable (fewer than 3 answered asks): write
   "visual check NOT done", never a verdict. `scripts/luna-eyes.mjs` stays the
   single-ask primitive underneath and is unchanged.
+  Counts must be JavaScript safe integers: exported `voteImage` and CLI `--asks`
+  require at least 3, while `diagnoseAsks` / `--diagnose-asks` require at least 1.
+  Optional manifest `asks` follows the same safe-integer minimum; the manifest
+  has no diagnosis-count field. Validation precedes judge calls and existing
+  output invalidation, without an additional arbitrary maximum or changes to
+  defaults, tally/diagnosis order or advisory behavior.
 - **Diagnosis on every FAIL/UNSTABLE.** After the vote, `luna-vote` asks once
   more per non-passing image (`--diagnose-asks N` for more): the single most
   important reason, the ELEMENT it belongs to (from `--elements` or the
@@ -55,8 +67,13 @@ VISUAL-ADVISORY rules:
   shows up (`elementMatch` when a bad control names its `element`). Then
   `luna-vote --calibration <result.json> --question <id> ...` stamps each
   result with `calibration` and `citable`. Calibration is bound to the exact
-  prompt text that was calibrated: a different prompt under the same id is
-  UNCALIBRATED. Without it the result is `NOT-CHECKED` and not citable.
+  prompt text that was calibrated (after trimming surrounding whitespace): a
+  different prompt under the same id is UNCALIBRATED. Exactly one calibration
+  row must match the ID, using case-sensitive comparison without trimming or
+  normalization. Missing IDs and ambiguous duplicate IDs are UNCALIBRATED;
+  duplicate rows cannot be selected by their order or status. A calibration
+  result whose `questions` is not an array is also UNCALIBRATED. Without a
+  calibration result the vote is `NOT-CHECKED` and not citable.
 - **Gates are capture-only for Luna** (2026-10-07, review O6): a gate captures
   the review images but asks no vote until the question meets the bar of >= 2
   good and >= 2 bad controls in `tests/visual-controls/<feature>.json`
@@ -82,6 +99,11 @@ VISUAL-ADVISORY rules:
   }
   ```
 
+- Each manifest question must be a non-array object with string `id` and
+  `prompt` values that remain nonempty after trimming. Question IDs must be
+  unique under exact, case-sensitive comparison; IDs are never trimmed,
+  normalized, or renamed. Invalid questions are rejected before judge calls
+  and before an existing JSON output is invalidated.
 - The vote logic is pinned by `tests/luna-vote.test.mjs` with a fake judge;
   no registered test calls Luna.
 
@@ -232,6 +254,11 @@ three samples below 25%. If CIM is denied, it explicitly reports that and uses
 one-second `node:os` CPU-time deltas instead. Missing measurements never count
 as quiet. `ATLAS_TEST_CPU_MAX` and `ATLAS_TEST_CPU_WAIT_MS` configure the threshold
 and maximum wait (defaults 25%, 180000 ms). Timeout fails without running perf.
+Unset or empty configuration values retain those defaults. Supplied nonempty
+values must not be whitespace-only: the threshold must convert to a finite
+number greater than zero and at most 100, and the wait to a finite number greater
+than zero. Validation precedes CPU queries; the three samples, strict below-threshold
+comparison, fallback, polling cadence and slot ownership are unchanged.
 Existing `FAUNA_PERF_STRICT`, `SEASON_PERF_STRICT`, `OCEAN_PERF_STRICT` and `ECO_PERF_STRICT` budgets
 are preserved, with their original relaxed defaults. Example strict run:
 
@@ -273,6 +300,11 @@ audits select for all changed paths beneath that directory.
 needed (exit 0). Touched means exit 1 with the paths and the exact digest
 command. `npm run test:life-guard -- --base main --run` runs that digest under
 the slot. LIFE_FILES is dependency-free and re-exported by life-scenario.mjs.
+The CLI accepts no arguments, one `--base <ref>`, one `--run`, or both flags in
+either order. Duplicate flags, unknown options, positional arguments and
+missing, blank or option-looking base operands are rejected before base-ref/Git
+work. Omitting `--base` retains the existing default; digest execution remains
+opt-in through `--run` and retains the test-slot behavior.
 
 ## Known failures
 

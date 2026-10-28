@@ -55,8 +55,8 @@ Each counted process writes its record to `OUT/rec/<seq>-<type>-<kind>-<world>-<
 - renamed to `.json` only after exit 0 with exactly one line; otherwise `.fail` (exit code and output).
 - `seq = 16 (i − 1) + position`, so the name of every (kind, world, i) is fixed by the schedule, not by the session.
 
-A rerun with the same `OUT` and the same `N REF REF2 CAND` (checked against `OUT/protocol.txt`; a mismatch refuses
-with exit 5):
+A rerun with the same `OUT`, `N REF REF2 CAND` (checked against `OUT/protocol.txt`; a mismatch refuses with exit 5),
+and identical arm contents (checked against `OUT/source-manifest.json`; a mismatch refuses with exit 5):
 
 - skips every `.json` (`skip=done` in `exits.log`);
 - skips every `.fail`: every run counts and none is repeated (to retry a failure you would have to delete its `.fail`,
@@ -67,6 +67,14 @@ with exit 5):
 At the end of each session `c1.jsonl` and `orbit.jsonl` are assembled from `rec/` in schedule order, so
 `analyze.mjs` reads exactly what it read before. `exits.log` keeps the old line format (`c1 AB Maithea cand i=1
 exit=0`) and adds `SESSION`, `skip=` and `DONE c1=… orbit=… failed=…` lines. `run.sh` exits 0 only with no `.fail`.
+
+`source-manifest.mjs` records sorted relative paths and SHA-256 hashes of CRLF-normalized files under `src/` and
+`tests/`, plus root `package.json` and `package-lock.json` when present, for each arm. It also fingerprints the
+coordinator's `scripts/cost-fair/` tree and the two shared test-slot/perf helpers. The manifest works with both
+checkouts and `git archive` exports and detects source/protocol changes between sessions. A populated pre-manifest
+output directory is refused instead of being adopted; preserve its old records as-is and start a new `OUT` to use
+the source-checked resume protocol. The manifest identifies dependency declarations but does not hash installed
+`node_modules` contents, and it protects between-session resumes rather than changes made during one active batch.
 
 An interrupted C1 process usually leaves no `.tmp` (`c1-ab.mjs` writes its record only at the end); it is simply run
 again, and its trace is a `precheck.jsonl` line without an `exit=` line. Limit: a kill in the few milliseconds between a child's exit and the rename discards a complete attempt and re-runs it;
@@ -82,10 +90,11 @@ the first session start (`OUT/baseline.json`, kept across resumes so the check s
 - **Host idle** over 500 ms (`os.cpus` deltas) below 85 %: wait.
 - **Contenders:** perf-host `classifyProcess` over `tasklist`, diffed against the baseline. A NEW process whose name is
   strong (codex, chrome, chrome-headless-shell, blender, ffmpeg, ollama_llama_server, llama-server, comfyui, python*)
-  **counts only if it used more than 5 % of one logical CPU over a 500 ms sample** (`CPU_ACTIVE_FRAC = 0.05`). Idle
-  ones are recorded as `quiet` with their percentage. The CPU time is read with one PowerShell `Get-Process` call over
-  the candidate pids (about 0.8 s, run concurrently with the idle sample, and only when a candidate exists). A pid
-  whose CPU time cannot be read counts (fail closed); one that exited during the sample is `gone`.
+  **counts only if it used more than 5 % of one logical CPU over a 500 ms sample** (`CPU_ACTIVE_FRAC = 0.05`). Only a
+  finite, nonnegative measured fraction at or below that threshold is `quiet`; invalid, missing or unreadable samples
+  count fail-closed with CPU shown as unknown. Finite fractions above the threshold count as active, including values
+  above 1. The CPU time is read with one PowerShell `Get-Process` call over the candidate pids (about 0.8 s, run
+  concurrently with the idle sample, and only when a candidate exists). A pid that exited during the sample is `gone`.
 - **GPU:** a new nvidia-smi compute app classified as a contender counts (unchanged).
 - Wait 15 s steps up to `PRECHECK_MAX_WAIT_MS` (default 600000 = 10 min, as GATE-1), then proceed FLAGGED. The record
   (`OUT/precheck.jsonl`) keeps the GATE-1 fields plus `slot`, `active`, `quiet`, `gone` and `waitReasons`.
@@ -111,7 +120,10 @@ stale token, in a sandbox dir).
   and LF-normalised contents, so an export and a CRLF checkout of the same sha agree) and the sha256 of each file.
   Reuse requires both to match; otherwise it is a hard error (exit 4), never a silent recompute.
 - A missing cache is built by the unchanged `c1-points.mjs` (one process per world, inside the batch's slot) in a temp
-  dir and renamed into place.
+  dir and renamed into place. If another builder wins that rename, its manifest, REF fingerprint and complete
+  expected/recorded file-hash set are validated in the same invocation before copying evidence or recording its
+  source. A mismatch fails without regenerating or changing the winning cache; only this process's temp dir is
+  removed. A rename error without a winner manifest still fails.
 - OUT gets the evidence: `points-<world>.json`, `points-f64.sha256` (same format as GATE-1's) and a line per session
   in `points-source.jsonl` (`sha`, cache dir, fingerprint, `reused`).
 
@@ -157,6 +169,41 @@ named `sh scripts/cost-fair/run.sh`); `run.sh` inside an existing exclusive hold
 also runs with CRLF line endings (main's checkout has `core.autocrlf=true`).
 
 ## 7. Running a counted gate
+
+Current direct C1 input guard (2026-10-21): before checkout imports, warm-up or output, `c1-ab.mjs` requires
+metadata matching the requested world, exactly 8 sites, a finite share in [0, 1], positive safe integer region
+and outside counts, and exactly `8 * 385 * 385` region directions, matching `c1-points.mjs`'s producer contract.
+Each binary file must contain exactly its declared count of Float64 direction triples with finite coordinates;
+errors identify the file and field. Metadata `root` is not compared because reference and candidate roots may
+differ. `run.sh` already uses hash-verified cached point sets; this guard protects direct use of `c1-ab.mjs`
+and does not invalidate prior batch results. Valid input order, weights and output are unchanged.
+
+Current analyzer input validation (2026-10-21): before A/B or A/A filtering or statistics, `analyze.mjs` validates
+every orbit record for Maithea, Selawyn, Raiva and Lethuris. Its label must be a string equal to exactly
+`AB|first=ref`, `AB|first=cand`, `AA|first=ref` or `AA|first=cand` (no extra characters or whitespace).
+A missing, non-string or malformed label aborts with the world and zero-based record index in `orbit.jsonl`
+before either analysis output file is written. The parsed kind and first arm are reused for grouping and orbit
+ratios. Existing duration validation, medians, A/A correction, budgets and output format are unchanged; this note
+does not revise the historical results or counted protocol above.
+
+Selected C1 A/B and A/A rows for each of those worlds also require `first` to
+equal exactly `ref` or `cand`. Missing, non-string, whitespace-bearing or unknown
+labels abort beside weighted-value validation with the world, kind and zero-based
+index within that selected group. Labels are not normalized, rows are not dropped
+and arm counts are not balanced; valid statistics, report schema and output
+invalidation behavior remain unchanged.
+
+Before any statistics or report writes, the analyzer also requires at least one C1 row and one parsed orbit row
+for each of the four worlds and each kind (`AB` and `AA`). An empty JSONL file or missing group aborts with the
+world, metric (`C1` or `orbit`) and kind; existing report files are not overwritten. This is only a nonempty-group
+guard, not an N = 30 requirement: the N = 2 dry run still runs with its existing uncallable confidence intervals.
+
+The median CI ranks use exact `BigInt` binomial counts: start with `C(n,0) = 1`, advance with
+`C(n,k+1) = C(n,k) * (n-k) / (k+1)`, and include the next count only when `40 * cumulative <= 2^n`.
+This is the same inclusive one-tail threshold `.025`, without floating-point rounding or `Number` overflow
+in either the coefficients or `2^n`. The returned ranks remain numeric and symmetric (`k`, `n-k+1`), including
+ranks 10 and 21 for N = 30. For fewer than six observations, the ranks remain 0 and `n+1`, preserving the existing
+unavailable interval behavior (NaN in text and null endpoints in JSON); medians, A/A correction and budgets are unchanged.
 
 ```sh
 # from the repo root of main (the harness and test-slot.mjs of the checkout you run from are used)
