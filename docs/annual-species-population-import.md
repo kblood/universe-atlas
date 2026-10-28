@@ -1,5 +1,40 @@
 # Optional annual species allocation review
 
+## Annual specimen preview status
+
+The annual count attachment can optionally show Species names, authored
+biological intervals and lineage from a pinned `bundle.json`. It does not
+currently select or preview a visual representation beside an annual count.
+The one-command Civ starter's `species-bundle.json` is only a declaration
+companion; it is not a renderable biological package.
+
+A future, bounded Atlas slice can add an optional complete Species biological
+ZIP to the single-anchor annual panel. It must join the ZIP's original
+`bundle.json` bytes to the refinement's exact Species bundle digest, freshly
+review the retained annual originals, resolve exact species and representation
+revisions, and require an explicit choice for the inspected supplied row. The
+candidate resolver should be annual-specific and reuse the existing bounded
+biological package reader and isolated static specimen preview. It should not
+construct a synthetic composition packet to reach that preview.
+
+This route must keep the inspected sample distinct from the current Atlas date,
+retire previews when the sample or attachment changes, charge all retained
+bytes to the existing shared registry budget, and leave counts and unknown rows
+unchanged. A successful byte review or render establishes no rights, biological
+truth, applicability, residency, physical presence, historical membership or
+runtime admission. It creates no placement, population update, animation or
+URL/resource loading. An individual representation also needs an explicit
+applicability policy; it must not be assumed counted merely because it can be
+shown.
+
+The current synthetic Civ starter supplies neither a real Atlas binding nor a
+complete biological ZIP and is not acceptance evidence. Acceptance requires an
+Atlas-bound export plus a matching preserved biological package, successful
+explicit selection/rendering at an inspected annual sample, and rejection or
+preview retirement on pin/revision mismatch, unsupported GLB resources, stale
+reads, or changed sample/body/parent. No implementation or runtime acceptance
+is claimed by this status note.
+
 The Civilization observation panel accepts Civ's optional
 `civ-annual-species-population-refinement-1` export. The selected planet panel
 and the active import in the Universe timeline show the same independently
