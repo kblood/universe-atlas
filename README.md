@@ -3,6 +3,14 @@
 [Lab improvement changelog](docs/lab-improvement-changelog.md) — current work and
 recent results. [Detailed handoff and evidence](docs/lab-improvement-loop.md).
 
+A focused planet can author an [annual cohort illustration](docs/annual-cohort-illustration.md)
+from one explicitly selected positive Civ cohort assignment. Supply an exact
+sample, body-fixed unit direction and rationale to show the species revision/count
+on the reference sphere and open its exact cohort card. The separate versioned
+Atlas proposal exposes its exact JSON/hash for download and shares the existing
+32 MiB source registry. It creates no residents or settlement; runtime remains
+unverified.
+
 An additive [annual named-individual illustration](docs/annual-settlement-individual-preview.md)
 consumes exact plan-2 and arrangement-2 originals plus independently replayed
 annual cohort/membership transports. It requires an explicit individual-subject
@@ -46,12 +54,25 @@ companion contains no GLB artifacts. Named individuals are excluded because
 annual counts do not identify them. Runtime and device review remain
 outstanding.
 
-A separate [later authored lineage context](docs/annual-species-lineage-context.md) can review an explicit original base Species ZIP,
-direct-parent extension ZIP, one authored event JSON and exact descendant ID/revision beside annual counts.
-It freshly reviews annual originals to derive the unchanged composition pin and positive anchor assignments, then
-displays exact pins, parent intersection and fact differences. Original downloads and explicit event-instant
-seeking share the existing 32 MiB registry budget. This requires no biology/event attachment and changes no counts
-or visuals. Static source review only; runtime acceptance remains open.
+The same annual specimen workspace can optionally review one direct Species
+appearance append beside Civ's unchanged original biological ZIP. Enter the
+appended representation ID/revision and append-record path explicitly; both
+ZIPs share the existing 32 MiB source budget. Every preview repeats annual/base
+review and the append proof, including the same representative-only sample
+eligibility. This supports an appearance added after Civ adoption without
+changing its biological bundle pin or counts. Runtime acceptance remains open.
+
+A separate [later authored lineage context](docs/annual-species-lineage-context.md)
+can review an explicit original base Species ZIP, direct-parent extension ZIP,
+one authored event JSON and exact descendant ID/revision beside annual counts.
+It freshly reviews annual originals to derive the unchanged composition pin and
+positive anchor assignments, then displays exact pins, parent intersection and
+fact differences. A direct descendant GLB can be explicitly selected for an
+isolated static preview only at its exact authored event instant; it is never
+placed on the planet. Original downloads, preview bytes and explicit event-instant
+seeking share the existing 32 MiB registry budget. This requires no biology/event
+attachment and changes no counts or planet-map visuals. Static source review only;
+runtime acceptance remains open.
 
 A separate multi-anchor workspace can retain and compare up to eight independently
 reviewed fixed-anchor policies with their exact originals. Anchor transitions are

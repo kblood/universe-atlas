@@ -23,6 +23,48 @@ body/import reset, pagehide and detached panels clear retained context. Static
 source inspection only; no tests, checks, builds or runtime/device review run.
 Runtime acceptance remains open.
 
+## 2026-10-28 — Authored annual cohort illustration on the selected planet
+
+Added an Atlas-only `atlas-annual-cohort-illustration-1` proposal and one planet
+overlay for an explicitly selected positive annual destination/species assignment.
+The exact current full sample and independently reviewed supplied-parent status
+gate authoring and every frame. The author supplies an unnormalized unit vector
+and rationale; cell/site IDs never imply coordinates. Rendering reuses the point
+overlay on the reference sphere without sampling terrain. The label says
+“Authored cohort illustration”, includes exact species revision/count and opens
+that precise cohort card. No people, residents, buildings, population actors or
+physical settlement claims are added. No producer repositories were changed.
+
+Canonical proposal JSON retains original transport length/hash, record,
+refinement, sample and parent identities separately from legacy bindings. Exact
+JSON bytes/hash are inspectable and downloadable; proposal bytes share the
+existing 32 MiB registry and are released when Show is retired. Context, source,
+selection, direction and rationale changes, Clear, pagehide and renderer teardown
+retire intent; returning to a date cannot restore it. No adoption/persistence or
+proposal reimport is claimed. Static source work only; no tests, builds, checks,
+runtime review, generated assets, commits or pushes. Runtime acceptance is open.
+
+## 2026-10-28 — Annual species-count specimen accepts one direct appearance append
+
+Added `annual-species-specimen-append.ts` around the existing annual original-byte
+review and direct Species representation append proof. Civ keeps its exact
+original biological ZIP/bundle pin. A second appearance ZIP can contribute one
+explicitly selected appended GLB when unchanged biology, individuals, earlier
+representations and artifact bytes are proven. Both routes share the existing
+exact sample/assignment eligibility, including representative-only individual
+subjects and both half-open intervals. Named individuals remain excluded.
+
+The shared annual panel now provides appearance ZIP, exact representation
+ID/revision and append-record-path controls even when the base has no GLB
+choices. Both original ZIPs count together in its existing shared 32 MiB source
+registry charge. Each Preview reopens annual/base originals and, when present,
+the direct append; sample/pin/context/original-byte guards run after asynchronous
+work. Source/declaration edits, Clear and existing owner/date/parent lifecycle
+retire pending work and the canvas. Separate base, appearance, record and GLB
+digests remain visible. No count or Civ pin changes and no new assets or producer
+contract. Source inspection only; no tests, builds, checks, browser/device review,
+commits or pushes were run for this addition. Runtime acceptance remains open.
+
 ## 2026-10-28 - Optional annual evolution event direct-source byte review
 
 Added a separate selected annual event source-ZIP reviewer and shared planet /
