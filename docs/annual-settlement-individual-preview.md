@@ -159,6 +159,14 @@ after pending work settles. No second retained source ZIP or registry charge is
 introduced. There is no automatic Show, Focus,
 terrain snap, movement, animation or actor simulation.
 
+The single-person flow optionally accepts a Species individual visual timeline
+JSON. Atlas freshly reviews it against the exact annual subject, sample and
+individual-source bundle. The segment at that instant must select the same GLB
+already named by preview-2; a gap, inactive individual or recipe reference does
+not display a model. See the [timeline attachment contract](annual-settlement-individual-timeline-preview.md).
+This optional mode is single-person; staged groups remain available when no
+timeline source is attached.
+
 Plan, membership, annual/spatial/body/date/version/source replacement, failed
 replacement, parent removal and pagehide retire reviews and scene intents.
 Changing the draft also retires the prepared review. Retained originals can be

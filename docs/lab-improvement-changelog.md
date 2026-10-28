@@ -1,3 +1,23 @@
+## 2026-10-28 — Gate annual named previews with Species visual timelines
+
+The annual named-individual preview workspace accepts an optional timeline
+sidecar and retains its original bytes under the shared source budget. Fresh
+review reopens the annual context, exact biological ZIP and timeline at the
+preview sample; Show requires the same exact GLB selected in the preview
+proposal. Gaps, inactive samples and recipe references remain non-displayable,
+and timeline-bound previews are single-person. The compact review summary is
+carried into the scene review. Static source/document review only; no tests,
+builds or browser/device checks ran.
+
+## 2026-10-28 — Add a standalone individual timeline inspector
+
+Added `species-individual-visual-timeline.html` as a local-source UI for the
+Atlas-owned timeline reader. It requires original timeline/biological ZIP bytes,
+the exact subject, bundle digest and sample; a selected GLB uses the isolated
+static specimen canvas. Inputs retire prior review/preview state on edit. The
+inspector does not mount into the planet scene or change the annual preview UI.
+No tests, builds or browser checks ran.
+
 ## 2026-10-28 — Independent Species individual visual timeline reader
 
 Added an Atlas-owned reader for Species Lab's authored individual visual
@@ -5,8 +25,8 @@ timeline. It validates original sidecar bytes, exact bundle pin, named
 individual/species revisions, half-open segment bounds and the selected
 representation against the full biological ZIP artifact closure. Exact sample
 gaps return no representation; recipe references remain inspect-only. The
-reader is an API and is not wired into the annual named preview UI. No tests,
-builds, browser checks or assets ran.
+reader is not wired into the annual named preview UI. No tests, builds,
+browser checks or assets ran.
 
 ## 2026-10-28 — Separate later authored lineage context beside annual counts
 

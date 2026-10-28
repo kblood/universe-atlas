@@ -26,9 +26,13 @@ At the supplied sample, the result is one of:
 - `individual-inactive`: the exact sample is outside the individual interval.
 
 Atlas does not choose a nearest segment, hold a previous representation,
-interpolate geometry or update persistent state. This is a read-side contract;
-it does not itself add the timeline to the annual named-individual editor or
-mount its candidate in the planet scene. Rights, biological-stage truth, growth,
+interpolate geometry or update persistent state. The dedicated
+[timeline inspector](../species-individual-visual-timeline.html) can show a
+selected GLB in an isolated static canvas. The annual named-individual preview
+workspace also accepts this sidecar as an optional exact-sample gate: it only
+shows the same GLB selected by the preview proposal after fresh source review
+and explicit Show. The inspector remains separate from that annual workspace.
+Rights, biological-stage truth, growth,
 residence, population and simulation remain unverified or unchanged. An
 optional `current` callback retires asynchronous work when the caller's source
 or sample context changes.
