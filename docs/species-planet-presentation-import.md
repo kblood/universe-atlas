@@ -1,5 +1,15 @@
 # Authored exact-sample Species presentation
 
+## Atlas placement coordinates
+
+The placement controls use the same body-fixed convention as Atlas's annual
+event and lineage presentation mappings. Longitude 0° at the equator points
+along +X, longitude +90° along +Z, and latitude +90° toward +Y. Heading 0°
+points east along the local tangent; positive heading turns from east toward
+north. Offset is an outward radial distance from the procedural reference
+sphere, not a terrain height. These authored coordinates do not establish
+surface contact or planetary occurrence.
+
 After reviewing a Species association ZIP in the selected planet/moon's
 **Formation & life** panel, open **Authored exact-sample presentation**. Choose
 the Species-owned `species-planet-presentation-handoff-1` ZIP and press

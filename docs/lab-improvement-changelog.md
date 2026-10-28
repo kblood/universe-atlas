@@ -1,3 +1,12 @@
+## 2026-10-28 — Explain shared Species planet placement coordinates
+
+The Species, annual-event and later-lineage planet placement controls now state
+their shared body-fixed longitude axes, heading-zero direction, positive turn
+direction and reference-sphere offset. Source review confirmed all three
+mapping authors use the same basis calculation. This clarifies pose authoring;
+it does not change mapping bytes or imply terrain contact. No tests or
+browser/device review were run.
+
 ## 2026-10-28 — Accept the captured Species package filename
 
 The Atlas starter now accepts `first-species-package.zip` as a legacy filename

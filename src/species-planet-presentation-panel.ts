@@ -67,10 +67,10 @@ export class SpeciesPlanetPresentationPanel{
           `<p class="code">Selected GLB: ${escape(representation.artifacts.glb.path)}<br>SHA-256 ${escape(representation.artifacts.glb.sha256)} · ${representation.artifacts.glb.byteLength} bytes</p>
           <button type="button" id="species-presentation-preview" ${exact?'':'disabled'}>Preview the authored representation</button><button type="button" id="species-presentation-stop">Close presentation preview</button>
           <fieldset class="species-presentation-mapping"><legend>Atlas display placement · current exact sample only</legend>
-            <p>Latitude, longitude, heading and offset create a new mapping. A saved mapping keeps its exact vectors; use Show reviewed mapping to place those values.</p>
+            <p>Latitude, longitude, heading and offset create a new mapping. Longitude 0° is on +X at the equator; +90° is on +Z. Heading 0° points east along the local tangent; positive heading turns toward north. Offset is measured outward from the reference sphere, not terrain. A saved mapping keeps its exact vectors; use Show reviewed mapping to place those values.</p>
             <label>Latitude (degrees)<input type="number" min="-90" max="90" step="0.1" data-species-map="latitude" value="${this.latitudeDegrees}" ${exact?'':'disabled'}></label>
             <label>Longitude (degrees)<input type="number" min="-180" max="180" step="0.1" data-species-map="longitude" value="${this.longitudeDegrees}" ${exact?'':'disabled'}></label>
-            <label>Heading (degrees)<input type="number" min="-360" max="360" step="1" value="${this.headingDegrees}" data-species-map="heading" ${exact?'':'disabled'}></label>
+            <label>Heading from east toward north (degrees)<input type="number" min="-360" max="360" step="1" value="${this.headingDegrees}" data-species-map="heading" ${exact?'':'disabled'}></label>
             <label>Offset above reference sphere (metres)<input type="number" min="0" max="1000000" step="0.1" value="${this.offsetM}" data-species-map="offset" ${exact?'':'disabled'}></label>
             <button type="button" id="species-presentation-show-planet" ${exact&&this.packet?.candidate?'':'disabled'}>${this.showToken?'Update planet display':'Show on planet'}</button>
             <label>Load saved Atlas mapping JSON<input id="species-presentation-mapping-file" type="file" accept="application/json,.json" ${exact?'':'disabled'}></label>

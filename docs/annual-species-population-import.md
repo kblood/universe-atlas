@@ -694,6 +694,13 @@ Show. This mapping does not retarget the Civ bundle pin or allocate annual
 counts to descendants. TypeScript checking passes; no tests or browser/device
 review have run for this route.
 
+All three Atlas Species placement mappings share one body-fixed convention:
+longitude 0° at the equator points along +X, longitude +90° along +Z, and
+latitude +90° toward +Y. Heading 0° points east along the local tangent;
+positive heading turns from east toward north. Offset is an outward radial
+distance from the procedural reference sphere, not a terrain height. These
+coordinates author only the explicit illustrated pose.
+
 ## Optional direct-source byte review for an annual event
 
 The inspected annual event also offers **Valgfrie direkte evidens- og inputbytes**.
