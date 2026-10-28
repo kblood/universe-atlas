@@ -1,0 +1,18 @@
+#species-association-panel{margin-top:14px;border-top:1px solid #355565;padding-top:12px;overflow-wrap:anywhere}
+#species-association-panel label{display:grid;gap:7px;margin:12px 0;font-size:12px}
+#species-association-panel input{max-width:100%}
+#species-association-panel button{min-height:40px;white-space:normal;overflow-wrap:anywhere}
+.species-association-card{margin:14px 0;padding:12px;border:1px solid #355565;background:#111d27}
+.species-association-card h4{margin:0 0 9px}
+.species-association-card p{line-height:1.6}
+.species-association-card .code{white-space:normal;line-height:1.7}
+.species-association-current{padding:10px;border-left:3px solid #86b8ca;margin:12px 0}
+.species-association-rows{max-height:460px;overflow:auto;margin:12px 0}
+.species-association-rows table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
+.species-association-rows td,.species-association-rows th{text-align:left;vertical-align:top;padding:7px;border-bottom:1px solid #2c4350;overflow-wrap:anywhere}
+.species-association-rows caption{text-align:left;padding:7px;font-weight:bold}
+.species-association-rows tr[aria-current=true]{background:#213c49}
+#species-association-panel :focus-visible{outline:2px solid #a0ddf3;outline-offset:3px}
+@media(max-width:520px){.species-association-rows th,.species-association-rows td{padding:5px}.species-association-card{padding:8px}}
+.species-presentation-claims{max-height:24rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#species-planet-presentation-panel .species-specimen-canvas{display:block;max-width:100%;width:100%;height:300px;touch-action:none}

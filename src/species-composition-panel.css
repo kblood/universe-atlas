@@ -1,0 +1,15 @@
+#species-composition-panel{margin-top:14px;border-top:1px solid #355565;padding-top:12px;overflow-wrap:anywhere}
+#species-composition-panel label{display:grid;gap:7px;margin:12px 0;font-size:12px}
+#species-composition-panel input{max-width:100%}
+#species-composition-panel button{min-height:40px;white-space:normal;overflow-wrap:anywhere}
+.species-composition-card{margin:14px 0;padding:12px;border:1px solid #355565;background:#111d27}
+.species-composition-card h4{margin:0 0 9px}
+.species-composition-card p{line-height:1.6}
+.species-composition-assignments{max-height:340px;overflow:auto}
+.species-composition-assignments table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
+.species-composition-assignments td,.species-composition-assignments th{text-align:left;vertical-align:top;padding:7px;border-bottom:1px solid #2c4350;overflow-wrap:anywhere}
+.species-composition-card .code{white-space:normal;line-height:1.7}
+#species-specimen-inspector{margin:14px 0;border:1px solid #355565;padding:12px}
+#species-specimen-inspector select{width:100%;min-height:44px;white-space:normal}
+.species-specimen-canvas{display:block;width:100%;max-width:720px;height:300px;touch-action:none}
+.species-specimen-claims{max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
