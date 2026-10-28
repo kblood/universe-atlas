@@ -3,6 +3,7 @@
 #species-composition-panel input{max-width:100%}
 #species-composition-panel button{min-height:40px;white-space:normal;overflow-wrap:anywhere}
 .species-composition-card{margin:14px 0;padding:12px;border:1px solid #355565;background:#111d27}
+.species-composition-card[data-series-anchor-match]{border-color:#dfb562;box-shadow:0 0 0 2px #dfb56266}
 .species-composition-card h4{margin:0 0 9px}
 .species-composition-card p{line-height:1.6}
 .species-composition-assignments{max-height:340px;overflow:auto}

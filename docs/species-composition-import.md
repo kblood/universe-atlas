@@ -121,6 +121,14 @@ Identical supplied packets can display the same annotation without creating
 extra decisions. Replaced records can still show their own exact packet match.
 The active card annotation retains its exact dated proposal context; it is
 never carried to a different date or extrapolated to other observations.
+The annotation displays the matched active `recordSha256`. This exposes the
+exact adoption identity used by Atlas's annual species-anchor series, whose
+`anchorId` must match that digest when selecting the corresponding composition
+packet for an independent specimen preview. Opening the inspector from a
+planet-local annual series also passes the anchor digest; a matching card is
+highlighted only when the supplied active ledger and packet both match. No
+representation or candidate is selected automatically. The hash is a content
+identity, not an authenticated decision or a population/visual join.
 
 All stored verification/effect flags remain false. Local exact-byte matches do
 not authenticate the declared author, establish historical or biological truth,

@@ -14405,3 +14405,29 @@ with fresh annual/bundle/event pin checks and a narrow result for original-byte
 correspondence and pointer addressability. It must not alter annual counts or
 claim evidence truth, causation, inheritance, occurrence or rights. No code,
 tests, build or runtime behavior changed during this audit.
+
+## Multiple authored annual species anchors · 2026-10-28
+
+Added a separate Atlas workspace for up to eight independently authored annual
+species allocation policies. Each entry retains its four exact Civ CLI
+originals and is freshly recomputed on add, review and removal. Entries must
+share identical complete composition-ledger and annual-body originals and the
+same exact run/body/arc/lineage/Atlas target; conflicting observations and
+overlapping derived samples are rejected. Exact samples and declared unknown
+gaps remain per-anchor context. The view does not select a latest policy, sum
+counts, interpolate, or assert migration, evolution or demographic change.
+
+The Civilization panel has independent planet and Universe workspaces. It
+accounts retained original bytes in the existing registry, applies entry and
+derived-cell limits, and clears retained originals on `pagehide`; the pagehide
+path also disables add/review while preserving the panel's BFCache bindings.
+Each anchor can separately attach its exact Species bundle for fresh bundle-pin
+and anchor-revision review, displaying declared name, interval and lineage by
+sample. Original bundle bytes are budgeted/downloadable and retire with their
+anchor. This remains a data-review surface, not a population or settlement
+simulator, and does not preview representations; a panel action opens the
+separate exact-sample Species composition inspector for that explicit task.
+The inspector shows the matching active Civ record SHA-256 and receives the
+series anchor ID; it highlights a card only when the exact active record and
+loaded packet match. Representation selection remains explicit.
+Static source review only; no tests, build or runtime/browser review ran.

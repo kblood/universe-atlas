@@ -33,6 +33,67 @@ and CLI summary files are not substitutes. A new attachment selection clears
 the previous attachment before reading; a failure leaves no old annual species
 counts. Existing base observation data remain available.
 
+## Compare several authored annual anchors
+
+The separate **Flere årlige species-ankre** workspace can retain up to eight
+independently authored four-file refinements at once. Add one four-file set per
+operation; repeated CLI filenames are expected. The workspace freshly reopens
+and recomputes every entry after add, remove or explicit collection review.
+Each entry keeps its own four exact originals, pins, anchor and sample rows.
+
+Every entry must use byte-identical complete composition-ledger originals and
+the exact annual-body original currently retained for the selected Atlas
+import. Entries must also agree on the exact target run, body, arc, lineage and
+Atlas binding. Their adopted composition-source originals and Species bundle
+pins may differ. Duplicate anchors/times, contradictory bytes for one digest,
+incompatible targets, contradictory known annual observations/events and two
+derived claims at one exact instant reject the entire proposed collection.
+An existing reviewed collection remains intact after a rejected change.
+
+At the current Atlas date, each anchor is reported separately. Missing rows,
+gaps, dates between samples and dates outside an entry's coverage stay unknown;
+no latest-anchor choice, sum, interpolation or transfer to later revisions is
+performed. These are separately authored fixed-anchor policy contexts. A
+change between them does not establish biological evolution, migration,
+population change, residence or physical occurrence. Selecting a series entry
+does not replace the independent single-anchor biology/evolution attachment or
+feed cohorts, membership or Settlement workspaces.
+
+Each series entry can also take its own optional original Species
+`bundle.json` (up to 4 MiB). Atlas applies the existing fresh biology companion
+review to that exact refinement and accepts the bundle only when its actual
+SHA-256 matches the refinement's Species bundle pin and every exact anchor
+species revision resolves. For supplied samples, the panel can then show the
+Species Lab name, authored biological interval and lineage beside that entry's
+policy counts. The bundle is separately retained, budgeted and downloadable;
+removing its anchor, clearing the series or pagehide releases it. These remain
+Species author-declarations: biology truth, GLB bytes, rights, visual
+representation, planetary occurrence and occupancy are not established. The
+series does not choose or load a visual. To inspect an explicit specimen at
+the authored composition anchor, use the **Species composition-inspector**
+button and independently load the matching adopted composition packet and
+complete Civ ledger there. Its visible active `record SHA-256` must match this
+series entry's `anchorId`; that is the exact adoption identity. Then load the
+biological ZIP. The series button sends this digest to the planet-local
+Composition panel, which highlights a card only after the loaded complete ledger
+has an active matching record and packet. It never chooses a species or GLB for
+the user; if none match, the inspector reports that and waits for the correct
+packet/ledger. The existing inspector checks the exact bundle pin and
+artifact closure, requires explicit representation selection and previews only
+the packet's exact authored sample; it does not bind the GLB to annual counts
+or establish occurrence/occupancy. Its [consumer limits](species-composition-import.md#optional-illustrative-specimen-inspector)
+remain unchanged. The separate planet-presentation sidecar remains another
+explicit visual workflow, independently bound to an association and sample.
+
+The series retains no more than eight entries, 100,000 aggregate derived
+category cells and the existing shared 32 MiB registry budget. Original files
+are size-preflighted before reading; capacity is checked again before an
+atomic whole-collection replacement. Re-review uses every exact retained
+original. Add/review/remove requests are guarded against owner changes and
+stale completion; clearing, parent replacement, import removal and pagehide
+release retained series bytes. The shared Planet and Universe views inspect the
+same retained collection, with separate view-local selections.
+
 ## Independent source and result review
 
 `src/annual-species-population-import.ts` is Atlas-owned and imports no Civ

@@ -40,6 +40,17 @@ and active Universe timeline import. Counts are current only at the full exact
 sample timestamp. This adds no inhabitants or demographic simulation and uses
 the unchanged shared 32 MiB source registry limit. Runtime review is outstanding.
 
+A separate multi-anchor workspace can retain and compare up to eight independently
+reviewed fixed-anchor policies with their exact originals. Anchor transitions are
+authored policy context; they do not represent population movement or evolution.
+Each anchor can also review its own exact Species bundle to show declared names,
+intervals and lineage beside counts; those declarations do not verify biology or
+load a visual. Its button opens the existing [Species composition inspector](docs/species-composition-import.md#optional-illustrative-specimen-inspector)
+for an independently reviewed, explicitly selected specimen; the anchor digest
+highlights only a matching active Civ ledger record and proposal packet. The
+workspace shares the same source-byte budget and remains separate from singleton
+evolution and settlement attachments.
+
 A separate [annual settlement species cohort consumer](docs/annual-settlement-species-import.md)
 reviews Civ's lossless request/eight-original transport against exact current
 whole annual/envelope/spatial sources. It reconstructs the resident parent,
