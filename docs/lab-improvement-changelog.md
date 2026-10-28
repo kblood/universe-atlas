@@ -1,3 +1,17 @@
+## 2026-10-28 — Review an authored Settlement development level in Atlas
+
+The annual Settlement workspace now accepts the optional
+`settlement-development-level-selection-1` original. Atlas reopens the exact
+plan, Civ-era context and current annual transport, compares both source pins,
+sample, destination, population, era and selected plan instance IDs, then
+displays the author's versioned level choice. When the level selection and
+symbols sidecar are both freshly reviewed, the planet symbol preview is filtered
+to those exact instance IDs. These remain reference markers; the level remains
+proposal-only and establishes no Building geometry, compatibility, suitability,
+residents, simulation effects or physical placement. Static
+source/document inspection only; no tests, builds, schema validation or browser
+checks were run.
+
 ## 2026-10-28 — Review Settlement Civ development context in Atlas
 
 The annual Settlement workspace now accepts the optional
@@ -14624,3 +14638,18 @@ The inspector shows the matching active Civ record SHA-256 and receives the
 series anchor ID; it highlights a card only when the exact active record and
 loaded packet match. Representation selection remains explicit.
 Static source review only; no tests, build or runtime/browser review ran.
+
+## Annual Settlement declared-space envelope preview · 2026-10-28
+
+Extended the existing annual plan symbols workspace so a freshly reviewed
+development-level selection can display the selected plan instances' authored
+Building spaces as wireframe envelopes. Atlas reopens every supplied exact
+`building-definition-1`, validates its complete declaration, and checks the
+identity/revision/original-byte digest and length against the selected
+plan-2 Building pins. Space bounds use their declared level elevation plus the
+plan instance's explicit translation and yaw. Retained Building originals are
+charged to the existing 32 MiB source registry; rendering is capped at 10,000
+spaces. No GLB or inferred geometry is introduced, and the preview establishes
+no measurement, suitability, physical placement, construction, occupancy,
+capacity or simulation state. No tests, build, runtime/browser review,
+deployment, publication, commit or repository synchronization ran.

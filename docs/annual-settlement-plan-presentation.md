@@ -73,6 +73,37 @@ change plan-2 or any simulation state. The reader is Atlas-owned and has no
 Settlement Lab runtime import. See Settlement Lab's
 [source contract](../../settlement-lab/docs/annual-development-context.md).
 
+## Optional authored development-level selection
+
+The workspace can retain a separate Settlement Lab
+`settlement-development-level-selection-1` original. **Freshly review
+development-level selection** reopens that sidecar alongside the exact plan-2,
+development-context and current annual Civ originals. Atlas checks both byte
+pins, the exact sample/destination/population/era and every selected plan
+instance ID. It charges the retained original to the shared 32 MiB budget and
+clears the selection when its plan or development-context original is replaced
+or removed.
+
+Atlas displays the authored level ID/revision/label and selected plan instance
+IDs. This is an explicit proposal choice for the exact sample; it does not
+establish era compatibility, building suitability, capacity, residents,
+simulation effects or physical placement. When this level choice and the
+symbols-only sidecar are both freshly reviewed, Atlas filters the shown plan
+instance markers to this exact selected instance set. Markers remain authored
+reference-sphere symbols. To add space-envelope outlines, attach every exact
+`building-definition-1` original referenced by the selected instances and
+freshly review symbols again. Atlas reopens the complete Building declaration,
+checks identity, revision, SHA-256 and byte length against plan-2, then renders
+the selected instances' declared space bounds with each referenced level's
+authored elevation and the plan's explicit translation/yaw. The renderer is
+capped at **10,000 spaces** and the retained originals share the existing
+**32 MiB** annual source budget. These wireframes are authored declaration
+envelopes only: they are not geometry assets, measurements, suitability,
+construction, physical placement, occupancy, capacity or simulation evidence.
+Without the exact Building originals, only the existing point/tick symbols are
+available. See Settlement Lab's
+[authoring contract](../../settlement-lab/docs/annual-development-level-selection.md).
+
 ## Annual occupant declarations without GLB
 
 `src/atlas-settlement-annual-occupant-context.ts` freshly calls
