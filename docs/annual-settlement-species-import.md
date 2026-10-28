@@ -113,6 +113,11 @@ pins, explicit unit direction and rationale. A reference-sphere label shows exac
 species revision/count and opens that selection's card. It requires no legacy
 binding, Building/profile source or settlement plan, and establishes no residents
 or physical location. Proposal bytes share this import's existing registry cap.
+A downloaded proposal can be reopened after the same annual transport and
+spatial originals are loaded and Atlas is focused at the same exact body,
+sample and WorldVersions. Atlas rebuilds its canonical bytes from the currently
+active parent/record/assignment and accepts only exact byte equality; this does
+not adopt the proposal or grant it consumer authority.
 
 The two panel paths page destinations, destination species, `notLocated` and the
 whole child decision history in groups of 25. They show exact IDs/revisions,

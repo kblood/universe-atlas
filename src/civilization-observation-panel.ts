@@ -458,10 +458,10 @@ export class CivilizationObservationPanel {
       view==='planet'&&!this.annualPointBusy&&!!replayContext&&replayContext.dateNs===dateNs&&!!this.currentAnnualCohortReplayOwner(replayContext),specimenTarget?.speciesId??null);
   }
 
-  private annualCohortSpecimenTarget(view:'planet'|'universe',dateNs:bigint):{rowIndex:number;speciesId:string}|null{
+  private annualCohortSpecimenTarget(view:'planet'|'universe',dateNs:bigint):{rowIndex:number;speciesId:string;species:{id:string;revision:number}}|null{
     if(view!=='planet')return null;
     const loaded=this.loaded,cohort=loaded?.annualCohorts,annual=loaded?.annualSpecies,state=this.annualCohortSelection.planet;
-    if(!cohort||!annual||!state.markerDestination||state.markerSpecies===null)return null;
+    if(!cohort||!annual||this.busy||this.annualSpeciesBusy||this.annualSpeciesBiologyBusy||this.annualSpeciesEvolutionBusy||!state.markerDestination||state.markerSpecies===null)return null;
     const record=cohort.document.ledger.records.find((row:JsonObject)=>row.recordSha256===state.record),active=cohort.active.some(row=>
       row.record.recordSha256===record?.recordSha256&&row.status==='current-supplied-sources-only');
     if(!record||!active||record.sample.effectiveNs!==dateNs.toString()||record.refinement.refinementSha256!==annual.refinement.refinementSha256||
@@ -471,7 +471,7 @@ export class CivilizationObservationPanel {
     const rowIndex=annual.refinement.rows.findIndex((row:JsonObject)=>row.year===record.sample.sampleYear&&row.sourceTick===record.sample.sourceTick&&row.effectiveNs===record.sample.effectiveNs);
     const row=annual.refinement.rows[rowIndex],annualAssignment=(row?.population?.assignments as JsonObject[]|undefined)?.find(item=>
       item.species?.id===assignment.species.id&&item.species?.revision===assignment.species.revision&&typeof item.count==='string'&&/^[1-9][0-9]{0,4095}(?![\s\S])/.test(item.count));
-    return rowIndex>=0&&annualAssignment?{rowIndex,speciesId:`${assignment.species.id}@${assignment.species.revision}`} :null;
+    return rowIndex>=0&&annualAssignment?{rowIndex,speciesId:`${assignment.species.id}@${assignment.species.revision}`,species:{id:assignment.species.id,revision:assignment.species.revision}} :null;
   }
 
   /** Discarding a marker also releases its generated original-byte charge. */
@@ -831,7 +831,8 @@ export class CivilizationObservationPanel {
     const loaded=this.loaded,key=this.key,entry=key===null?null:this.registry.get(key),annual=loaded?.annualSpecies;
     if(!loaded||entry?.loaded!==loaded||!annual||this.busy||this.annualSpeciesBusy||this.annualSpeciesBiologyBusy||this.annualSpeciesEvolutionBusy)return null;
     const row=annual.refinement.rows[this.annualSpeciesSelection[view].selected];if(!row)return null;
-    return {identity:loaded,annual,biology:loaded.annualSpeciesBiology,events:loaded.annualSpeciesEvolution,starterBiologicalBytes:loaded.starterBiologicalBytes,row,dateNs,context:this.annualSpeciesSeriesContext(loaded)};
+    const target=this.annualCohortSpecimenTarget(view,dateNs),speciesFilter=target?.rowIndex===this.annualSpeciesSelection[view].selected?target.species:null;
+    return {identity:loaded,annual,biology:loaded.annualSpeciesBiology,events:loaded.annualSpeciesEvolution,starterBiologicalBytes:loaded.starterBiologicalBytes,row,dateNs,speciesFilter,context:this.annualSpeciesSeriesContext(loaded)};
   }
 
   private annualSpeciesSeriesOwner(loaded:Loaded=this.loaded!):AnnualSpeciesSeriesPanelOwner{const active=loaded.annualSpecies,activeParent=active?.refinement.parents?.compositionRecordSha256;
@@ -969,6 +970,7 @@ export class CivilizationObservationPanel {
     this.annualSpecimen.bind(root,{
       getOwner:()=>{const date=getDate();return specimenStable()&&date!==null?this.annualSpecimenOwner(date,view):null;},refresh,
       canReplace:bytes=>specimenStable()&&this.canRetainCurrentImport(specimenEntry!.sourceBytes-this.annualSpecimen.sourceBytes+bytes),
+      clearSpeciesFilter:()=>{if(!specimenStable()||view!=='planet')return;this.hideAnnualCohortIllustration();this.annualCohortSelection.planet.markerSpecies=null;refresh();},
       replaceCharge:(before,after)=>{
         if(!specimenEntry||specimenKey===null||this.registry.get(specimenKey)!==specimenEntry)return after===0;
         if(after>0&&(!specimenStable()||!this.canRetainCurrentImport(specimenEntry.sourceBytes-before+after)))return false;

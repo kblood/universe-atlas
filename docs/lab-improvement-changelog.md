@@ -1,3 +1,30 @@
+## 2026-10-28 — Keep annual cohort and Species planet association contracts separate
+
+The annual cohort guide now distinguishes its settlement/cell assignment
+transport from Species' planet-presentation proposal based on a Species-to-Civ
+arc association. Matching species, bundle or sample declarations do not join
+the contracts or transfer occurrence claims; each review requires its own
+original sources. Documentation only; no tests or builds were run.
+
+## 2026-10-28 — Offer cohort specimen navigation only while Species review is current
+
+The annual cohort link is now hidden while Atlas is reading/replacing its
+annual Species, biological or evolution source, matching the specimen workspace
+owner's busy gates. This avoids a click that cannot open a stable reviewer.
+Static source/document review only; no tests or builds were run.
+
+## 2026-10-28 — Filter cohort specimen review by exact species revision
+
+Opening the Annual Species GLB reviewer from a selected Civ cohort now limits
+its eligible representation options to that exact species ID/revision. When no
+matching representation qualifies at the sample, the reviewer reports that
+instead of showing another species. Independently opened specimen review keeps
+its full choice set, and the active filter is shown in the panel. Static
+source/document review only; no tests or builds were run. Selection and
+preview also recheck the filter. The user can clear the cohort species
+choice/filter directly; this also hides its local marker/proposal while
+preserving reviewed Species ZIP originals. No tests or builds were run.
+
 ## 2026-10-28 — Link cohort assignments to exact-sample Species review
 
 When the active cohort and Annual Species attachments share the exact

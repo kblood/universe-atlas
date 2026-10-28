@@ -319,6 +319,13 @@ in source inspection and blocks full presentation review. The fixed-anchor Civ
 counts remain available with their original meaning; Atlas does not replace a
 species revision, substitute a representation or infer evolutionary changes.
 
+After exact-source inspection, the annual Settlement panel displays a compact
+provenance summary for the selected GLB separately from the full species-context
+JSON preview. It shows the artifact digest/length, exporter, credits evidence
+reference, declared asset-inventory coverage and aggregate declared/unresolved
+license counts. The complete source ZIP remains downloadable for per-asset
+inspection. These are representation-record claims and do not establish rights.
+
 ## Exact sidecar pins and context
 
 The sidecar is `proposal-only`, `not-integrated` and has meaning

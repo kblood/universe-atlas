@@ -24,8 +24,11 @@ Building and Settlement repositories and producer contracts are unchanged.
    remain labelled cell residuals; they are not relabelled settlements.
    When the same exact annual refinement and Species bundle pin are also loaded,
    Atlas offers a link from the selected assignment to that sample's Annual
-   Species specimen review. The user still reviews/chooses a representation
-   separately; it is not automatically attached to the cohort marker.
+   Species specimen review. That route filters representation choices to the
+   exact selected species ID/revision. The user still reviews/chooses a
+   representation separately; it is not automatically attached to the cohort
+   marker. Opening the specimen panel by another route leaves its choices
+   unfiltered.
 3. Under **Authored cohort illustration**, enter all three body-fixed X/Y/Z
    components and a rationale. Direction inputs start empty. Supply a finite
    unit vector with length 1 within `1e-12`; the authoring path does not normalize
@@ -53,9 +56,23 @@ same exact canonical bytes again.
 The specimen-review link appears only when the cohort and annual Species
 attachments agree on the exact refinement SHA-256, Species bundle SHA-256 and
 sample year/tick/full instant, and both contain the selected positive exact
-species revision. The link opens that annual sample's existing Species GLB
-reviewer. A selected specimen remains a separate visual review and is not
-resident, count, location or presence evidence.
+species revision, while the annual Species specimen workspace is not busy. The
+link opens that annual sample's existing Species GLB
+reviewer, shows the active cohort filter, and constrains its representation
+dropdown to the selected species revision. Choose another cohort assignment to
+change the filter. **Clear cohort species choice and filter** removes the local
+cohort marker/proposal while preserving the reviewed Species ZIP originals.
+Atlas also rechecks the same exact filter when a choice is made and before
+review/preview. If none of its representations qualifies, the reviewer says so
+instead of offering another species' GLB. A selected specimen remains a
+separate visual review and is not resident, count, location or presence
+evidence.
+
+This annual settlement cohort route is distinct from Species Lab's
+`species-planet-presentation-proposal-1`, which starts from a Species-to-Civ arc
+association and a source-derived planet-timeline sample. Matching species,
+bundle or sample declarations do not connect the two contracts or transfer
+occurrence claims. Each route reopens and reviews its own original sources.
 
 The presentation layer reuses the existing overlay projection and planet
 occlusion. This annual marker always projects its explicitly authored direction

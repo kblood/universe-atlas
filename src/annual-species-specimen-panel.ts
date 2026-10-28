@@ -6,10 +6,14 @@ import {SpeciesSpecimenPreview} from './species-specimen-preview.ts';
 import type {AnnualSpeciesAttachment,AnnualSpeciesOwner} from './annual-species-population-import.ts';
 import type {JsonObject} from './species-composition-sources.ts';
 
-export type AnnualSpecimenOwner={identity:object;annual:AnnualSpeciesAttachment;biology:object|null;events:object|null;starterBiologicalBytes:Uint8Array|null;row:JsonObject;dateNs:bigint;context:AnnualSpeciesOwner};
-type Host={getOwner:()=>AnnualSpecimenOwner|null;refresh:()=>void;canReplace:(bytes:number)=>boolean;replaceCharge:(before:number,after:number)=>boolean};
-const same=(a:AnnualSpecimenOwner|null,b:AnnualSpecimenOwner|null)=>!!a&&!!b&&a.identity===b.identity&&a.annual===b.annual&&a.biology===b.biology&&a.events===b.events&&a.starterBiologicalBytes===b.starterBiologicalBytes&&a.row===b.row&&
+export type AnnualSpecimenOwner={identity:object;annual:AnnualSpeciesAttachment;biology:object|null;events:object|null;starterBiologicalBytes:Uint8Array|null;row:JsonObject;dateNs:bigint;speciesFilter:{id:string;revision:number}|null;context:AnnualSpeciesOwner};
+type Host={getOwner:()=>AnnualSpecimenOwner|null;refresh:()=>void;canReplace:(bytes:number)=>boolean;replaceCharge:(before:number,after:number)=>boolean;clearSpeciesFilter:()=>void};
+const sameBase=(a:AnnualSpecimenOwner|null,b:AnnualSpecimenOwner|null)=>!!a&&!!b&&a.identity===b.identity&&a.annual===b.annual&&a.biology===b.biology&&a.events===b.events&&a.starterBiologicalBytes===b.starterBiologicalBytes&&a.row===b.row&&
  a.context.envelopeBytes===b.context.envelopeBytes&&a.context.annualBytes===b.context.annualBytes&&a.context.universeSeed===b.context.universeSeed&&a.context.bodyAddress===b.context.bodyAddress&&a.context.labBody===b.context.labBody;
+const same=(a:AnnualSpecimenOwner|null,b:AnnualSpecimenOwner|null)=>sameBase(a,b)&&
+ (a!.speciesFilter?.id??null)===(b!.speciesFilter?.id??null)&&(a!.speciesFilter?.revision??null)===(b!.speciesFilter?.revision??null);
+const matchesSpeciesFilter=(choice:AnnualSpecimenChoice,filter:AnnualSpecimenOwner['speciesFilter'])=>
+ !filter||(choice.species.id===filter.id&&choice.species.revision===filter.revision);
 const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const subjectLabel=(choice:AnnualSpecimenChoice):string=>{
  const subject=choice.subject,ref=`${subject.ref.id}@${subject.ref.revision}`;
@@ -37,14 +41,21 @@ export class AnnualSpeciesSpecimenPanel{
   return {representation:{...candidate.representation},appendRecordPath:candidate.appendRecordPath};
  }
  private sync(owner:AnnualSpecimenOwner|null):void{
-  if(!same(this.owner,owner)){this.reset();this.owner=owner;}
-  else if(this.owner!.dateNs!==owner!.dateNs){this.retire();this.owner=owner;}
+  if(!sameBase(this.owner,owner)){this.reset();this.owner=owner;}
+  else if(!same(this.owner,owner)){
+   ++this.request;this.preview.dispose();this.busy=false;this.error=null;
+   const choice=this.selected===null?null:this.receipt?.choices[this.selected]??null;
+   if(owner!.speciesFilter&&choice&&(choice.species.id!==owner!.speciesFilter.id||choice.species.revision!==owner!.speciesFilter.revision))this.selected=null;
+   this.owner=owner;
+  }else if(this.owner!.dateNs!==owner!.dateNs){this.retire();this.owner=owner;}
  }
  html(owner:AnnualSpecimenOwner|null):string{
   this.sync(owner);this.preview.dispose();if(!owner)return '';
-  const exact=owner.dateNs===BigInt(owner.row.effectiveNs),choices=this.receipt?.choices??[],selectedChoice=this.selected===null?null:choices[this.selected]??null;
+  const exact=owner.dateNs===BigInt(owner.row.effectiveNs),choices=this.receipt?.choices??[],eligible=choices.map((choice,index)=>({choice,index})).filter(({choice})=>matchesSpeciesFilter(choice,owner.speciesFilter)),
+   selectedChoice=this.selected===null?null:eligible.find(item=>item.index===this.selected)?.choice??null;
   return `<details data-annual-specimen-root ${this.original||this.busy||this.error?'open':''}><summary>Valgfri illustrativ specimen ved præcis annual-sample</summary>
    <p class="code">Inspiceret leveret sample: år ${owner.row.year} · ${escape(owner.row.effectiveNs)} ns<br>Aktuel Atlas-dato: ${owner.dateNs} ns</p>
+   ${owner.speciesFilter?`<p>Aktivt filter fra valgt Civ-cohort: ${escape(owner.speciesFilter.id)}@${owner.speciesFilter.revision}. Kun repræsentationer for denne eksakte revision vises.</p><button type="button" data-annual-specimen-clear-cohort-filter>Ryd cohort species-valg og filter</button><p>Handlingen skjuler også den lokale cohort-markør og dens forslag; de reviewede Species-ZIP-originaler bevares.</p>`:''}
    <label>Komplet original Species biologisk base-ZIP<input type="file" accept=".zip,application/zip" data-annual-specimen-file="base"></label>
    ${owner.starterBiologicalBytes?`<button type="button" data-annual-specimen-use-starter ${this.busy?'disabled':''}>Brug starterens beholdte Species-ZIP</button><p>Starterens ${owner.starterBiologicalBytes.length} ZIP-bytes tilhører denne import og er allerede talt i kilderegisteret. Brug dem her, og review den inspicerede sample eksplicit. Ryd her fjerner kun specimen-valget.</p>`:''}
    <p>${this.original?`${this.original.length} base-ZIP-bytes${this.originalShared?' delt med starteren uden ekstra kildecharge':''}.`:'Ingen base-ZIP valgt.'} Den originale bundle.json skal matche refinementets eksakte Species-pin. Ingen association-pakke er nødvendig.</p>
@@ -61,7 +72,7 @@ export class AnnualSpeciesSpecimenPanel{
    <p role="status">${this.busy?'Indlæser ZIP eller genåbner annual-originaler og den præcise sample…':this.error?`Afvist: ${escape(this.error)}`:this.receipt?`Eksakte originalpins og artifact-bytes reviewet · ${(this.original?.length??0)+(this.appearance?.length??0)} ZIP-bytes · ${this.sourceBytes} ekstra kildebytes i specimen-workspace.`:'Ingen aktuelle originaler reviewet.'}</p>
    ${this.receipt?`<p class="code">ZIP SHA-256 ${this.receipt.archiveSha256}<br>Original bundle.json SHA-256 ${this.receipt.bundleSha256}</p>
     ${this.receipt.append?`<p class="code">Appearance ZIP SHA-256 ${this.receipt.append.archiveSha256}<br>Appearance bundle.json SHA-256 ${this.receipt.append.bundleSha256}<br>Append-record SHA-256 ${this.receipt.append.recordSha256}<br>Append GLB SHA-256 ${this.receipt.append.glb.sha256} · ${this.receipt.append.glb.byteLength} bytes</p>`:''}
-    ${choices.length?`<label>Vælg præcis repræsentation og subject eksplicit<select data-annual-specimen-choice ${this.busy?'disabled':''}><option value="" ${this.selected===null?'selected':''}>Ingen repræsentation valgt</option>${choices.map((choice,index)=>`<option value="${index}" ${this.selected===index?'selected':''}>${choice.source==='append'?'Direkte append':'Original base'} · ${escape(choice.speciesName)} · ${escape(choice.species.id)}@${choice.species.revision} → ${escape(choice.name)} · ${escape(choice.id)}@${choice.revision} · ${escape(subjectLabel(choice))}</option>`).join('')}</select></label>`:'<p>Ingen egnede repræsentationer: ukendte partitionssamples, manglende GLB, navngivne individer eller species-/repræsentantintervaller uden for samplet giver ingen kandidat.</p>'}`:''}
+    ${eligible.length?`<label>Vælg præcis repræsentation og subject eksplicit<select data-annual-specimen-choice ${this.busy?'disabled':''}><option value="" ${this.selected===null||!selectedChoice?'selected':''}>Ingen repræsentation valgt</option>${eligible.map(({choice,index})=>`<option value="${index}" ${this.selected===index?'selected':''}>${choice.source==='append'?'Direkte append':'Original base'} · ${escape(choice.speciesName)} · ${escape(choice.species.id)}@${choice.species.revision} → ${escape(choice.name)} · ${escape(choice.id)}@${choice.revision} · ${escape(subjectLabel(choice))}</option>`).join('')}</select></label>`:owner.speciesFilter?`<p>Ingen repræsentation for den valgte cohort-species ${escape(owner.speciesFilter.id)}@${owner.speciesFilter.revision} opfylder samplets krav.</p>`:'<p>Ingen egnede repræsentationer: ukendte partitionssamples, manglende GLB, navngivne individer eller species-/repræsentantintervaller uden for samplet giver ingen kandidat.'}`:''}
    ${selectedChoice?`<details><summary>Valgt GLB og provenance-deklarationer · uverificeret</summary><p class="code">${escape(selectedChoice.provenance.kind)} · exporter ${escape(selectedChoice.provenance.exporter.id)}@${escape(selectedChoice.provenance.exporter.version)}<br>GLB ${escape(selectedChoice.provenance.glb.path)} · ${selectedChoice.provenance.glb.byteLength} bytes · SHA-256 ${escape(selectedChoice.provenance.glb.sha256)}<br>Credits-evidence: ${escape(JSON.stringify(selectedChoice.provenance.credits))}</p><p>Asset inventory coverage: ${escape(selectedChoice.provenance.assetInventory)} · ${selectedChoice.provenance.assetCount} asset records · ${selectedChoice.provenance.declaredLicenseCount} deklareret licens · ${selectedChoice.provenance.unresolvedLicenseCount} uafklaret licens. Disse er kildeclaims, ikke rettighedsreview. Download ZIP-originalerne ovenfor for at inspicere alle per-asset provenance- og licensfelter.</p></details>`:''}
    <button type="button" data-annual-specimen-preview ${!exact||this.selected===null||this.busy?'disabled':''}>Preview eksplicit valgt specimen</button>
    <button type="button" data-annual-specimen-clear ${!this.original&&!this.busy&&!this.error?'disabled':''}>Ryd specimen-ZIP / afventende læsning</button>
@@ -75,6 +86,7 @@ export class AnnualSpeciesSpecimenPanel{
   this.observer=new MutationObserver(()=>{if(this.anchor===panel&&!panel.isConnected)this.reset();});this.observer.observe(document.documentElement,{childList:true,subtree:true});
   const current=()=>{const next=host.getOwner();return panel.isConnected&&this.anchor===panel&&same(owner,next)&&same(this.owner,next)&&next?.dateNs===date;};
   const active=(request:number)=>request===this.request&&same(owner,host.getOwner())&&same(this.owner,host.getOwner())&&host.getOwner()?.dateNs===date&&!!this.anchor?.isConnected;
+  const clearFilter=panel.querySelector<HTMLButtonElement>('[data-annual-specimen-clear-cohort-filter]');if(clearFilter)clearFilter.onclick=()=>{if(current()&&owner.speciesFilter)host.clearSpeciesFilter();};
   const useStarter=panel.querySelector<HTMLButtonElement>('[data-annual-specimen-use-starter]');if(useStarter)useStarter.onclick=()=>{
    if(!current()||this.busy||!owner.starterBiologicalBytes)return;
    const before=this.sourceBytes;if(!host.replaceCharge(before,0))return;
@@ -128,11 +140,15 @@ export class AnnualSpeciesSpecimenPanel{
    this.appearance=null;this.appendCandidates=[];this.appendCandidateIndex=null;host.refresh();
   };
   const select=panel.querySelector<HTMLSelectElement>('[data-annual-specimen-choice]');if(select)select.onchange=()=>{
-   if(!current())return;const value=select.value,index=Number(value);this.retire();if(value!==''&&Number.isInteger(index)&&this.receipt?.choices[index])this.selected=index;host.refresh();
+   if(!current())return;const value=select.value,index=Number(value),choice=value!==''&&Number.isInteger(index)?this.receipt?.choices[index]??null:null;
+   if(value!==''&&(!choice||!matchesSpeciesFilter(choice,owner.speciesFilter))){this.retire();this.error='Valgt repræsentation matcher ikke den eksakte Civ cohort-species revision.';host.refresh();return;}
+   this.retire();if(choice)this.selected=index;host.refresh();
   };
   const run=(preview:boolean)=>{
    const choice=this.selected===null?null:this.receipt?.choices[this.selected],original=this.original,appearance=this.appearance;
-   if(!current()||!original||preview&&(!choice||date!==BigInt(owner.row.effectiveNs)))return;
+   if(!current())return;
+   if(choice&&!matchesSpeciesFilter(choice,owner.speciesFilter)){this.retire();this.error='Valgt repræsentation matcher ikke den eksakte Civ cohort-species revision.';host.refresh();return;}
+   if(!original||preview&&(!choice||date!==BigInt(owner.row.effectiveNs)))return;
    let selection:AnnualSpecimenAppendSelection|null=null;
    try{if(appearance)selection=this.appendSelection();}catch(error){this.retire();this.receipt=null;this.error=error instanceof Error?error.message:String(error);host.refresh();return;}
    const selected=preview?this.selected:null;this.retire();this.selected=selected;if(!preview)this.receipt=null;const request=this.request;this.busy=true;host.refresh();
