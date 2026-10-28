@@ -1,3 +1,16 @@
+## 2026-10-28 — Activate an annual Species anchor for downstream workflows
+
+The multi-anchor Species series now exposes an explicit per-anchor activation
+action only when the chosen anchor has a derived count at the exact current
+Atlas instant. Atlas reopens all four retained originals and reruns the existing
+single-anchor reviewer before replacement. A matching per-anchor Species
+bundle is independently reviewed again. On success, Atlas atomically replaces
+the active annual attachment and retires stale biology, evolution, cohorts,
+membership, Settlement plans, occupant comparisons and visible illustrations;
+the series itself remains retained. Time movement never activates another
+policy. This creates no evolution, migration or population transfer claim.
+No tests, builds, typechecks, browser checks or deployment were performed.
+
 ## 2026-10-28 — Import Species exact-sample presentation from one ZIP
 
 Species Lab now offers a bounded, deterministic handoff ZIP containing the

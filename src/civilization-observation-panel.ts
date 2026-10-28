@@ -709,6 +709,44 @@ export class CivilizationObservationPanel {
     }catch(error){if(current())this.annualSpeciesSeriesError=error instanceof Error?error.message:String(error);}
     finally{if(request===this.annualSpeciesSeriesRequest&&this.loaded===loaded&&this.key===key&&key!==null&&this.registry.get(key)===entry){this.annualSpeciesSeriesBusy=false;refresh();}}
   }
+  private async activateAnnualSpeciesSeriesAnchor(anchorId:string,exactNs:bigint,refresh:()=>void,viewCurrent:()=>boolean):Promise<void>{
+    const loaded=this.loaded,key=this.key,entry=key===null?null:this.registry.get(key),series=loaded?.annualSpeciesSeries,
+      seriesEntry=series?.entries.find(item=>item.anchorId===anchorId);
+    if(!loaded||!entry||!series||!seriesEntry||!viewCurrent()||this.busy||this.annualSpeciesBusy||this.annualSpeciesBiologyBusy||this.annualSpeciesEvolutionBusy||this.annualSpeciesSeriesBusy||this.annualSpeciesSeriesBiologyBusy)return;
+    const selected=annualSpeciesSeriesAt(series,exactNs).entries.find(item=>item.anchorId===anchorId);
+    if(selected?.status!=='derived'||!selected.row)return;
+    const request=++this.annualSpeciesRequest,seriesRequest=++this.annualSpeciesSeriesRequest,owner=this.annualSpeciesSeriesContext(loaded);
+    const current=()=>request===this.annualSpeciesRequest&&seriesRequest===this.annualSpeciesSeriesRequest&&this.loaded===loaded&&this.key===key&&
+      this.registry.get(key!)===entry&&loaded.annualSpeciesSeries===series&&series.entries.some(item=>item.anchorId===anchorId&&item.attachment===seriesEntry.attachment)&&viewCurrent();
+    this.annualSpeciesBusy=true;this.annualSpeciesError=null;this.annualSpeciesSeriesBusy=false;this.annualSpeciesSeriesBiologyBusy=false;this.annualSpeciesSeriesError=null;refresh();
+    try{
+      const roles=['refinement','speciesCompositionLedger','compositionSource','annualBody'] as const;
+      const files=Object.fromEntries(roles.map(role=>[role,new Blob([seriesEntry.attachment.originals[role].slice().buffer])])) as AnnualSpeciesFiles;
+      const active=await readAnnualSpeciesAttachment(files,owner,REGISTRY_SOURCE_BYTES);if(!current())return;
+      if(active.refinement.refinementSha256!==seriesEntry.attachment.refinement.refinementSha256)throw new TypeError('Fresh anchor review differs from the retained series entry.');
+      const timeResult=annualSpeciesSeriesAt(loaded.annualSpeciesSeries!,exactNs).entries.find(item=>item.anchorId===anchorId);
+      if(timeResult?.status!=='derived'||timeResult.row?.effectiveNs!==exactNs.toString())throw new TypeError('This anchor has no derived sample at the exact current Atlas instant.');
+      let biology:AnnualSpeciesBiologyAttachment|null=null;
+      const savedBiology=loaded.annualSpeciesSeriesBiology.get(anchorId);
+      if(savedBiology?.refinementSha256===active.refinement.refinementSha256)
+        biology=await readAnnualSpeciesBiology(savedBiology.originalBytes,active,owner,current);
+      if(!current())return;
+      const retiredBytes=(loaded.annualSpecies?.sourceBytes??0)+(loaded.annualSpeciesBiology?.sourceBytes??0)+(loaded.annualSpeciesEvolution?.sourceBytes??0)+
+        (loaded.starterBiologicalBytes?.byteLength??0)+(loaded.annualCohorts?.sourceBytes??0)+(loaded.annualMembership?.sourceBytes??0)+
+        annualNamedPreviewBytes(loaded.annualNamedPreview)+(annualOccupantComparisonBytes(loaded.annualOccupantComparison))+
+        (loaded.annualPlanSymbols?.originalBytes.byteLength??0)+annualPlanBytes(loaded.annualPlan);
+      const nextBytes=entry.sourceBytes-retiredBytes+active.sourceBytes+(biology?.sourceBytes??0);
+      if(nextBytes<0||!this.canRetainCurrentImport(nextBytes))throw new TypeError(registryCapacityMessage);
+      // Commit all replacements synchronously after every independent review
+      // and capacity check has succeeded. Downstream plans and illustrations
+      // are retired because they may belong to another adopted Species anchor.
+      this.dropAnnualSpecies();this.dropAnnualCohorts();entry.sourceBytes+=active.sourceBytes+(biology?.sourceBytes??0);
+      loaded.annualSpecies=active;loaded.annualSpeciesBiology=biology;
+      if(biology)this.annualSpeciesBiologyError=null;
+      this.annualSpeciesBusy=false;this.annualSpeciesError=null;refresh();
+    }catch(error){if(current())this.annualSpeciesSeriesError=error instanceof Error?error.message:String(error);}
+    finally{if(request===this.annualSpeciesRequest&&this.loaded===loaded&&this.key===key&&key!==null&&this.registry.get(key)===entry){this.annualSpeciesBusy=false;refresh();}}
+  }
 
   private annualSpeciesHtml(dateNs:Ns,view:'planet'|'universe'):string{
     if(!this.loaded!.annualSpecies){this.annualSpecimen.reset();this.annualLineageContext.reset();}
@@ -728,10 +766,12 @@ export class CivilizationObservationPanel {
     return {identity:loaded,annual,biology:loaded.annualSpeciesBiology,events:loaded.annualSpeciesEvolution,starterBiologicalBytes:loaded.starterBiologicalBytes,row,dateNs,context:this.annualSpeciesSeriesContext(loaded)};
   }
 
-  private annualSpeciesSeriesOwner(loaded:Loaded=this.loaded!):AnnualSpeciesSeriesPanelOwner{return {identity:loaded,series:loaded.annualSpeciesSeries,biologyByAnchor:loaded.annualSpeciesSeriesBiology,
+  private annualSpeciesSeriesOwner(loaded:Loaded=this.loaded!):AnnualSpeciesSeriesPanelOwner{const active=loaded.annualSpecies,activeParent=active?.refinement.parents?.compositionRecordSha256;
+    const activeAnchorId=typeof activeParent==='string'&&loaded.annualSpeciesSeries?.entries.some(item=>item.anchorId===activeParent&&item.attachment.refinement.refinementSha256===active.refinement.refinementSha256)?activeParent:null;
+    return {identity:loaded,series:loaded.annualSpeciesSeries,activeAnchorId,biologyByAnchor:loaded.annualSpeciesSeriesBiology,
     biologyBusy:this.annualSpeciesSeriesBiologyBusy,biologyError:this.annualSpeciesSeriesBiologyError};}
   private annualSpeciesSeriesHtml(dateNs:Ns,view:'planet'|'universe'):string{
-    return this.annualSpeciesSeriesPanel.html(this.annualSpeciesSeriesOwner(),dateNs,view,this.annualSpeciesSeriesBusy||this.annualSpeciesSeriesBiologyBusy,this.annualSpeciesSeriesError);
+    return this.annualSpeciesSeriesPanel.html(this.annualSpeciesSeriesOwner(),dateNs,view,this.annualSpeciesSeriesBusy||this.annualSpeciesSeriesBiologyBusy||this.annualSpeciesBusy,this.annualSpeciesSeriesError);
   }
   private bindAnnualSpeciesSeries(root:HTMLElement,view:'planet'|'universe',getDate:()=>Ns|null,refresh:()=>void,seek:(date:Ns)=>void):void{
     const loaded=this.loaded,key=this.key,entry=key===null?null:this.registry.get(key);if(!loaded)return;
@@ -742,6 +782,7 @@ export class CivilizationObservationPanel {
         window.dispatchEvent(new CustomEvent('atlas-species-composition-anchor',{detail:{anchorId,universeSeed:binding.universeSeed,bodyAddress:binding.bodyAddress}}));},
       add:(files:File[])=>void this.addAnnualSpeciesSeries(files,refresh,current),
       addBiology:(anchorId:string,file:File)=>void this.addAnnualSpeciesSeriesBiology(anchorId,file,refresh,current),
+      activate:(anchorId:string,exactNs:bigint)=>void this.activateAnnualSpeciesSeriesAnchor(anchorId,exactNs,refresh,()=>current()&&getDate()===exactNs),
       removeBiology:(anchorId:string)=>{if(current()){this.dropAnnualSpeciesSeriesBiology(loaded,anchorId);this.annualSpeciesSeriesBiologyError=null;refresh();}},
       review:()=>void this.reviewAnnualSpeciesSeries(refresh,current),
       remove:(anchorId:string)=>void this.removeAnnualSpeciesSeries(anchorId,refresh,current),

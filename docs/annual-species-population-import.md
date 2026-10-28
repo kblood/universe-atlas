@@ -181,8 +181,24 @@ no latest-anchor choice, sum, interpolation or transfer to later revisions is
 performed. These are separately authored fixed-anchor policy contexts. A
 change between them does not establish biological evolution, migration,
 population change, residence or physical occurrence. Selecting a series entry
-does not replace the independent single-anchor biology/evolution attachment or
-feed cohorts, membership or Settlement workspaces.
+for inspection does not change the active annual attachment. To use one entry
+in downstream workspaces, explicitly choose **Brug i årlige arbejdsgange** on a
+row with a derived count at the exact current Atlas instant. Atlas reopens all
+four retained originals and freshly recomputes the single-anchor review. It
+then atomically replaces the active annual attachment. If this anchor has a
+separate Species bundle, Atlas independently reviews it again against the fresh
+anchor before carrying its declarations forward. Otherwise the annual counts
+become active while biological definitions remain unknown and can be supplied
+through the existing annual biology control.
+
+Activation retires the previous annual biology/evolution attachments, annual
+cohort and membership decisions, settlement plans, occupant comparisons and
+visible illustrations that may refer to a different composition anchor. The
+multi-anchor series and its per-anchor Species bundles remain available for
+inspection. Changing Atlas time never activates another anchor automatically;
+the explicitly selected single-anchor policy remains active until the user
+loads or activates another one. Activation establishes no migration, evolution,
+population transfer, residence or physical occurrence.
 
 Each series entry can also take its own optional original Species
 `bundle.json` (up to 4 MiB). Atlas applies the existing fresh biology companion

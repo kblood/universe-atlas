@@ -5,10 +5,10 @@ import {annualSpeciesBiologicalInterval,type AnnualSpeciesBiologyAttachment} fro
 import type {JsonObject} from './species-composition-sources.ts';
 
 export type AnnualSpeciesSeriesView='planet'|'universe';
-export type AnnualSpeciesSeriesPanelOwner={identity:object;series:AnnualSpeciesSeries|null;biologyByAnchor:ReadonlyMap<string,AnnualSpeciesBiologyAttachment>;biologyBusy:boolean;biologyError:string|null};
+export type AnnualSpeciesSeriesPanelOwner={identity:object;series:AnnualSpeciesSeries|null;activeAnchorId:string|null;biologyByAnchor:ReadonlyMap<string,AnnualSpeciesBiologyAttachment>;biologyBusy:boolean;biologyError:string|null};
 export type AnnualSpeciesSeriesPanelHost={
   getOwner:()=>AnnualSpeciesSeriesPanelOwner|null;getDate:()=>bigint;refresh:()=>void;
-  seek:(exactNs:bigint)=>void;openComposition:(anchorId:string)=>void;add:(files:File[])=>void;addBiology:(anchorId:string,file:File)=>void;removeBiology:(anchorId:string)=>void;review:()=>void;remove:(anchorId:string)=>void;clear:()=>void;
+  seek:(exactNs:bigint)=>void;openComposition:(anchorId:string)=>void;add:(files:File[])=>void;addBiology:(anchorId:string,file:File)=>void;removeBiology:(anchorId:string)=>void;activate:(anchorId:string,exactNs:bigint)=>void;review:()=>void;remove:(anchorId:string)=>void;clear:()=>void;
 };
 type State={anchorId:string|null;sample:number;samplePage:number;assignmentPage:number;currentAssignmentPage:number;gapPage:number;date:string|null};
 const state=():State=>({anchorId:null,sample:0,samplePage:0,assignmentPage:0,currentAssignmentPage:0,gapPage:0,date:null});
@@ -16,7 +16,7 @@ const PAGE=20;
 const ROLES:readonly AnnualSpeciesFileRole[]=['refinement','speciesCompositionLedger','compositionSource','annualBody'];
 const FILENAMES:Record<AnnualSpeciesFileRole,string>={refinement:'refinement.json',speciesCompositionLedger:'species-composition-ledger.json',compositionSource:'composition-source.json',annualBody:'annual-body.json'};
 const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-const sameOwner=(a:AnnualSpeciesSeriesPanelOwner|null,b:AnnualSpeciesSeriesPanelOwner|null)=>!!a&&!!b&&a.identity===b.identity&&a.series===b.series;
+const sameOwner=(a:AnnualSpeciesSeriesPanelOwner|null,b:AnnualSpeciesSeriesPanelOwner|null)=>!!a&&!!b&&a.identity===b.identity&&a.series===b.series&&a.activeAnchorId===b.activeAnchorId;
 const clampPage=(page:number,total:number)=>Math.max(0,Math.min(page,Math.max(0,Math.ceil(total/PAGE)-1)));
 
 export class AnnualSpeciesSeriesPanel{
@@ -66,10 +66,11 @@ export class AnnualSpeciesSeriesPanel{
       s.samplePage=clampPage(s.samplePage,rows.length);s.gapPage=clampPage(s.gapPage,gaps.length);
       const biologyBytes=[...(owner?.biologyByAnchor.values()??[])].reduce((sum,item)=>sum+item.sourceBytes,0);
       body=`<p>${series.entries.length}/${ANNUAL_SPECIES_SERIES_LIMITS.entries} reviewede ankre · ${series.sourceBytes} bytes i series-originaler + ${biologyBytes} bytes i Species-bundle-originaler i det fælles register.</p>
+        <p>Single-anchor input til årlige arbejdsgange: ${owner?.activeAnchorId?`<span class="code">${escape(owner.activeAnchorId)}</span>`:'intet anker aktiveret'}. Valg af dato aktiverer ikke en policy.</p>
         <h5>Separat forfattede ankre · aktuel eksakt Atlas-dato ${escape(at.effectiveNs)} ns</h5>
         <table><thead><tr><th>Anker</th><th>Eksakt aktuel status</th><th>Handlinger</th></tr></thead><tbody>${at.entries.map(item=>{
           const anchor=item.attachment.refinement.anchor;
-          return `<tr><td>År ${escape(anchor.year)}<br>${escape(anchor.effectiveNs)} ns<br><span class="code">${escape(item.anchorId)}</span></td><td>${item.status==='derived'?`Policy-fordeling · sampleår ${escape(item.row!.year)}<br>Budget ${escape(item.row!.population.budget)} · ikke tilskrevet ${escape(item.row!.population.unassigned)}`:`Ukendt · ${escape(item.reason)}`}${item.gaps.map(gap=>`<br>Hul år ${escape(gap.fromYear)}–${escape(gap.untilYear)} inklusive · ${escape(gap.reason)}`).join('')}</td><td><button type="button" data-series-anchor="${escape(item.anchorId)}" ${item.anchorId===entry.anchorId?'aria-current="true"':''}>Inspicér anker</button><button type="button" data-series-remove="${escape(item.anchorId)}" ${disabled?'disabled':''}>Fjern anker</button></td></tr>`;
+          return `<tr><td>År ${escape(anchor.year)}<br>${escape(anchor.effectiveNs)} ns<br><span class="code">${escape(item.anchorId)}</span></td><td>${item.status==='derived'?`Policy-fordeling · sampleår ${escape(item.row!.year)}<br>Budget ${escape(item.row!.population.budget)} · ikke tilskrevet ${escape(item.row!.population.unassigned)}`:`Ukendt · ${escape(item.reason)}`}${item.gaps.map(gap=>`<br>Hul år ${escape(gap.fromYear)}–${escape(gap.untilYear)} inklusive · ${escape(gap.reason)}`).join('')}</td><td><button type="button" data-series-anchor="${escape(item.anchorId)}" ${item.anchorId===entry.anchorId?'aria-current="true"':''}>Inspicér anker</button><button type="button" data-series-activate="${escape(item.anchorId)}" ${disabled||item.status!=='derived'||item.anchorId===owner?.activeAnchorId?'disabled':''}>${item.anchorId===owner?.activeAnchorId?'Koblet til årlige arbejdsgange':'Brug i årlige arbejdsgange'}</button><button type="button" data-series-remove="${escape(item.anchorId)}" ${disabled?'disabled':''}>Fjern anker</button></td></tr>`;
         }).join('')}</tbody></table>
         <h5>Inspiceret anker · år ${escape(r.anchor.year)}</h5><p class="code">${escape(entry.anchorId)}<br>Anker ${escape(r.anchor.effectiveNs)} ns · policy ${escape(r.policy.id)}<br>Arc ${escape(r.target.arcId)} · lineage ${escape(r.target.lineageId)}<br>Refinement SHA-256 ${escape(r.refinementSha256)}</p>
         <h5>Dette ankers kontekst ved aktuel eksakt dato</h5>
@@ -139,6 +140,11 @@ export class AnnualSpeciesSeriesPanel{
       if(!current())return;const target=document.getElementById('species-composition-panel');if(!target)return;
       for(let parent:HTMLElement|null=target;parent;parent=parent.parentElement)if(parent instanceof HTMLDetailsElement)parent.open=true;
       host.openComposition(entry!.anchorId);target.scrollIntoView({block:'nearest',behavior:'smooth'});
+    };
+    for(const button of panel.querySelectorAll<HTMLButtonElement>('[data-series-activate]'))button.onclick=()=>{
+      if(!current())return;const id=button.dataset.seriesActivate;if(!id||!owner?.series?.entries.some(item=>item.anchorId===id))return;
+      const currentEntry=annualSpeciesSeriesAt(owner.series,host.getDate()).entries.find(item=>item.anchorId===id);
+      if(currentEntry?.status==='derived')host.activate(id,host.getDate());
     };
     const review=panel.querySelector<HTMLButtonElement>('[data-series-review]');if(review)review.onclick=()=>{if(current())host.review();};
     const clear=panel.querySelector<HTMLButtonElement>('[data-series-clear]');if(clear)clear.onclick=()=>{if(identityCurrent())host.clear();};
