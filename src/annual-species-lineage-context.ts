@@ -12,6 +12,9 @@ type Pin=Readonly<{sha256:string;byteLength:number}>;
 type Scalar=string|number|boolean|null;
 type Fact=Readonly<{species:Ref;factId:string;value:Scalar;unit:string|null}>;
 type Change=Readonly<{id:string;vocabulary:Readonly<{id:string;version:string}>;property:string;unit:string|null;source:Fact|null;descendant:Fact}>;
+export type AnnualSpeciesLineageRepresentation=Readonly<{id:string;revision:number;name:string}>;
+export type AnnualSpeciesLineageSpecimen=Readonly<{context:AnnualSpeciesLineageContext;representation:JsonObject;bytes:Uint8Array}>;
+export type AnnualSpeciesLineageContextReview=Readonly<{context:AnnualSpeciesLineageContext;visualRepresentations:readonly AnnualSpeciesLineageRepresentation[];specimen:AnnualSpeciesLineageSpecimen|null}>;
 type Artifact={id:string;path:string;sha256:string;byteLength:number;mediaType:string};
 type Mapping={oldPath:string;sha256:string;byteLength:number;newPath:string};
 export type AnnualSpeciesLineageInput=Readonly<{
@@ -19,7 +22,7 @@ export type AnnualSpeciesLineageInput=Readonly<{
   expectedCompositionBundleSha256:string;
   baseZipBytes:Uint8Array;
   extensionZipBytes:Uint8Array;
-  /** Exact positive annual assignments from the future freshly reviewed caller. */
+  /** Exact positive annual assignments supplied by the freshly reviewed caller. */
   assignedSpecies:readonly Ref[];
   descendant:Ref;
   eventBytes:Uint8Array;
@@ -87,7 +90,7 @@ function requireProducerEvidence(child:JsonObject,pkg:BiologicalPackage,path:str
 /** Reopen two complete packages and one event. The supplied annual pin is an
  * explicit boundary input, not evidence that annual originals were reviewed.
  * All inputs are detached before the first await; no caller-owned state escapes. */
-export async function reviewAnnualSpeciesLineageContext(input:AnnualSpeciesLineageInput,current:()=>boolean=()=>true):Promise<AnnualSpeciesLineageContext>{
+export async function reviewAnnualSpeciesLineageContextReview(input:AnnualSpeciesLineageInput,current:()=>boolean=()=>true,selectedRepresentation?:Readonly<{id:string;revision:number}>):Promise<AnnualSpeciesLineageContextReview>{
   need(input&&typeof input==='object','original inputs required');
   const compositionPin=digest(input.expectedCompositionBundleSha256),selected=ref(input.descendant);
   const suppliedAssignments=input.assignedSpecies;
@@ -155,6 +158,7 @@ export async function reviewAnnualSpeciesLineageContext(input:AnnualSpeciesLinea
   const newIndividualRefs=new Set<string>(newIndividuals.map(refKey));
   const newRepresentations:JsonObject[]=extended.bundle.representations.filter((row:JsonObject)=>!baseRepresentations.has(refKey(row)));
   need(newRepresentations.every(row=>row.subject.kind==='species'?refKey(row.subject.ref)===refKey(selected):newIndividualRefs.has(refKey(row.subject.ref))),'new representations must resolve only to the new species or its new individuals');
+  const visualRepresentations:AnnualSpeciesLineageRepresentation[]=newRepresentations.filter((row:JsonObject)=>(row.kind==='charactercreator-glb'||row.kind==='imported-glb')&&row.subject.kind==='species'&&refKey(row.subject.ref)===refKey(selected)).map((row:JsonObject)=>({id:row.id,revision:row.revision,name:row.name}));
   const event=reviewAtlasEvolutionEvent(strictJson(eventBytes,L.event),extended.bundle,extended.bundleSha256);
   need(refKey(event.descendant)===refKey(selected),'event names a different exact descendant');
   const graph=new Map<string,JsonObject>(extended.bundle.species.map((row:JsonObject)=>[refKey(row),row]));
@@ -168,5 +172,31 @@ export async function reviewAnnualSpeciesLineageContext(input:AnnualSpeciesLinea
     records:{preservedSpecies:base.bundle.species.length,preservedIndividuals:base.bundle.individuals.length,preservedRepresentations:base.bundle.representations.length,newSpecies:1,newIndividuals:newIndividuals.length,newRepresentations:newRepresentations.length,relocatedArtifactPaths:mappings.size},
     event:{id:event.id,revision:event.revision,instantNs:event.temporal.instantNs,sources:event.sources.map(ref),descendant:{...selected},changes},
     claims:{lineageContextOnly:true,countsAllocated:false,civPinsRetargeted:false,annualOriginalsReviewed:false,packageArtifactBytesReviewed:true,originalRecordsPreservedExceptArtifactPaths:true,exactParentIntersectionAgainstSuppliedRefs:true,eventDeclarationsReviewed:true,inheritanceVerified:false,biologicalCausationVerified:false,rightsVerified:false,planetOccurrenceEstablished:false,populationEffectEstablished:false,directEventEvidenceBytesReviewed:false,runtimeAdmissionEstablished:false}};
-  return freezeAtlasSettlementData(copy(result));
+  const context=freezeAtlasSettlementData(copy(result));let specimen:AnnualSpeciesLineageSpecimen|null=null;
+  if(selectedRepresentation){
+    const visual=ref(selectedRepresentation);need(visualRepresentations.some(row=>row.id===visual.id&&row.revision===visual.revision),'select one explicit direct-descendant GLB representation from the reviewed extension');
+    const representation=extended.bundle.representations.find((row:JsonObject)=>row.id===visual.id&&row.revision===visual.revision);
+    need(representation&&(representation.kind==='charactercreator-glb'||representation.kind==='imported-glb')&&representation.subject.kind==='species'&&refKey(representation.subject.ref)===refKey(selected),'selected representation does not depict the exact descendant species revision');
+    const source=extended.entries.get(representation.artifacts.glb.path);need(source,'selected descendant GLB artifact missing');
+    const bytes=source.slice();guard();specimen={context,representation:copy(representation),bytes};
+  }
+  return {context,visualRepresentations:Object.freeze(visualRepresentations.map(row=>Object.freeze(row))),specimen};
+}
+
+export async function reviewAnnualSpeciesLineageContext(input:AnnualSpeciesLineageInput,current:()=>boolean=()=>true):Promise<AnnualSpeciesLineageContext>{
+  return (await reviewAnnualSpeciesLineageContextReview(input,current)).context;
+}
+
+/** Freshly reopens the complete lineage inputs and extracts one explicitly
+ * selected direct-descendant GLB. The returned bytes are a small detached copy,
+ * never a retained ZIP entry view. */
+export async function reviewAnnualSpeciesLineageSpecimen(input:AnnualSpeciesLineageInput,selectedRepresentation:Readonly<{id:string;revision:number}>,current:()=>boolean=()=>true):Promise<AnnualSpeciesLineageSpecimen>{
+  need(input&&typeof input==='object'&&selectedRepresentation&&typeof selectedRepresentation==='object','explicit lineage and representation inputs required');
+  const captured:AnnualSpeciesLineageInput={expectedCompositionBundleSha256:input.expectedCompositionBundleSha256,
+    baseZipBytes:snapshot(input.baseZipBytes,L.sourceBytes,'base ZIP'),extensionZipBytes:snapshot(input.extensionZipBytes,L.sourceBytes,'extension ZIP'),
+    assignedSpecies:input.assignedSpecies.map(ref),descendant:ref(input.descendant),eventBytes:snapshot(input.eventBytes,L.event,'event')};
+  need(captured.baseZipBytes.length+captured.extensionZipBytes.length+captured.eventBytes.length<=L.sourceBytes,'complete source originals exceed combined 32 MiB cap');
+  const selected=ref(selectedRepresentation),guard=()=>need(current(),'review request retired');guard();
+  const reviewed=await reviewAnnualSpeciesLineageContextReview(captured,guard,selected);guard();
+  need(reviewed.specimen,'selected descendant GLB was not produced');return reviewed.specimen;
 }

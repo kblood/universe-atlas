@@ -6,8 +6,14 @@ Every review reopens annual originals before deriving the unchanged composition
 bundle pin and positive anchor assignments. Original count source and later
 authored lineage context have separate labels, exact pins, parent intersection,
 paged fact differences, original downloads and explicit event-instant seeking.
-No biology/event attachment is required; counts, pins, attachments and visuals
-are not mutated.
+No biology/event attachment is required; counts, pins, attachments and planet
+map visuals are not mutated.
+
+When the extension contains a direct GLB for the descendant species, the panel
+offers exact ID/revision choices and an isolated static preview only at the
+event's exact instant. Preview repeats the annual, package and event review;
+retained GLB bytes share the existing 32 MiB registry. The model is never placed
+on the planet and establishes no occurrence or population effect.
 
 The three originals reserve the existing shared 32 MiB registry allowance before
 reads, with owner/budget checks at asynchronous boundaries and release against

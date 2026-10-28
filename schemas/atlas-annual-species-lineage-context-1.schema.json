@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:universe-atlas:atlas-annual-species-lineage-context-1",
   "title": "Atlas direct-parent annual species lineage context",
-  "description": "Detached output of the isolated original-byte reader, not an import authority or annual refinement. Schema cannot prove archive closure, direct parentage, original record preservation, source-byte pins or cross-field equality. The caller must freshly review annual/Civ originals and supply their unchanged composition bundle pin and exact positive assigned species references. This slice has no UI integration.",
+  "description": "Detached output of the isolated original-byte reader, not an import authority or annual refinement. Schema cannot prove archive closure, direct parentage, original record preservation, source-byte pins or cross-field equality. The annual lineage-context panel freshly reviews annual/Civ originals and supplies their unchanged composition bundle pin and exact positive assigned species references. Any visual choice is separately read against the exact extension pins and previewed only after a fresh lineage review at the authored event instant.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "compositionSpeciesBundleSha256", "assignedParentSpecies", "sources", "descendant", "records", "event", "claims"],

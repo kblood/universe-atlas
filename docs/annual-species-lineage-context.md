@@ -176,7 +176,19 @@ the direct-parent intersection, preserved/added records and paged resolved fact
 differences. All three exact originals are downloadable. Seeking the event's
 nanosecond instant requires an explicit button. Current Atlas date and event date
 are labeled independently; completed context remains inspectable when the date
-changes. No count, biology pin, annual event attachment or visual is changed.
+changes. No count, biology pin, annual event attachment or planet-map visual is
+changed.
+
+When the extension adds a GLB representation directly for the exact descendant
+species, the panel lists its explicit ID/revision choices; it never selects one
+automatically. **Preview** is enabled only while Atlas is at the event's exact
+nanosecond instant. Every preview reopens the annual originals, both lineage
+packages and event, then checks the chosen representation again. The extracted
+GLB bytes count against the same shared 32 MiB registry while the isolated
+static preview is retained. Date change, replacement, Clear, pagehide or panel
+detachment disposes its graphics resources and releases that charge. The preview
+shows one authored species representation in isolation; it is not a planet
+marker, resident, cohort count or evidence of occurrence, inheritance or cause.
 
 Owner checks include the loaded annual identity, exact annual attachment and
 envelope/annual source buffers plus universe/body/lab binding. Selected count rows,

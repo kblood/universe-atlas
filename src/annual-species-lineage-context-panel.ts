@@ -1,6 +1,7 @@
 /** Optional later authored lineage context, owned only by exact annual sources. */
 import {reviewAnnualSpeciesPopulationOriginals,type AnnualSpeciesAttachment,type AnnualSpeciesOwner} from './annual-species-population-import.ts';
-import {ANNUAL_SPECIES_LINEAGE_LIMITS,reviewAnnualSpeciesLineageContext,type AnnualSpeciesLineageContext} from './annual-species-lineage-context.ts';
+import {ANNUAL_SPECIES_LINEAGE_LIMITS,reviewAnnualSpeciesLineageContextReview,reviewAnnualSpeciesLineageSpecimen,type AnnualSpeciesLineageContext,type AnnualSpeciesLineageRepresentation,type AnnualSpeciesLineageSpecimen} from './annual-species-lineage-context.ts';
+import {SpeciesSpecimenPreview} from './species-specimen-preview.ts';
 import type {JsonObject} from './species-composition-sources.ts';
 
 export type AnnualLineageContextOwner={identity:object;annual:AnnualSpeciesAttachment;context:AnnualSpeciesOwner;dateNs:bigint};
@@ -13,13 +14,21 @@ const reference=(value:{id:string;revision:number})=>`${escape(value.id)}@${valu
 const need=(ok:unknown,message:string):void=>{if(!ok)throw new TypeError(message);};
 export class AnnualSpeciesLineageContextPanel{
  private owner:AnnualLineageContextOwner|null=null;private result:AnnualSpeciesLineageContext|null=null;private originals:Originals|null=null;
- private request=0;private busy=false;private error:string|null=null;private anchor:HTMLElement|null=null;private observer:MutationObserver|null=null;
- private charge:Host['replaceCharge']|null=null;private chargedBytes=0;private urls=new Set<string>();private changePage=0;
+ private visualChoices:readonly AnnualSpeciesLineageRepresentation[]=[];
+ private request=0;private busy=false;private specimenBusy=false;private error:string|null=null;private anchor:HTMLElement|null=null;private observer:MutationObserver|null=null;
+ private charge:Host['replaceCharge']|null=null;private chargedBytes=0;private previewBytes=0;private urls=new Set<string>();private changePage=0;
+ private representationKey='';private specimen:AnnualSpeciesLineageSpecimen|null=null;private specimenPreview=new SpeciesSpecimenPreview();
+ private previewMount:{host:HTMLElement;specimen:AnnualSpeciesLineageSpecimen}|null=null;
  get sourceBytes():number{return this.chargedBytes;}
- private release():void{const before=this.chargedBytes;this.chargedBytes=0;if(before)this.charge?.(before,0);}
+ private releaseSpecimen():void{
+  this.specimenPreview.dispose();this.previewMount=null;this.specimen=null;
+  const bytes=this.previewBytes;this.previewBytes=0;
+  if(bytes){const before=this.chargedBytes;this.chargedBytes=Math.max(0,before-bytes);this.charge?.(before,this.chargedBytes);}
+ }
+ private release():void{this.specimenPreview.dispose();this.previewMount=null;this.specimen=null;const before=this.chargedBytes;this.chargedBytes=0;this.previewBytes=0;if(before)this.charge?.(before,0);}
  /** A date change cancels a pending reservation; completed context survives. */
- retire():void{++this.request;if(this.busy){this.release();this.originals=null;this.result=null;}this.busy=false;this.error=null;for(const url of this.urls)URL.revokeObjectURL(url);this.urls.clear();}
- private clear():void{this.retire();this.release();this.originals=null;this.result=null;this.changePage=0;}
+ retire():void{++this.request;this.releaseSpecimen();if(this.busy){this.release();this.originals=null;this.result=null;}this.busy=false;this.specimenBusy=false;this.error=null;for(const url of this.urls)URL.revokeObjectURL(url);this.urls.clear();}
+ private clear():void{++this.request;this.busy=false;this.specimenBusy=false;this.error=null;for(const url of this.urls)URL.revokeObjectURL(url);this.urls.clear();this.release();this.originals=null;this.result=null;this.visualChoices=[];this.representationKey='';this.changePage=0;}
  reset():void{
   this.clear();this.anchor?.querySelector('[data-annual-lineage-result]')?.replaceChildren();
   for(const input of this.anchor?.querySelectorAll<HTMLInputElement>('input')??[])input.value='';
@@ -33,6 +42,7 @@ export class AnnualSpeciesLineageContextPanel{
  html(owner:AnnualLineageContextOwner|null):string{
   this.sync(owner);if(!owner)return '';const result=this.result;
   const pin=(label:string,value:{sha256:string;byteLength:number})=>`<li>${escape(label)} · ${value.byteLength} bytes · <span class="code">${escape(value.sha256)}</span></li>`;
+  const visualChoices=result?this.visualChoices:[],eventDate=result?.event.instantNs===owner.dateNs.toString();
   return `<details data-annual-lineage-context-root><summary>Later authored lineage context · separat fra original count source</summary>
    <h5>Original count source</h5><p class="code">Uændret composition bundle SHA-256: ${escape(owner.annual.refinement.speciesSource.bundleSha256)}<br>Annual refinement SHA-256: ${escape(owner.annual.refinement.refinementSha256)}</p>
    <h5>Later authored lineage context</h5><p>Vælg eksplicit en komplet original base Species ZIP, én direct-parent extension ZIP og én authored event JSON. Indtast efterkommerens præcise ID/revision. Positivt tildelte anker-species udledes kun fra frisk review af de fire annual-originaler. Valgfrie biologi- og eventvedhæftninger kræves ikke. Originalerne beholdes kun i hukommelsen og skal passe i det fælles 32 MiB-register.</p>
@@ -41,16 +51,21 @@ export class AnnualSpeciesLineageContextPanel{
    <label>Én original authored event JSON · højst 1 MiB<input type="file" accept=".json,application/json" data-annual-lineage-file="event"></label>
    <label>Efterkommerens eksakte species-ID<input type="text" data-annual-lineage-id></label><label>Efterkommerens revision<input type="number" min="1" step="1" data-annual-lineage-revision></label>
    <button type="button" data-annual-lineage-review>Review disse originaler</button><button type="button" data-annual-lineage-clear>Ryd lineage context / afventende læsning</button>
-   <p role="status" aria-live="polite" data-annual-lineage-status>${this.busy?'Genreviewer annual-originaler, komplette ZIPs og det præcise authored event…':this.error?`Afvist: ${escape(this.error)}`:result?`Frisk annual-review og separat lineage-byte-review bestået · ${this.sourceBytes} originalbytes i fælles register.`:'Ingen senere authored lineage context reviewet.'}</p>
+   <p role="status" aria-live="polite" data-annual-lineage-status>${this.busy?'Genreviewer annual-originaler, komplette ZIPs og det præcise authored event…':this.specimenBusy?'Genreviewer annual lineage og den valgte descendant-GLB…':this.error?`Afvist: ${escape(this.error)}`:result?`Frisk annual-review og separat lineage-byte-review bestået · ${this.sourceBytes} beholdte original-/preview-bytes i fælles register.`:'Ingen senere authored lineage context reviewet.'}</p>
    <div data-annual-lineage-result>${result?`<p class="code">Aktuel eksakt Atlas-dato: ${owner.dateNs} ns<br>Authored event-dato: ${escape(result.event.instantNs)} ns · ${owner.dateNs.toString()===result.event.instantNs?'samme præcise instant':'separat eventkontekst; gælder ikke automatisk den aktuelle dato'}</p>
     <p>Efterkommer: ${escape(result.descendant.name)} · ${reference(result.descendant)}<br>Authored interval [${escape(result.descendant.validFromNs)}, ${result.descendant.validUntilNs===null?'ubundet':escape(result.descendant.validUntilNs)}) ns<br>Event: ${reference(result.event)}</p>
     <p>Eksakte direct parents: ${result.descendant.parents.map(reference).join(', ')}<br>Snit med positivt tildelte anker-species: ${result.assignedParentSpecies.map(reference).join(', ')}</p>
     <button type="button" data-annual-lineage-seek>Gå eksplicit til eventets præcise instant</button>
+    <h5>Illustrativ descendant-specimen ved eventets instant</h5>
+    ${visualChoices.length?`<label>Vælg en exact direct-descendant GLB-repræsentation<select data-annual-lineage-representation ${this.busy||this.specimenBusy?'disabled':''}><option value="">Ingen repræsentation valgt</option>${visualChoices.map(row=>{const key=`${row.id}@${row.revision}`;return `<option value="${escape(key)}" ${this.representationKey===key?'selected':''}>${escape(row.name)} · ${escape(key)}</option>`;}).join('')}</select></label>
+     <button type="button" data-annual-lineage-preview ${!this.representationKey||!eventDate||this.busy||this.specimenBusy?'disabled':''}>Preview exact descendant ved event-tid</button>
+     <p>${eventDate?'Atlas står på eventets præcise nanosekund.':'Preview kræver eksplicit navigation til eventets præcise instant.'} Hvert Preview genreviewer annual-originaler, lineage-pakker og event. Ingen count eller planettilstedeværelse følger af visningen.</p>
+     <div data-annual-lineage-specimen-host></div>`:'<p>Extension-pakken indeholder ingen direkte descendant-species GLB-repræsentation til preview.</p>'}
     <div class="mini-buttons"><button type="button" data-annual-lineage-download="base">Download original base ZIP</button><button type="button" data-annual-lineage-download="extension">Download original extension ZIP</button><button type="button" data-annual-lineage-download="event">Download original event JSON</button></div>
     <details><summary>Eksakte originale pins og parent provenance</summary><ul>${Object.entries(result.sources).map(([label,value])=>pin(label,value)+('path' in value?`<li class="code">${escape(value.path)}</li>`:'')).join('')}</ul></details>
     <p>Bevarede records: ${result.records.preservedSpecies} species, ${result.records.preservedIndividuals} individer, ${result.records.preservedRepresentations} repræsentationer. ${result.records.relocatedArtifactPaths} artifact-stier flyttet med identiske bytes. Tilføjet: én species, ${result.records.newIndividuals} individer og ${result.records.newRepresentations} repræsentationer.</p>
     <details><summary>Deklarerede fact-forskelle · ${result.event.changes.length}</summary><ul>${result.event.changes.slice(this.changePage*16,(this.changePage+1)*16).map(change=>`<li>${escape(change.id)} · ${escape(change.vocabulary.id)}@${escape(change.vocabulary.version)} · ${escape(change.property)} · enhed ${escape(change.unit??'ingen')}<br>${change.source?`${reference(change.source.species)} / ${escape(change.source.factId)}: ${escape(JSON.stringify(change.source.value))}`:'Ingen kilde-fact (deklareret tilføjelse)'} → ${reference(change.descendant.species)} / ${escape(change.descendant.factId)}: ${escape(JSON.stringify(change.descendant.value))}</li>`).join('')}</ul>${result.event.changes.length>16?`<div class="mini-buttons"><button type="button" data-annual-lineage-page="-1" ${this.changePage===0?'disabled':''}>Forrige</button><span>Side ${this.changePage+1}/${Math.ceil(result.event.changes.length/16)}</span><button type="button" data-annual-lineage-page="1" ${(this.changePage+1)*16>=result.event.changes.length?'disabled':''}>Næste</button></div>`:''}</details>`:''}
-   </div><p>Lineage context fordeler ingen counts og ændrer ingen annual-originaler, biology-pin, eventvedhæftning eller visualer. Review verificerer package-artifact-bytes og deklarerede facts/forældrerelationer. Det etablerer ingen arv, biologisk årsag, rettigheder, planettilstedeværelse, populationseffekt eller runtime-admission. Direkte event-evidensbytes er ikke reviewet.</p></details>`;
+   </div><p>Lineage context fordeler ingen counts og ændrer ingen annual-originaler, biology-pin, eventvedhæftning eller planet-map-visualer. En valgt descendant-GLB åbnes kun i en isoleret statisk specimen-visning ved det præcise event-instant; den er ikke placeret på planeten og etablerer ingen artstilstedeværelse eller population. Review verificerer package-artifact-bytes og deklarerede facts/forældrerelationer. Det etablerer ingen arv, biologisk årsag, rettigheder, planettilstedeværelse, populationseffekt eller runtime-admission. Direkte event-evidensbytes er ikke reviewet.</p></details>`;
  }
  bind(root:HTMLElement,host:Host):void{
   const owner=host.getOwner();this.sync(owner);this.observer?.disconnect();this.observer=null;
@@ -83,14 +98,34 @@ export class AnnualSpeciesLineageContextPanel{
     const fresh=await reviewAnnualSpeciesPopulationOriginals(owner.annual.originals,owner.context);budget();
     // Never accept caller-supplied assignment IDs or selected sample rows.
     const assignedSpecies=fresh.refinement.anchor.population.assignments.filter((row:JsonObject)=>BigInt(row.count)>0n).map((row:JsonObject)=>({id:row.species.id,revision:row.species.revision}));
-    const result=await reviewAnnualSpeciesLineageContext({expectedCompositionBundleSha256:fresh.refinement.speciesSource.bundleSha256,assignedSpecies,descendant:{id,revision},baseZipBytes:originals.base,extensionZipBytes:originals.extension,eventBytes:originals.event},active);budget();
-    this.originals=originals;this.result=result;this.busy=false;host.refresh();
-   }catch(error){if(active()){this.release();this.originals=null;this.result=null;this.busy=false;this.error=error instanceof Error?error.message:String(error);host.refresh();}}
+    const reviewed=await reviewAnnualSpeciesLineageContextReview({expectedCompositionBundleSha256:fresh.refinement.speciesSource.bundleSha256,assignedSpecies,descendant:{id,revision},baseZipBytes:originals.base,extensionZipBytes:originals.extension,eventBytes:originals.event},active);budget();
+    this.originals=originals;this.result=reviewed.context;this.visualChoices=reviewed.visualRepresentations;this.busy=false;host.refresh();
+   }catch(error){if(active()){this.release();this.originals=null;this.result=null;this.visualChoices=[];this.busy=false;this.error=error instanceof Error?error.message:String(error);host.refresh();}}
    finally{if(request===this.request&&this.busy)this.retire();}})();
   };
   const clear=panel.querySelector<HTMLButtonElement>('[data-annual-lineage-clear]');if(clear)clear.onclick=()=>{if(current()){this.clear();host.refresh();}};
   const result=this.result,originals=this.originals;
   const seek=panel.querySelector<HTMLButtonElement>('[data-annual-lineage-seek]');if(seek)seek.onclick=()=>{if(current()&&result&&this.result===result)host.seek(BigInt(result.event.instantNs));};
+  const representation=panel.querySelector<HTMLSelectElement>('[data-annual-lineage-representation]');if(representation)representation.onchange=()=>{
+   if(!current())return;++this.request;this.specimenBusy=false;this.releaseSpecimen();this.representationKey=representation.value;this.error=null;host.refresh();
+  };
+  const preview=panel.querySelector<HTMLButtonElement>('[data-annual-lineage-preview]');if(preview)preview.onclick=()=>{
+   const selected=this.visualChoices.find(row=>`${row.id}@${row.revision}`===this.representationKey);
+   if(!current()||!result||this.result!==result||!originals||!selected||owner.dateNs.toString()!==result.event.instantNs)return;
+   this.releaseSpecimen();const request=++this.request;this.specimenBusy=true;this.error=null;host.refresh();
+   const active=()=>request===this.request&&sameOwner(owner,host.getOwner())&&host.getOwner()?.dateNs===owner.dateNs&&this.originals===originals&&this.result===result;
+   void(async()=>{try{
+    const annual=await reviewAnnualSpeciesPopulationOriginals(owner.annual.originals,owner.context);need(active(),'Annual owner changed during descendant preview review.');
+    const assignedSpecies=annual.refinement.anchor.population.assignments.filter((row:JsonObject)=>BigInt(row.count)>0n).map((row:JsonObject)=>({id:row.species.id,revision:row.species.revision}));
+    const candidate=await reviewAnnualSpeciesLineageSpecimen({expectedCompositionBundleSha256:annual.refinement.speciesSource.bundleSha256,assignedSpecies,
+     descendant:{id:result.descendant.id,revision:result.descendant.revision},baseZipBytes:originals.base,extensionZipBytes:originals.extension,eventBytes:originals.event},{id:selected.id,revision:selected.revision},active);
+    need(active()&&candidate.context.event.instantNs===owner.dateNs.toString(),'Descendant preview is available only at the exact reviewed event instant.');
+    const before=this.chargedBytes,after=before+candidate.bytes.length;
+    need(after<=ANNUAL_SPECIES_LINEAGE_LIMITS.sourceBytes&&host.replaceCharge(before,after),'Preview GLB does not fit in the shared 32 MiB registry.');
+    this.chargedBytes=after;this.previewBytes=candidate.bytes.length;this.specimen=candidate;this.specimenBusy=false;host.refresh();
+   }catch(error){if(active()){this.releaseSpecimen();this.specimenBusy=false;this.error=error instanceof Error?error.message:String(error);host.refresh();}}
+   finally{if(request===this.request&&this.specimenBusy){this.specimenBusy=false;host.refresh();}}})();
+  };
   for(const button of panel.querySelectorAll<HTMLButtonElement>('[data-annual-lineage-page]'))button.onclick=()=>{if(!current()||!result||this.result!==result)return;const delta=Number(button.dataset.annualLineagePage);if(delta!==1&&delta!==-1)return;this.changePage=Math.max(0,Math.min(Math.ceil(result.event.changes.length/16)-1,this.changePage+delta));host.refresh();};
   for(const button of panel.querySelectorAll<HTMLButtonElement>('[data-annual-lineage-download]'))button.onclick=()=>{
    if(!current()||!originals||this.originals!==originals)return;const role=button.dataset.annualLineageDownload;if(role!=='base'&&role!=='extension'&&role!=='event')return;
@@ -99,5 +134,10 @@ export class AnnualSpeciesLineageContextPanel{
     anchor=document.createElement('a');anchor.href=url;anchor.download=`original-lineage-${role}.${role==='event'?'json':'zip'}`;document.body.append(anchor);anchor.click();const retained=url;setTimeout(()=>{URL.revokeObjectURL(retained);this.urls.delete(retained);},1000);
    }catch(error){if(url){URL.revokeObjectURL(url);this.urls.delete(url);}this.error=error instanceof Error?error.message:String(error);host.refresh();}finally{anchor?.remove();}
   };
+  const specimen=this.specimen,specimenHost=panel.querySelector<HTMLElement>('[data-annual-lineage-specimen-host]');
+  if(specimen&&specimenHost&&sameOwner(owner,host.getOwner())&&host.getOwner()?.dateNs===BigInt(specimen.context.event.instantNs)){
+   if(this.previewMount?.host!==specimenHost||this.previewMount.specimen!==specimen){this.previewMount={host:specimenHost,specimen};
+    this.specimenPreview.show(specimenHost,{representation:specimen.representation,bytes:specimen.bytes},()=>current()&&this.specimen===specimen&&owner.dateNs.toString()===specimen.context.event.instantNs);}
+  }else if(this.previewMount){this.specimenPreview.dispose();this.previewMount=null;}
  }
 }
