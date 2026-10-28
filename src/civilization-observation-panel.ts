@@ -31,9 +31,10 @@ import {readSpeciesCompositionPacket} from './species-composition-import.ts';
 import {readAnnualSpeciesAttachment,type AnnualSpeciesAttachment,type AnnualSpeciesFiles,type AnnualSpeciesOwner,type AnnualSpeciesFileRole} from './annual-species-population-import.ts';
 import {readCivSpeciesAtlasStarter,reviewCivSpeciesAtlasStarterResult} from './civ-species-atlas-starter-import.ts';
 import {readBiologicalPackage} from './species-biological-package.ts';
-import {reviewAnnualSpeciesSeries,ANNUAL_SPECIES_SERIES_LIMITS,type AnnualSpeciesSeries,type AnnualSpeciesOriginalSet} from './annual-species-population-series.ts';
+import {reviewAnnualSpeciesSeries,annualSpeciesSeriesAt,ANNUAL_SPECIES_SERIES_LIMITS,type AnnualSpeciesSeries,type AnnualSpeciesOriginalSet} from './annual-species-population-series.ts';
 import {AnnualSpeciesSeriesPanel,type AnnualSpeciesSeriesPanelOwner} from './annual-species-population-series-panel.ts';
 import {ANNUAL_SPECIES_PAGE_SIZE,annualSpeciesHtml,annualSpeciesViewState} from './annual-species-population-view.ts';
+import type {JsonObject} from './species-composition-sources.ts';
 import {readAnnualSpeciesBiology,ANNUAL_SPECIES_BIOLOGY_MAX_BYTES,type AnnualSpeciesBiologyAttachment} from './annual-species-biology-import.ts';
 import {readAnnualSpeciesEvolution,ANNUAL_SPECIES_EVOLUTION_LIMITS,type AnnualSpeciesEvolutionAttachment} from './annual-species-evolution-import.ts';
 import {annualEvolutionViewState} from './annual-species-evolution-view.ts';
@@ -796,7 +797,7 @@ export class CivilizationObservationPanel {
       if(timeResult?.status!=='derived'||timeResult.row?.effectiveNs!==exactNs.toString())throw new TypeError('This anchor has no derived sample at the exact current Atlas instant.');
       let biology:AnnualSpeciesBiologyAttachment|null=null;
       const savedBiology=loaded.annualSpeciesSeriesBiology.get(anchorId);
-      if(savedBiology?.refinementSha256===active.refinement.refinementSha256)
+      if(savedBiology&&savedBiology.refinementSha256===active.refinement.refinementSha256)
         biology=await readAnnualSpeciesBiology(savedBiology.originalBytes,active,owner,current);
       if(!current())return;
       const retiredBytes=(loaded.annualSpecies?.sourceBytes??0)+(loaded.annualSpeciesBiology?.sourceBytes??0)+(loaded.annualSpeciesEvolution?.sourceBytes??0)+
@@ -836,7 +837,7 @@ export class CivilizationObservationPanel {
   }
 
   private annualSpeciesSeriesOwner(loaded:Loaded=this.loaded!):AnnualSpeciesSeriesPanelOwner{const active=loaded.annualSpecies,activeParent=active?.refinement.parents?.compositionRecordSha256;
-    const activeAnchorId=typeof activeParent==='string'&&loaded.annualSpeciesSeries?.entries.some(item=>item.anchorId===activeParent&&item.attachment.refinement.refinementSha256===active.refinement.refinementSha256)?activeParent:null;
+    const activeAnchorId=active&&typeof activeParent==='string'&&loaded.annualSpeciesSeries?.entries.some(item=>item.anchorId===activeParent&&item.attachment.refinement.refinementSha256===active.refinement.refinementSha256)?activeParent:null;
     return {identity:loaded,series:loaded.annualSpeciesSeries,activeAnchorId,biologyByAnchor:loaded.annualSpeciesSeriesBiology,
     biologyBusy:this.annualSpeciesSeriesBiologyBusy,biologyError:this.annualSpeciesSeriesBiologyError};}
   private annualSpeciesSeriesHtml(dateNs:Ns,view:'planet'|'universe'):string{
@@ -929,7 +930,12 @@ export class CivilizationObservationPanel {
       const names={refinement:'refinement.json',speciesCompositionLedger:'species-composition-ledger.json',compositionSource:'composition-source.json',annualBody:'annual-body.json'} as const;
       if(files.length!==4||new Set(files.map(file=>file.name)).size!==4||files.some(file=>!Object.values(names).some(name=>name===file.name)))
         throw new Error('Vælg præcis de fire navngivne CLI-outputfiler samlet.');
-      const selected=Object.fromEntries(Object.entries(names).map(([role,name])=>[role,files.find(file=>file.name===name)!])) as AnnualSpeciesFiles;
+      const selected:AnnualSpeciesFiles={
+        refinement:files.find(file=>file.name===names.refinement)!,
+        speciesCompositionLedger:files.find(file=>file.name===names.speciesCompositionLedger)!,
+        compositionSource:files.find(file=>file.name===names.compositionSource)!,
+        annualBody:files.find(file=>file.name===names.annualBody)!,
+      };
       const retained=[...this.registry.values()].reduce((sum,value)=>sum+value.sourceBytes,0);
       const binding=loaded.authoring.envelope.binding;
       const attachment=await readAnnualSpeciesAttachment(selected,{envelopeBytes:loaded.envelopeBytes,annualBytes:loaded.annualBytes,
@@ -1571,7 +1577,7 @@ export class CivilizationObservationPanel {
     if(plan.reviewContext!==owner.contextKey||plan.reviewedBinding!==owner.bindingIdentity||plan.reviewedAllocation!==loaded.allocation||
       link?.review?.status!=='current-supplied-context-only'||link.reviewContext!==owner.contextKey||link.reviewedBinding!==loaded.settlement||link.reviewedComposition!==loaded.settlementSpeciesComposition||link.reviewedAllocationBytes!==loaded.allocationBytes)return null;
     const m=membership.reviewOwner,a=arrangement.reviewOwner;
-    const matches=(value:typeof m)=>!!value&&value.identity===owner.identity&&value.linkIdentity===owner.linkIdentity&&value.compositionIdentity===owner.compositionIdentity&&value.bindingIdentity===owner.bindingIdentity&&value.allocationIdentity===owner.allocationIdentity&&value.contextKey===owner.contextKey;
+    const matches=(value:SettlementIndividualMembershipOwner|SettlementIndividualArrangementOwner|null)=>!!value&&value.identity===owner.identity&&value.linkIdentity===owner.linkIdentity&&value.compositionIdentity===owner.compositionIdentity&&value.bindingIdentity===owner.bindingIdentity&&value.allocationIdentity===owner.allocationIdentity&&value.contextKey===owner.contextKey;
     if(!matches(m)||!matches(a)||membership.review.record.recordSha256!==membership.selection||a!.planIdentity!==plan||a!.membershipIdentity!==membership||a!.selection!==membership.selection||
       biological.bundleSha256!==membership.review.sourceBytePins.speciesBundle.sha256||biological.bundleSha256!==link.link.sources.speciesBundle.sha256)return null;
     return {attachment:loaded.settlementIndividualPreview,arrangementOwner:owner,arrangement,arrangementReview:arrangement.review,membership,plan,bindingReview:loaded.settlement!.review!,biological};

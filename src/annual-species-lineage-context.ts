@@ -203,7 +203,9 @@ export async function reviewAnnualSpeciesLineageSpecimen(input:AnnualSpeciesLine
     baseZipBytes:snapshot(input.baseZipBytes,L.sourceBytes,'base ZIP'),extensionZipBytes:snapshot(input.extensionZipBytes,L.sourceBytes,'extension ZIP'),
     assignedSpecies:input.assignedSpecies.map(ref),descendant:ref(input.descendant),eventBytes:snapshot(input.eventBytes,L.event,'event')};
   need(captured.baseZipBytes.length+captured.extensionZipBytes.length+captured.eventBytes.length<=L.sourceBytes,'complete source originals exceed combined 32 MiB cap');
-  const selected=ref(selectedRepresentation),guard=()=>need(current(),'review request retired');guard();
-  const reviewed=await reviewAnnualSpeciesLineageContextReview(captured,guard,selected);guard();
+  const selected=ref(selectedRepresentation),guard=current;
+  need(guard(),'review request retired');
+  const reviewed=await reviewAnnualSpeciesLineageContextReview(captured,guard,selected);
+  need(guard(),'review request retired');
   need(reviewed.specimen,'selected descendant GLB was not produced');return reviewed.specimen;
 }

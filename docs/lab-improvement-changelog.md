@@ -1,3 +1,37 @@
+## 2026-10-28 — Preserve the annual lineage review currentness callback
+
+The explicit descendant-specimen re-review now passes its boolean currentness
+callback through unchanged and checks it before and after the awaited review.
+This resolves a TypeScript callback mismatch without weakening stale-review
+retirement. No tests or builds were run.
+
+The annual Species population-original reader now preserves the general typed
+array buffer in its deduplicated-source path and narrows the selected active
+Civ parent record at the lookup boundary. This removes the associated static
+type errors without changing source-byte accounting or admission claims.
+The evolution visual importer now narrows retained event, bundle and GLB bytes
+at their source-lookup boundaries before comparison/preview. The full-repository
+typecheck still exits with errors elsewhere, but reports no diagnostics in
+these four updated Species integration modules. No tests were run.
+
+The Civilization observation panel now imports its existing annual Species
+series query and shared JSON record type explicitly. Its saved-biology,
+active-anchor, selected-file and membership/arrangement-owner checks are
+narrowed at their respective boundaries; this removes the remaining panel
+diagnostics without adding fallback data or changing review claims. The
+repository-wide typecheck still has errors elsewhere, with no diagnostics in
+this panel. No tests were run.
+
+The composition-panel context key now accepts only the seed/address fields it
+actually hashes. This preserves body-scoped packet identity without requiring
+or inventing a sample date.
+
+A subsequent repository-wide `tsc --noEmit` run reports no diagnostics across
+the annual Species, evolution, planet, individual, composition, biological and
+association integration modules, including the Civilization observation panel.
+The command still exits with errors in other Atlas modules. No tests or builds
+were run.
+
 ## 2026-10-28 — Add an independent annual Building visual reader
 
 Atlas now reopens the exact annual plan, Civ transport, symbol mapping, selected

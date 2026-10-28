@@ -9,7 +9,7 @@ import type {Ns} from './world-time.ts';
 import './species-composition-panel.css';
 
 const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-const identity=(context:SpeciesCompositionContext)=>JSON.stringify([context.universeSeed,context.bodyAddress]);
+const identity=(context:Pick<SpeciesCompositionContext,'universeSeed'|'bodyAddress'>)=>JSON.stringify([context.universeSeed,context.bodyAddress]);
 const MAX_PACKETS=4,MAX_BYTES=96*1024*1024;
 export class SpeciesCompositionPanel {
   private key:string|null=null;

@@ -179,7 +179,7 @@ export async function readAnnualSpeciesAttachment(files:AnnualSpeciesFiles,owner
     // files must fit before their buffers are allocated.
     const mayShare=(role==='annualBody'||role==='compositionSource')&&file.size===owner.annualBytes.length;
     if(!mayShare&&file.size>maxAdditionalBytes-sourceBytes)fail('shared 32 MiB source registry capacity exceeded');
-    let bytes=new Uint8Array(await file.arrayBuffer());if(bytes.length!==file.size)fail('file size changed');
+    let bytes:Uint8Array<ArrayBufferLike>=new Uint8Array(await file.arrayBuffer());if(bytes.length!==file.size)fail('file size changed');
     if(role==='annualBody'&&!bytesEqual(bytes,owner.annualBytes))fail('annual source is not the exact currently imported original');
     if(mayShare&&bytesEqual(bytes,owner.annualBytes))bytes=owner.annualBytes;else sourceBytes+=bytes.length;
     if(sourceBytes>maxAdditionalBytes)fail('shared 32 MiB source registry capacity exceeded');
@@ -207,8 +207,8 @@ export async function reviewAnnualSpeciesPopulationOriginals(input:Record<Annual
     compositionSource:parsed.compositionSource,annualBody:parsed.annualBody,
     sourcePins:{speciesCompositionLedger:pins.speciesCompositionLedger,compositionSource:pins.compositionSource,annualBody:pins.annualBody},policy:POLICY});
   const reviewed=await readCivAdoptionLedger(originals.speciesCompositionLedger);
-  const parent=reviewed.active.find(row=>row.recordSha256===parsed.refinement.parents?.compositionRecordSha256);
-  if(!parent)fail('selected parent is not active in the complete supplied ledger');
+  const parent=reviewed.active.find(row=>row.recordSha256===parsed.refinement.parents?.compositionRecordSha256)??
+    fail('selected parent is not active in the complete supplied ledger');
   const envelope=parseCivilizationAuthoringEnvelopeJson(new TextDecoder('utf-8',{fatal:true}).decode(owner.envelopeBytes)).envelope;
   if(parent.proposal.atlas.envelopeSha256!==await compositionSha256(owner.envelopeBytes)||!same(parent.proposal.atlas.binding,envelope.binding)||
     envelope.binding.universeSeed!==owner.universeSeed||envelope.binding.bodyAddress!==owner.bodyAddress||envelope.binding.labBody!==owner.labBody)

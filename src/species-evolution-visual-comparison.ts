@@ -11,7 +11,7 @@ const fail=(message:string):never=>{throw new TypeError(`Evolution visual compar
 const bytesEqual=(a:Uint8Array,b:Uint8Array)=>a.length===b.length&&a.every((byte,index)=>byte===b[index]);
 export async function readAtlasEvolutionVisualComparison(sidecar:Blob|Uint8Array,biologicalFile:Blob,packet:SpeciesEvolutionPacket,row:EvolutionRow,association:SpeciesAssociationPacket,context:SpeciesAssociationContext):Promise<AtlasEvolutionVisualComparison>{
  assertSpeciesAssociationContext(association.proposal,context);const index=packet.events.indexOf(row);if(index<0)fail('event is not the currently retained packet entry');
- const eventPath=`events/event-${String(index+1).padStart(3,'0')}.json`,eventEntry=packet.originalEntries.get(eventPath),bundleEntry=packet.originalEntries.get('sources/species-bundle.json');if(!eventEntry||!bundleEntry)fail('retained original event/bundle bytes are unavailable');
+ const eventPath=`events/event-${String(index+1).padStart(3,'0')}.json`,eventEntry=packet.originalEntries.get(eventPath)??fail('retained original event bytes are unavailable'),bundleEntry=packet.originalEntries.get('sources/species-bundle.json')??fail('retained original bundle bytes are unavailable');
  const eventBytes=eventEntry.slice(),bundleBytes=bundleEntry.slice(),eventPin={...row.source},bundlePin={...packet.overlay.sources.speciesBundle};
  for(const [path,bytes]of association.sourceBytes){const retained=packet.originalEntries.get(path);if(!retained||!bytesEqual(retained,bytes))fail('packet differs from this reviewed association');}
  const size=sidecar instanceof Uint8Array?sidecar.length:sidecar.size;if(!size||size>EVOLUTION_VISUAL_SIDECAR_LIMIT)fail('choose one nonempty sidecar of at most 1 MiB');

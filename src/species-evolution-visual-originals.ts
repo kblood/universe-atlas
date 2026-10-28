@@ -81,7 +81,7 @@ export async function reviewAtlasEvolutionVisualOriginals(input:{event:Uint8Arra
 export function evolutionVisualCandidate(review:Pick<AtlasEvolutionVisualOriginals,'proposal'|'biological'>,which:'source'|'descendant'):{representation:JsonObject;bytes:Uint8Array}{
   const selected=review.proposal.comparison[which],representation=review.biological.bundle.representations.find((row:JsonObject)=>equal({id:row.id,revision:row.revision},selected.representation));
   if(!representation||representation.kind==='recipe-reference')fail('recipe references cannot be previewed or executed');
-  const bytes=review.biological.entries.get(representation.artifacts.glb.path);if(!bytes)fail('selected exact GLB bytes are unavailable');
+  const bytes=review.biological.entries.get(representation.artifacts.glb.path)??fail('selected exact GLB bytes are unavailable');
   return{representation,bytes};
 }
 
