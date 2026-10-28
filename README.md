@@ -46,6 +46,13 @@ companion contains no GLB artifacts. Named individuals are excluded because
 annual counts do not identify them. Runtime and device review remain
 outstanding.
 
+A separate [later authored lineage context](docs/annual-species-lineage-context.md) can review an explicit original base Species ZIP,
+direct-parent extension ZIP, one authored event JSON and exact descendant ID/revision beside annual counts.
+It freshly reviews annual originals to derive the unchanged composition pin and positive anchor assignments, then
+displays exact pins, parent intersection and fact differences. Original downloads and explicit event-instant
+seeking share the existing 32 MiB registry budget. This requires no biology/event attachment and changes no counts
+or visuals. Static source review only; runtime acceptance remains open.
+
 A separate multi-anchor workspace can retain and compare up to eight independently
 reviewed fixed-anchor policies with their exact originals. Anchor transitions are
 authored policy context; they do not represent population movement or evolution.

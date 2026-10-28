@@ -1,5 +1,15 @@
 # Optional annual species allocation review
 
+The single-anchor workspace also offers a separate
+[later authored lineage context](annual-species-lineage-context.md): explicit
+original base/extension ZIPs, one event JSON and exact descendant ID/revision.
+It freshly reviews annual originals and derives only positive anchor assignments
+and the unchanged composition bundle pin. Exact parent intersection and fact
+differences remain separate from original count source, optional biology, events
+and visuals. All three originals share the existing 32 MiB registry budget;
+date changes cancel pending work while completed context retains explicit
+current-date versus event-date labels. Runtime acceptance remains open.
+
 ## Annual specimen preview status
 
 The annual count attachment can optionally show Species names, authored

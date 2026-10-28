@@ -1,0 +1,103 @@
+/** Optional later authored lineage context, owned only by exact annual sources. */
+import {reviewAnnualSpeciesPopulationOriginals,type AnnualSpeciesAttachment,type AnnualSpeciesOwner} from './annual-species-population-import.ts';
+import {ANNUAL_SPECIES_LINEAGE_LIMITS,reviewAnnualSpeciesLineageContext,type AnnualSpeciesLineageContext} from './annual-species-lineage-context.ts';
+import type {JsonObject} from './species-composition-sources.ts';
+
+export type AnnualLineageContextOwner={identity:object;annual:AnnualSpeciesAttachment;context:AnnualSpeciesOwner;dateNs:bigint};
+type Host={getOwner:()=>AnnualLineageContextOwner|null;refresh:()=>void;seek:(date:bigint)=>void;replaceCharge:(before:number,after:number)=>boolean};
+type Originals={base:Uint8Array;extension:Uint8Array;event:Uint8Array};
+const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
+const sameOwner=(a:AnnualLineageContextOwner|null,b:AnnualLineageContextOwner|null):boolean=>!!a&&!!b&&a.identity===b.identity&&a.annual===b.annual&&
+ a.context.envelopeBytes===b.context.envelopeBytes&&a.context.annualBytes===b.context.annualBytes&&a.context.universeSeed===b.context.universeSeed&&a.context.bodyAddress===b.context.bodyAddress&&a.context.labBody===b.context.labBody;
+const reference=(value:{id:string;revision:number})=>`${escape(value.id)}@${value.revision}`;
+const need=(ok:unknown,message:string):void=>{if(!ok)throw new TypeError(message);};
+export class AnnualSpeciesLineageContextPanel{
+ private owner:AnnualLineageContextOwner|null=null;private result:AnnualSpeciesLineageContext|null=null;private originals:Originals|null=null;
+ private request=0;private busy=false;private error:string|null=null;private anchor:HTMLElement|null=null;private observer:MutationObserver|null=null;
+ private charge:Host['replaceCharge']|null=null;private chargedBytes=0;private urls=new Set<string>();private changePage=0;
+ get sourceBytes():number{return this.chargedBytes;}
+ private release():void{const before=this.chargedBytes;this.chargedBytes=0;if(before)this.charge?.(before,0);}
+ /** A date change cancels a pending reservation; completed context survives. */
+ retire():void{++this.request;if(this.busy){this.release();this.originals=null;this.result=null;}this.busy=false;this.error=null;for(const url of this.urls)URL.revokeObjectURL(url);this.urls.clear();}
+ private clear():void{this.retire();this.release();this.originals=null;this.result=null;this.changePage=0;}
+ reset():void{
+  this.clear();this.anchor?.querySelector('[data-annual-lineage-result]')?.replaceChildren();
+  for(const input of this.anchor?.querySelectorAll<HTMLInputElement>('input')??[])input.value='';
+  const status=this.anchor?.querySelector('[data-annual-lineage-status]');if(status)status.textContent='Lineage context blev ryddet. Review originalerne igen.';
+  this.owner=null;this.anchor=null;this.charge=null;this.observer?.disconnect();this.observer=null;
+ }
+ private sync(owner:AnnualLineageContextOwner|null):void{
+  if(!sameOwner(this.owner,owner)){this.reset();this.owner=owner;}
+  else if(this.owner!.dateNs!==owner!.dateNs){this.retire();this.owner=owner;}
+ }
+ html(owner:AnnualLineageContextOwner|null):string{
+  this.sync(owner);if(!owner)return '';const result=this.result;
+  const pin=(label:string,value:{sha256:string;byteLength:number})=>`<li>${escape(label)} · ${value.byteLength} bytes · <span class="code">${escape(value.sha256)}</span></li>`;
+  return `<details data-annual-lineage-context-root><summary>Later authored lineage context · separat fra original count source</summary>
+   <h5>Original count source</h5><p class="code">Uændret composition bundle SHA-256: ${escape(owner.annual.refinement.speciesSource.bundleSha256)}<br>Annual refinement SHA-256: ${escape(owner.annual.refinement.refinementSha256)}</p>
+   <h5>Later authored lineage context</h5><p>Vælg eksplicit en komplet original base Species ZIP, én direct-parent extension ZIP og én authored event JSON. Indtast efterkommerens præcise ID/revision. Positivt tildelte anker-species udledes kun fra frisk review af de fire annual-originaler. Valgfrie biologi- og eventvedhæftninger kræves ikke. Originalerne beholdes kun i hukommelsen og skal passe i det fælles 32 MiB-register.</p>
+   <label>Original base Species ZIP<input type="file" accept=".zip,application/zip" data-annual-lineage-file="base"></label>
+   <label>Direct-parent extension ZIP<input type="file" accept=".zip,application/zip" data-annual-lineage-file="extension"></label>
+   <label>Én original authored event JSON · højst 1 MiB<input type="file" accept=".json,application/json" data-annual-lineage-file="event"></label>
+   <label>Efterkommerens eksakte species-ID<input type="text" data-annual-lineage-id></label><label>Efterkommerens revision<input type="number" min="1" step="1" data-annual-lineage-revision></label>
+   <button type="button" data-annual-lineage-review>Review disse originaler</button><button type="button" data-annual-lineage-clear>Ryd lineage context / afventende læsning</button>
+   <p role="status" aria-live="polite" data-annual-lineage-status>${this.busy?'Genreviewer annual-originaler, komplette ZIPs og det præcise authored event…':this.error?`Afvist: ${escape(this.error)}`:result?`Frisk annual-review og separat lineage-byte-review bestået · ${this.sourceBytes} originalbytes i fælles register.`:'Ingen senere authored lineage context reviewet.'}</p>
+   <div data-annual-lineage-result>${result?`<p class="code">Aktuel eksakt Atlas-dato: ${owner.dateNs} ns<br>Authored event-dato: ${escape(result.event.instantNs)} ns · ${owner.dateNs.toString()===result.event.instantNs?'samme præcise instant':'separat eventkontekst; gælder ikke automatisk den aktuelle dato'}</p>
+    <p>Efterkommer: ${escape(result.descendant.name)} · ${reference(result.descendant)}<br>Authored interval [${escape(result.descendant.validFromNs)}, ${result.descendant.validUntilNs===null?'ubundet':escape(result.descendant.validUntilNs)}) ns<br>Event: ${reference(result.event)}</p>
+    <p>Eksakte direct parents: ${result.descendant.parents.map(reference).join(', ')}<br>Snit med positivt tildelte anker-species: ${result.assignedParentSpecies.map(reference).join(', ')}</p>
+    <button type="button" data-annual-lineage-seek>Gå eksplicit til eventets præcise instant</button>
+    <div class="mini-buttons"><button type="button" data-annual-lineage-download="base">Download original base ZIP</button><button type="button" data-annual-lineage-download="extension">Download original extension ZIP</button><button type="button" data-annual-lineage-download="event">Download original event JSON</button></div>
+    <details><summary>Eksakte originale pins og parent provenance</summary><ul>${Object.entries(result.sources).map(([label,value])=>pin(label,value)+('path' in value?`<li class="code">${escape(value.path)}</li>`:'')).join('')}</ul></details>
+    <p>Bevarede records: ${result.records.preservedSpecies} species, ${result.records.preservedIndividuals} individer, ${result.records.preservedRepresentations} repræsentationer. ${result.records.relocatedArtifactPaths} artifact-stier flyttet med identiske bytes. Tilføjet: én species, ${result.records.newIndividuals} individer og ${result.records.newRepresentations} repræsentationer.</p>
+    <details><summary>Deklarerede fact-forskelle · ${result.event.changes.length}</summary><ul>${result.event.changes.slice(this.changePage*16,(this.changePage+1)*16).map(change=>`<li>${escape(change.id)} · ${escape(change.vocabulary.id)}@${escape(change.vocabulary.version)} · ${escape(change.property)} · enhed ${escape(change.unit??'ingen')}<br>${change.source?`${reference(change.source.species)} / ${escape(change.source.factId)}: ${escape(JSON.stringify(change.source.value))}`:'Ingen kilde-fact (deklareret tilføjelse)'} → ${reference(change.descendant.species)} / ${escape(change.descendant.factId)}: ${escape(JSON.stringify(change.descendant.value))}</li>`).join('')}</ul>${result.event.changes.length>16?`<div class="mini-buttons"><button type="button" data-annual-lineage-page="-1" ${this.changePage===0?'disabled':''}>Forrige</button><span>Side ${this.changePage+1}/${Math.ceil(result.event.changes.length/16)}</span><button type="button" data-annual-lineage-page="1" ${(this.changePage+1)*16>=result.event.changes.length?'disabled':''}>Næste</button></div>`:''}</details>`:''}
+   </div><p>Lineage context fordeler ingen counts og ændrer ingen annual-originaler, biology-pin, eventvedhæftning eller visualer. Review verificerer package-artifact-bytes og deklarerede facts/forældrerelationer. Det etablerer ingen arv, biologisk årsag, rettigheder, planettilstedeværelse, populationseffekt eller runtime-admission. Direkte event-evidensbytes er ikke reviewet.</p></details>`;
+ }
+ bind(root:HTMLElement,host:Host):void{
+  const owner=host.getOwner();this.sync(owner);this.observer?.disconnect();this.observer=null;
+  this.anchor=root.querySelector<HTMLElement>('[data-annual-lineage-context-root]');if(!owner||!this.anchor){this.reset();return;}
+  this.charge=host.replaceCharge;const panel=this.anchor,date=owner.dateNs;
+  this.observer=new MutationObserver(()=>{if(this.anchor===panel&&!panel.isConnected)this.reset();});this.observer.observe(document.documentElement,{childList:true,subtree:true});
+  const current=()=>panel.isConnected&&this.anchor===panel&&sameOwner(owner,host.getOwner())&&host.getOwner()?.dateNs===date;
+  // Editing a replacement retires an earlier result immediately, including invalid input.
+  for(const input of panel.querySelectorAll<HTMLInputElement>('input'))input.onchange=()=>{if(current()){this.clear();panel.querySelector('[data-annual-lineage-result]')?.replaceChildren();const status=panel.querySelector('[data-annual-lineage-status]');if(status)status.textContent='Ingen senere authored lineage context reviewet. Review de valgte originaler eksplicit.';}};
+  const review=panel.querySelector<HTMLButtonElement>('[data-annual-lineage-review]');if(review)review.onclick=()=>{
+   if(!current())return;
+   const files={base:Array.from(panel.querySelector<HTMLInputElement>('[data-annual-lineage-file="base"]')?.files??[]),extension:Array.from(panel.querySelector<HTMLInputElement>('[data-annual-lineage-file="extension"]')?.files??[]),event:Array.from(panel.querySelector<HTMLInputElement>('[data-annual-lineage-file="event"]')?.files??[])},
+    id=panel.querySelector<HTMLInputElement>('[data-annual-lineage-id]')?.value??'',revision=Number(panel.querySelector<HTMLInputElement>('[data-annual-lineage-revision]')?.value);
+   for(const input of panel.querySelectorAll<HTMLInputElement>('input[type=file]'))input.value='';
+   this.clear();const request=this.request;this.busy=true;host.refresh();
+   const active=()=>request===this.request&&sameOwner(owner,host.getOwner())&&host.getOwner()?.dateNs===date&&!!this.anchor?.isConnected;
+   const guard=()=>need(active(),'Lineage review request retired.');
+   void(async()=>{try{
+    need(Object.values(files).every(items=>items.length===1),'Vælg præcis én base ZIP, én extension ZIP og én event JSON.');
+    need(id.length>0&&Number.isSafeInteger(revision)&&revision>=1,'Et eksplicit efterkommer-ID og en positiv heltalsrevision kræves.');
+    const selected={base:files.base[0]!,extension:files.extension[0]!,event:files.event[0]!};
+    need(selected.base.size>=22&&selected.extension.size>=22&&selected.event.size>0&&selected.event.size<=ANNUAL_SPECIES_LINEAGE_LIMITS.event,'Ugyldig ZIP/event-størrelse.');
+    const total=selected.base.size+selected.extension.size+selected.event.size;
+    need(total<=ANNUAL_SPECIES_LINEAGE_LIMITS.sourceBytes,'De tre originaler overskrider tilsammen 32 MiB.');
+    guard();need(host.replaceCharge(0,total),'Originalerne passer ikke i det fælles 32 MiB-kilderegister.');this.chargedBytes=total;
+    // Reserve before the first file read; every boundary rechecks both owner and charge.
+    const budget=()=>{guard();need(host.replaceCharge(this.chargedBytes,this.chargedBytes),'Kilderegisteret har ikke længere plads.');};
+    const originals={} as Originals;
+    for(const role of ['base','extension','event'] as const){budget();const bytes=new Uint8Array(await selected[role].arrayBuffer());guard();need(bytes.length===selected[role].size,'Originalens byte-længde ændrede sig.');originals[role]=bytes;budget();}
+    const fresh=await reviewAnnualSpeciesPopulationOriginals(owner.annual.originals,owner.context);budget();
+    // Never accept caller-supplied assignment IDs or selected sample rows.
+    const assignedSpecies=fresh.refinement.anchor.population.assignments.filter((row:JsonObject)=>BigInt(row.count)>0n).map((row:JsonObject)=>({id:row.species.id,revision:row.species.revision}));
+    const result=await reviewAnnualSpeciesLineageContext({expectedCompositionBundleSha256:fresh.refinement.speciesSource.bundleSha256,assignedSpecies,descendant:{id,revision},baseZipBytes:originals.base,extensionZipBytes:originals.extension,eventBytes:originals.event},active);budget();
+    this.originals=originals;this.result=result;this.busy=false;host.refresh();
+   }catch(error){if(active()){this.release();this.originals=null;this.result=null;this.busy=false;this.error=error instanceof Error?error.message:String(error);host.refresh();}}
+   finally{if(request===this.request&&this.busy)this.retire();}})();
+  };
+  const clear=panel.querySelector<HTMLButtonElement>('[data-annual-lineage-clear]');if(clear)clear.onclick=()=>{if(current()){this.clear();host.refresh();}};
+  const result=this.result,originals=this.originals;
+  const seek=panel.querySelector<HTMLButtonElement>('[data-annual-lineage-seek]');if(seek)seek.onclick=()=>{if(current()&&result&&this.result===result)host.seek(BigInt(result.event.instantNs));};
+  for(const button of panel.querySelectorAll<HTMLButtonElement>('[data-annual-lineage-page]'))button.onclick=()=>{if(!current()||!result||this.result!==result)return;const delta=Number(button.dataset.annualLineagePage);if(delta!==1&&delta!==-1)return;this.changePage=Math.max(0,Math.min(Math.ceil(result.event.changes.length/16)-1,this.changePage+delta));host.refresh();};
+  for(const button of panel.querySelectorAll<HTMLButtonElement>('[data-annual-lineage-download]'))button.onclick=()=>{
+   if(!current()||!originals||this.originals!==originals)return;const role=button.dataset.annualLineageDownload;if(role!=='base'&&role!=='extension'&&role!=='event')return;
+   let url:string|null=null,anchor:HTMLAnchorElement|null=null;try{
+    for(const previous of this.urls)URL.revokeObjectURL(previous);this.urls.clear();url=URL.createObjectURL(new Blob([originals[role].slice().buffer],{type:role==='event'?'application/json':'application/zip'}));this.urls.add(url);
+    anchor=document.createElement('a');anchor.href=url;anchor.download=`original-lineage-${role}.${role==='event'?'json':'zip'}`;document.body.append(anchor);anchor.click();const retained=url;setTimeout(()=>{URL.revokeObjectURL(retained);this.urls.delete(retained);},1000);
+   }catch(error){if(url){URL.revokeObjectURL(url);this.urls.delete(url);}this.error=error instanceof Error?error.message:String(error);host.refresh();}finally{anchor?.remove();}
+  };
+ }
+}

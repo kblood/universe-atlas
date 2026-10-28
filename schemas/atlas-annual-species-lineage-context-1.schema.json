@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-annual-species-lineage-context-1",
+  "title": "Atlas direct-parent annual species lineage context",
+  "description": "Detached output of the isolated original-byte reader, not an import authority or annual refinement. Schema cannot prove archive closure, direct parentage, original record preservation, source-byte pins or cross-field equality. The caller must freshly review annual/Civ originals and supply their unchanged composition bundle pin and exact positive assigned species references. This slice has no UI integration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "compositionSpeciesBundleSha256", "assignedParentSpecies", "sources", "descendant", "records", "event", "claims"],
+  "properties": {
+    "version": {"const": "atlas-annual-species-lineage-context-1"},
+    "compositionSpeciesBundleSha256": {"$ref": "#/$defs/digest"},
+    "assignedParentSpecies": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/ref"}},
+    "sources": {
+      "type": "object", "additionalProperties": false,
+      "required": ["basePackage", "baseBundle", "extensionPackage", "extensionBundle", "event", "embeddedBaseBundle", "parentProvenance"],
+      "properties": {
+        "basePackage": {"$ref": "#/$defs/packagePin"},
+        "baseBundle": {"$ref": "#/$defs/bundlePin"},
+        "extensionPackage": {"$ref": "#/$defs/packagePin"},
+        "extensionBundle": {"$ref": "#/$defs/bundlePin"},
+        "event": {"$ref": "#/$defs/smallPin"},
+        "embeddedBaseBundle": {
+          "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength", "path"],
+          "properties": {
+            "sha256": {"$ref": "#/$defs/digest"},
+            "byteLength": {"type": "integer", "minimum": 1, "maximum": 4194304},
+            "path": {"type": "string", "pattern": "^parent-packages/[a-f0-9]{64}/source-bundle\\.json$"}
+          }
+        },
+        "parentProvenance": {
+          "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength", "path"],
+          "properties": {
+            "sha256": {"$ref": "#/$defs/digest"},
+            "byteLength": {"type": "integer", "minimum": 1, "maximum": 1048576},
+            "path": {"type": "string", "pattern": "^parent-packages/[a-f0-9]{64}/provenance\\.json$"}
+          }
+        }
+      }
+    },
+    "descendant": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "revision", "name", "validFromNs", "validUntilNs", "parents"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"}, "revision": {"$ref": "#/$defs/revision"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "\\S"},
+        "validFromNs": {"$ref": "#/$defs/instant"},
+        "validUntilNs": {"anyOf": [{"$ref": "#/$defs/instant"}, {"type": "null"}]},
+        "parents": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/ref"}}
+      }
+    },
+    "records": {
+      "type": "object", "additionalProperties": false,
+      "required": ["preservedSpecies", "preservedIndividuals", "preservedRepresentations", "newSpecies", "newIndividuals", "newRepresentations", "relocatedArtifactPaths"],
+      "properties": {
+        "preservedSpecies": {"type": "integer", "minimum": 1, "maximum": 1023},
+        "preservedIndividuals": {"$ref": "#/$defs/recordCount"},
+        "preservedRepresentations": {"$ref": "#/$defs/recordCount"},
+        "newSpecies": {"const": 1},
+        "newIndividuals": {"$ref": "#/$defs/recordCount"},
+        "newRepresentations": {"$ref": "#/$defs/recordCount"},
+        "relocatedArtifactPaths": {"type": "integer", "minimum": 0, "maximum": 510}
+      }
+    },
+    "event": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "revision", "instantNs", "sources", "descendant", "changes"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"}, "revision": {"$ref": "#/$defs/revision"},
+        "instantNs": {"$ref": "#/$defs/instant"},
+        "sources": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/ref"}},
+        "descendant": {"$ref": "#/$defs/ref"},
+        "changes": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/$defs/change"}}
+      }
+    },
+    "claims": {
+      "type": "object", "additionalProperties": false,
+      "required": ["lineageContextOnly", "countsAllocated", "civPinsRetargeted", "annualOriginalsReviewed", "packageArtifactBytesReviewed", "originalRecordsPreservedExceptArtifactPaths", "exactParentIntersectionAgainstSuppliedRefs", "eventDeclarationsReviewed", "inheritanceVerified", "biologicalCausationVerified", "rightsVerified", "planetOccurrenceEstablished", "populationEffectEstablished", "directEventEvidenceBytesReviewed", "runtimeAdmissionEstablished"],
+      "properties": {
+        "lineageContextOnly": {"const": true}, "countsAllocated": {"const": false},
+        "civPinsRetargeted": {"const": false}, "annualOriginalsReviewed": {"const": false},
+        "packageArtifactBytesReviewed": {"const": true}, "originalRecordsPreservedExceptArtifactPaths": {"const": true},
+        "exactParentIntersectionAgainstSuppliedRefs": {"const": true}, "eventDeclarationsReviewed": {"const": true},
+        "inheritanceVerified": {"const": false}, "biologicalCausationVerified": {"const": false},
+        "rightsVerified": {"const": false}, "planetOccurrenceEstablished": {"const": false},
+        "populationEffectEstablished": {"const": false}, "directEventEvidenceBytesReviewed": {"const": false},
+        "runtimeAdmissionEstablished": {"const": false}
+      }
+    }
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "identifier": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,255}$"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "instant": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,127})$"},
+    "recordCount": {"type": "integer", "minimum": 0, "maximum": 4096},
+    "ref": {
+      "type": "object", "additionalProperties": false, "required": ["id", "revision"],
+      "properties": {"id": {"$ref": "#/$defs/identifier"}, "revision": {"$ref": "#/$defs/revision"}}
+    },
+    "packagePin": {
+      "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"$ref": "#/$defs/digest"}, "byteLength": {"type": "integer", "minimum": 22, "maximum": 33554432}}
+    },
+    "bundlePin": {
+      "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"$ref": "#/$defs/digest"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 4194304}}
+    },
+    "smallPin": {
+      "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"$ref": "#/$defs/digest"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 1048576}}
+    },
+    "unit": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 128, "pattern": "\\S"}, {"type": "null"}]},
+    "fact": {
+      "type": "object", "additionalProperties": false, "required": ["species", "factId", "value", "unit"],
+      "properties": {
+        "species": {"$ref": "#/$defs/ref"}, "factId": {"$ref": "#/$defs/identifier"}, "unit": {"$ref": "#/$defs/unit"},
+        "value": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "\\S"}, {"type": "number", "minimum": -9007199254740991, "maximum": 9007199254740991}, {"type": "boolean"}, {"type": "null"}]}
+      }
+    },
+    "change": {
+      "type": "object", "additionalProperties": false, "required": ["id", "vocabulary", "property", "unit", "source", "descendant"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"}, "property": {"$ref": "#/$defs/identifier"}, "unit": {"$ref": "#/$defs/unit"},
+        "vocabulary": {
+          "type": "object", "additionalProperties": false, "required": ["id", "version"],
+          "properties": {"id": {"$ref": "#/$defs/identifier"}, "version": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "\\S"}}
+        },
+        "source": {"anyOf": [{"$ref": "#/$defs/fact"}, {"type": "null"}]},
+        "descendant": {"$ref": "#/$defs/fact"}
+      }
+    }
+  }
+}

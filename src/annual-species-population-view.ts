@@ -7,7 +7,7 @@ const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp
 const PAGE=25;
 export type AnnualSpeciesViewState={selected:number;samplePage:number;assignmentPage:number;gapPage:number;date:string|null;evolution:AnnualEvolutionViewState};
 export const annualSpeciesViewState=():AnnualSpeciesViewState=>({selected:0,samplePage:0,assignmentPage:0,gapPage:0,date:null,evolution:annualEvolutionViewState()});
-export function annualSpeciesHtml(attachment:AnnualSpeciesAttachment|null,dateNs:bigint,view:'planet'|'universe',state:AnnualSpeciesViewState,busy:boolean,error:string|null,biology:AnnualSpeciesBiologyAttachment|null=null,biologyBusy=false,biologyError:string|null=null,evolution:AnnualSpeciesEvolutionAttachment|null=null,evolutionBusy=false,evolutionError:string|null=null,visualHtml:(row:AnnualEvolutionRow)=>string=()=> '',specimenHtml:(row:JsonObject)=>string=()=> ''):string{
+export function annualSpeciesHtml(attachment:AnnualSpeciesAttachment|null,dateNs:bigint,view:'planet'|'universe',state:AnnualSpeciesViewState,busy:boolean,error:string|null,biology:AnnualSpeciesBiologyAttachment|null=null,biologyBusy=false,biologyError:string|null=null,evolution:AnnualSpeciesEvolutionAttachment|null=null,evolutionBusy=false,evolutionError:string|null=null,visualHtml:(row:AnnualEvolutionRow)=>string=()=> '',specimenHtml:(row:JsonObject)=>string=()=> '',lineageContextHtml:()=>string=()=> ''):string{
   const prefix=`civ-annual-species-${view}`;
   let body='';
   if(attachment){
@@ -38,6 +38,7 @@ export function annualSpeciesHtml(attachment:AnnualSpeciesAttachment|null,dateNs
       <p class="code">År ${selected.year} · ${escape(selected.effectiveNs)} ns · source tick ${escape(selected.sourceTick)}<br>Observeret arc-total: ${selected.observedArcPopulation===null?'ukendt':escape(selected.observedArcPopulation)}</p>
       ${selected.population?`<p>Fordeling efter fast anker-policy. Eksplicit ikke tilskrevet af policy: ${escape(selected.population.unassigned)} · arc-budget ${escape(selected.population.budget)}.</p>
         ${assignments!.length?`<table><thead><tr><th>Eksakt species-ID</th><th>Revision</th><th>Policy-count</th><th>Separat biologisk kildedeklaration</th></tr></thead><tbody>${assignments!.slice(state.assignmentPage*PAGE,(state.assignmentPage+1)*PAGE).map(row=>`<tr><td>${escape(row.species.id)}</td><td>${row.species.revision}</td><td>${escape(row.count)}</td>${biologicalCell(row)}</tr>`).join('')}</tbody></table>${nav('assignment',state.assignmentPage,assignmentPages)}`:'<p>Ingen species-tildelinger i policy; hele budgettet er eksplicit ikke tilskrevet.</p>'}`:`<p>Species-fordeling ukendt: ${escape(selected.reason)}. Observeret arc-total giver ingen automatisk species-fordeling.</p>`}
+      ${lineageContextHtml()}
       ${specimenHtml(selected)}
       <h5>Valgfri eksakt Species bundle · separat biologisk kilde</h5>
       <label for="${prefix}-biology-file">Original komplet Species bundle.json · højst 4 MiB · skal matche refinementets præcise bundle-pin</label><input id="${prefix}-biology-file" type="file" accept=".json,application/json" ${busy||biologyBusy?'disabled':''}>

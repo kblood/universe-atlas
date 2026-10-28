@@ -1,3 +1,22 @@
+## 2026-10-28 — Separate later authored lineage context beside annual counts
+
+Added an independent planet/Universe annual lineage workspace for explicit base
+Species ZIP, direct-parent extension ZIP, one event JSON and exact descendant.
+Every review reopens annual originals before deriving the unchanged composition
+bundle pin and positive anchor assignments. Original count source and later
+authored lineage context have separate labels, exact pins, parent intersection,
+paged fact differences, original downloads and explicit event-instant seeking.
+No biology/event attachment is required; counts, pins, attachments and visuals
+are not mutated.
+
+The three originals reserve the existing shared 32 MiB registry allowance before
+reads, with owner/budget checks at asynchronous boundaries and release against
+the original registry entry. Date changes cancel pending work while completed
+context retains explicit current-date/event-date labels. Annual parent drop,
+body/import reset, pagehide and detached panels clear retained context. Static
+source inspection only; no tests, checks, builds or runtime/device review run.
+Runtime acceptance remains open.
+
 ## 2026-10-28 - Optional annual evolution event direct-source byte review
 
 Added a separate selected annual event source-ZIP reviewer and shared planet /
