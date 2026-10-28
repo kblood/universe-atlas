@@ -57,11 +57,11 @@ causation, historical verification or a population provider.
 
 ## Import the four originals together
 
-Civilization Lab's [guided v2 Species → Atlas starter](../../civilization-lab/docs/species-atlas-starter.md#guided-v2-export-without-hand-authoring-request-json)
+Civilization Lab's [guided v2/v3 Species → Atlas starter](../../civilization-lab/docs/species-atlas-starter.md#guided-v3-export-from-the-species-composition-zip)
 can produce the exact four count files below together with the original pinned
-Atlas envelope, without hand-authoring request JSON. This is a producer-side
-authoring convenience only; Atlas still independently reviews the envelope,
-current body binding and every annual-count input.
+Atlas envelope, without hand-authoring request JSON. V3 reads Species' exact
+composition ZIP directly, while Atlas still independently reviews the
+envelope, current body binding and every annual-count input.
 
 First import the ordinary original authoring envelope and the annual observation
 file for the intended body. Atlas now retains their exact original bytes in
