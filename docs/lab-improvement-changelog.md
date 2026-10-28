@@ -1,3 +1,27 @@
+## 2026-10-28 — Define Atlas-owned Species planet display mapping
+
+Added the versioned `atlas-species-planet-presentation-mapping-1` contract,
+schema and Atlas structural/correspondence reviewer. A placement is pinned to
+one original Species presentation, representation revision and GLB byte digest,
+as well as the exact seed/body/sample. Atlas-authored body-fixed direction,
+right-handed orientation and reference-sphere metre offset are explicit;
+invalid axes are rejected rather than repaired. The Species package stays
+location-free, and the mapping preserves false occurrence, population,
+residency, terrain-contact, rights, simulation and admission claims. The
+Species panel now authors the mapping from explicit latitude, longitude,
+heading and offset controls. Users can download the mapping JSON and later
+select/review it against the exact current handoff before a separate Show
+action. Its Show action fresh-reopens the
+biological ZIP and selected GLB, then routes the illustration through Atlas's
+shared 16 MiB planet preview owner. Focus uses the shared bounded camera and
+pauses time until explicit release. The mapping retires on date/context/detail
+closure; return needs an explicit Show. The existing isolated specimen
+inspector stays available as a separate Preview action. Static typecheck found
+no diagnostics in the new mapping, panel, mount, scene-owner or main-loop code.
+At the initial mapping checkpoint, other repository type errors remained;
+the later annual review type-guard entry records their follow-up resolution.
+No tests, builds or runtime/browser checks were run.
+
 ## 2026-10-28 — Preserve the annual lineage review currentness callback
 
 The explicit descendant-specimen re-review now passes its boolean currentness
@@ -14806,3 +14830,56 @@ spaces. No GLB or inferred geometry is introduced, and the preview establishes
 no measurement, suitability, physical placement, construction, occupancy,
 capacity or simulation state. No tests, build, runtime/browser review,
 deployment, publication, commit or repository synchronization ran.
+
+## Annual individual Species review type guards · 2026-10-28
+
+Tightened Atlas import boundaries so the annual membership context only
+receives a positively selected active child, the individual timeline preview
+only reads segment and representation metadata after a direct GLB selection
+guard, and annual Building/individual previews preserve validated types while
+detaching mutable snapshots. Exact review results now reuse the typed selected
+mapping and plan instance. Replaced several ambiguous JSON casts with typed
+clones and explicit guards. Repository-wide `npx tsc --noEmit` now completes
+with exit code 0. No tests, build, runtime/browser review, deployment,
+publication, commit or repository synchronization ran.
+
+## Species planet display and evolution boundary audit · 2026-10-28
+
+Statically traced the authored Species planet display through mapping review,
+fresh biological ZIP/GLB hashing, the shared 16 MiB reservation, serial GLB
+loading, body-fixed mounting, explicit focus, and retirement on context/date,
+visibility, pagehide and XR changes. The renderer scales the normalized
+body-local anchor by the current body's metre radius; the main scene supplies
+the same physical radius used by terrain, while the GLB loader converts its
+declared coordinate frame to metres. No source mismatch was found in that
+route. Runtime visual/device behavior remains unverified.
+
+The audit found a separate integration gap: annual evolution comparisons
+fresh-review an exact event and can preview its source or descendant in an
+isolated canvas, but they do not produce a body-fixed planet presentation. The
+follow-up implementation below addresses that gap with an explicit event map.
+No code, tests, build or runtime behavior changed in the audit itself.
+
+## Annual Species evolution event planet presentation · 2026-10-28
+
+Added the separate `atlas-annual-species-evolution-planet-presentation-1`
+contract, schema and Atlas reviewer. At the exact event instant, the
+Civilization panel now requires an explicit source/descendant side and
+latitude/longitude/heading/reference-sphere offset, then freshly reopens the
+annual originals, selected event, comparison sidecar and complete biological
+ZIP before authoring the mapping. The mapping pins those exact source bytes,
+event ID/revision/instant, selected species/representation/complete subject and
+GLB artifact. **Download mapping JSON** preserves the reviewed result; **Show**
+is a separate, temporary scene request.
+
+The main scene independently repeats the full event/comparison/package review
+before GLB loading, verifies the mapping's pins and exact selected side, then
+uses the existing shared 16 MiB reservation, serialized loader, body-fixed
+renderer mount and bounded focus camera. Source/descendant visuals retire on
+date/body/view/panel/visibility/pagehide/XR or owner changes and never restore
+without explicit Show. The panel keeps the two original ZIPs in the existing
+shared source registry. All occurrence, population, residency, terrain,
+causation, inheritance, rights, simulation and admission claims remain false.
+`npx tsc --noEmit` passes; no tests, build, browser/device review, deployment,
+publication, commit or repository synchronization ran. Runtime visual behavior
+and saved-mapping re-import remain open.

@@ -624,6 +624,43 @@ transfer, planet presence, rights, scientific truth or Atlas admission. The
 sidecar's false verification flags and the annual refinement, counts and unknown
 gaps remain unchanged. Direct external evidence bytes have their own optional review below.
 
+## Optional exact-event planet illustration
+
+The planet view's annual event comparison now has a separate **Eksakt event →
+planetillustration** action. It is available only after the existing event
+comparison has been freshly reviewed and Atlas is at that event's exact full
+nanosecond instant. Choose **Kilde** or **Efterkommer** explicitly; recipe
+references cannot be displayed. Set latitude, longitude, heading and offset
+from the procedural reference sphere, then press **Review og forbered
+planetplacering**. Atlas reopens the annual sources, event, comparison sidecar
+and biological ZIP before producing a mapping. **Download mapping JSON** saves
+the Atlas-owned
+[`atlas-annual-species-evolution-planet-presentation-1`](../schemas/atlas-annual-species-evolution-planet-presentation-1.schema.json)
+record. Press **Show mapped Species on planet** separately to display it.
+
+The mapping pins the exact event original and full instant, original comparison
+sidecar, biological ZIP and Species bundle, selected side/species/representation
+and complete subject, GLB path/hash/length, exact Atlas seed/body/sample, and an
+Atlas-authored body-fixed reference-sphere direction/basis/offset. Before the
+scene can load, Atlas independently repeats the annual/event/sidecar/package
+review and checks every mapping pin and selected GLB against those originals.
+The existing scene owner applies the shared 16 MiB reservation and bounded
+serial GLB loader, mounts under the current planet body frame, and uses the
+shared explicit camera focus. No terrain snap is attempted.
+
+Show is temporary and requires the exact event instant and the open planet
+panel. Changing date/body, switching to Universe view, closing the event panel,
+hiding the page, entering XR or replacing/clearing source attachments retires
+the mounted visual; returning requires another explicit Show. The mapping can
+be downloaded for preservation, but this panel currently authors it from the
+reviewed originals rather than re-importing saved mapping files.
+
+This only displays an authored source or descendant at an authored place. It
+does not establish biological change, event causation, inheritance, planetary
+occurrence, population, residency, terrain contact, rights, simulation or Atlas
+admission. The visual lifecycle has static typecheck and source review only; no
+tests, browser/device review or runtime visual check has run.
+
 ## Optional direct-source byte review for an annual event
 
 The inspected annual event also offers **Valgfrie direkte evidens- og inputbytes**.

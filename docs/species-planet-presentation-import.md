@@ -80,6 +80,43 @@ No resident, surface placement, simulation, population provider or registry entr
 is created. Every fixed sidecar interpretation and false verification flag is
 required unchanged, including `atlasAdmissionVerified: false`.
 
+## Atlas-owned planet display mapping
+
+The Species handoff remains location-free. Atlas now defines the separate
+`atlas-species-planet-presentation-mapping-1` contract in
+[`schemas/atlas-species-planet-presentation-mapping-1.schema.json`](../schemas/atlas-species-planet-presentation-mapping-1.schema.json).
+It pins the original presentation bytes, exact representation revision and GLB
+path/hash/length, plus the exact seed, body and sample. Its anchor is an explicit
+unit body-fixed direction, a complete orthonormal right-handed basis with +Y
+aligned to that direction, and a nonnegative metre offset from the procedural
+reference sphere. Validation rejects malformed axes instead of normalizing
+them. The GLB origin remains authoritative.
+
+The Atlas-side structural and correspondence reviewer is
+`src/species-planet-presentation-mapping.ts`. At the exact sample, the
+presentation panel accepts an explicit latitude, longitude, heading and
+reference-sphere offset, authors this mapping and rebinds it to the retained
+reviewed packet. Longitude defines the meridian at the poles. The Show action
+also reopens and hashes the biological package and selected GLB before loading.
+**Download mapping JSON** exports the Atlas-owned placement sidecar. A saved
+mapping can be selected and independently reviewed against the current
+association, original presentation, GLB and exact sample; **Show reviewed
+mapping** remains a separate action. No placement is saved automatically or
+restored after page navigation.
+The model is mounted below the current `PlanetRenderer` body frame and shares
+the existing single 16 MiB scene reservation with Settlement and Building
+illustrations. **Focus planet display** uses the mounted model bounds and the
+existing preview camera; it pauses Atlas time until focus is released. The
+independent **Preview** action remains an isolated specimen inspector.
+
+Show creates only a temporary Atlas illustration. It does not infer a location
+from Civ cohort markers, query terrain, snap to a surface, or claim population,
+residence, occurrence, suitability, rights, simulation or Atlas admission. Hide,
+leaving the exact sample, closing the association/presentation details, changing
+body, hiding the page or leaving the active body scene retires the Show token;
+return requires another explicit Show. The scene route and UI are implemented,
+but their visual/runtime behavior has not yet had browser/device review.
+
 ## Bounds and lifecycle
 
 The outer handoff ZIP is capped at 162 MiB/four lexical entries; its closed
