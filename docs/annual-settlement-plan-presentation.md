@@ -449,8 +449,11 @@ charge distinct retained ZIPs only once under the shared 32 MiB budget, and keep
 the existing 4 MiB bundle, 512-entry archive, 64 KiB presentation and 16 MiB
 preview limits. The annual workspace accepts the exact representation
 reference and append-record artifact path in its explicit JSON draft. Inspect
-and Prepare reopen all required originals; fresh sidecar Review precedes
-explicit Show and Focus. The shared single-preview owner reopens both ZIPs again
+and Prepare reopen all required originals. Native authoring controls offer only
+supplementary JSON records whose declaration names that exact appended
+representation and subject; manual JSON drafts remain available and receive
+the same strict review. Fresh sidecar Review precedes explicit Show and Focus.
+The shared single-preview owner reopens both ZIPs again
 before preview. Source or context replacement, failed read/review, selection
 changes, navigation or pagehide retire pending results and Show intent; a return
 requires fresh review and explicit Show. Keep the standalone Species inspector

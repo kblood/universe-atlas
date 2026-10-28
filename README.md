@@ -55,12 +55,14 @@ annual counts do not identify them. Runtime and device review remain
 outstanding.
 
 The same annual specimen workspace can optionally review one direct Species
-appearance append beside Civ's unchanged original biological ZIP. Enter the
-appended representation ID/revision and append-record path explicitly; both
-ZIPs share the existing 32 MiB source budget. Every preview repeats annual/base
-review and the append proof, including the same representative-only sample
-eligibility. This supports an appearance added after Civ adoption without
-changing its biological bundle pin or counts. Runtime acceptance remains open.
+appearance append beside Civ's unchanged original biological ZIP. Atlas scans
+the complete appearance ZIP for declared append candidates and presents their
+representation IDs/revisions and record paths for an explicit choice; the user
+does not need to transcribe paths from the ZIP. Both ZIPs share the existing
+32 MiB source budget. Every preview repeats annual/base review and the complete
+append proof, including the same representative-only sample eligibility. This
+supports an appearance added after Civ adoption without changing its biological
+bundle pin or counts. Runtime acceptance remains open.
 
 A separate [later authored lineage context](docs/annual-species-lineage-context.md)
 can review an explicit original base Species ZIP, direct-parent extension ZIP,
@@ -180,7 +182,9 @@ Atlas also has a standalone [Species individual visual timeline reader](docs/spe
 It reopens the authored Species timeline and exact biological ZIP, then selects
 only the representation interval that contains the requested named-individual
 sample. Gaps remain unassigned. The reader API is not yet connected to this
-preview UI.
+preview UI. The dedicated [timeline inspector](species-individual-visual-timeline.html)
+can preview the selected GLB in an isolated canvas; it is not connected to the
+annual named preview or planet scene.
 
 An explicit [selected occupant source inspection](docs/settlement-plan-occupant-context.md)
 can reopen one instance's original complete Building definition and its assigned

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101c28">
+  <title>Species Individual Visual Timeline · Universe Atlas</title>
+  <style>
+    :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101820;color:#edf4f7}
+    body{max-width:980px;margin:0 auto;padding:24px}
+    a{color:#8ed6ff}header,main{margin-block:20px}fieldset{border:1px solid #405565;border-radius:10px;margin:16px 0;padding:16px}
+    label{display:block;margin:12px 0}input{display:block;box-sizing:border-box;max-width:100%;margin-top:4px;padding:8px;background:#172631;color:inherit;border:1px solid #607786;border-radius:5px}
+    button{margin:6px 8px 6px 0;padding:9px 13px;border-radius:6px;border:1px solid #718d9c;background:#1b3442;color:inherit;cursor:pointer}
+    button:disabled{opacity:.55;cursor:default}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#172631;padding:12px;border-radius:8px}
+    #timeline-preview{min-height:24px}#timeline-preview canvas{display:block;max-width:100%;border-radius:8px}
+    .muted{color:#c0ced5}.status{min-height:1.5em}
+  </style>
+</head>
+<body>
+  <a href="#timeline-tool">Skip to timeline inspector</a>
+  <header><a href="./lab-center.html">Atlas Lab Center</a> · <a href="./index.html">Open Atlas</a></header>
+  <main id="timeline-tool">
+    <p>Universe Atlas · local source review</p>
+    <h1>Species individual visual timeline</h1>
+    <p>Review a Species Lab visual timeline against its original biological ZIP and inspect the exact representation for one supplied sample. This isolated inspector does not place the model in a planet scene or establish growth, residence, population, rights or simulation.</p>
+    <form id="timeline-form">
+      <fieldset>
+        <legend>Original sources</legend>
+        <label>Species individual visual timeline JSON · maximum 1 MiB
+          <input name="timeline" type="file" accept=".json,application/json" required>
+        </label>
+        <label>Complete Species biological ZIP · maximum 32 MiB
+          <input name="biological" type="file" accept=".zip,application/zip" required>
+        </label>
+        <label>Expected exact Species bundle.json SHA-256
+          <input name="bundleSha256" type="text" inputmode="text" pattern="[a-f0-9]{64}" maxlength="64" autocomplete="off" required>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>Exact subject and sample</legend>
+        <label>Species ID<input name="speciesId" type="text" maxlength="256" autocomplete="off" required></label>
+        <label>Species revision<input name="speciesRevision" type="number" min="1" max="9007199254740991" step="1" required></label>
+        <label>Named individual ID<input name="individualId" type="text" maxlength="256" autocomplete="off" required></label>
+        <label>Individual revision<input name="individualRevision" type="number" min="1" max="9007199254740991" step="1" required></label>
+        <label>Exact sample · Big Bang nanoseconds<input name="sampleNs" type="text" inputmode="numeric" pattern="(0|[1-9][0-9]{0,127})" maxlength="128" autocomplete="off" required></label>
+      </fieldset>
+      <button type="submit">Review exact sources and sample</button>
+      <button type="reset">Clear</button>
+    </form>
+    <p id="timeline-status" class="status" role="status" aria-live="polite">Choose both original files and enter their exact subject and sample.</p>
+    <pre id="timeline-result" aria-label="Timeline review result"></pre>
+    <section aria-label="Selected static representation">
+      <h2>Selected representation</h2>
+      <p id="timeline-preview-status" class="muted">No representation reviewed.</p>
+      <div id="timeline-preview"></div>
+    </section>
+    <noscript>Enable JavaScript to review local sources.</noscript>
+  </main>
+  <script type="module" src="./src/species-individual-visual-timeline-tool.ts"></script>
+</body>
+</html>

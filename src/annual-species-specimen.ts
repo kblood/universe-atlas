@@ -31,10 +31,24 @@ export async function reviewAnnualSpeciesSpecimen(input:Uint8Array,annual:Annual
  need(inspected&&sameCompositionJson(inspected,selected),'fresh exact inspected annual row differs');
  const biological=await readBiologicalPackage(new Blob([zip.slice().buffer]),new Set([bundlePin]));guard();
  need(biological.bundleSha256===bundlePin,'packaged original bundle.json differs from exact refinement Species pin');
- const instant=BigInt(selected.effectiveNs),definitions=new Map<string,JsonObject>(biological.bundle.species.map((definition:JsonObject)=>[refKey(definition),definition]));
+ const choices=annualSpecimenChoices(biological,inspected);
+ guard();need(annual.refinement.rows.includes(row)&&sameCompositionJson(row,selected)&&annual.refinement.refinementSha256===refinementPin&&annual.refinement.speciesSource.bundleSha256===bundlePin&&sameCompositionJson(annual.pins,pins),'retained sample or pins changed during review');
+ for(const role of Object.keys(limits) as AnnualSpeciesFileRole[])need(equal(annual.originals[role],originals[role]),'retained annual original changed during review');
+ need(equal(owner.envelopeBytes,context.envelopeBytes)&&equal(owner.annualBytes,context.annualBytes),'retained owner original changed during review');
+ need(equal(input,zip),'retained ZIP original changed during review');
+ return {biological,choices,row:inspected};
+}
+/** Shared exact-sample eligibility for a reviewed base or proven appearance package. */
+export function annualSpecimenChoices(biological:BiologicalPackage,inspected:JsonObject):AnnualSpecimenChoice[]{
+ return speciesSpecimenChoicesAtInstant(biological,BigInt(inspected.effectiveNs),(inspected.population?.assignments??[]).map((assignment:JsonObject)=>assignment.species));
+}
+/** Shared illustrative GLB eligibility at an explicit instant and exact species
+ * revisions. These references do not establish any annual assignment or count. */
+export function speciesSpecimenChoicesAtInstant(biological:BiologicalPackage,instant:bigint,species:readonly ExactRef[]):AnnualSpecimenChoice[]{
+ const definitions=new Map<string,JsonObject>(biological.bundle.species.map((definition:JsonObject)=>[refKey(definition),definition]));
  const individuals=new Map<string,JsonObject>(biological.bundle.individuals.map((individual:JsonObject)=>[refKey(individual),individual]));
  const containsSample=(definition:JsonObject)=>instant>=BigInt(definition.temporal.validFromNs)&&(definition.temporal.validUntilNs===null||instant<BigInt(definition.temporal.validUntilNs));
- const assignments=new Set<string>((inspected.population?.assignments??[]).map((assignment:JsonObject)=>refKey(assignment.species)));
+ const assignments=new Set<string>(species.map(refKey));
  // Resolve every exact assignment, including zero counts. No newer revision or
  // descendant substitutes, and a missing definition rejects the complete review.
  for(const key of assignments)need(definitions.has(key),'exact assigned species revision absent from complete bundle');
@@ -53,11 +67,7 @@ export async function reviewAnnualSpeciesSpecimen(input:Uint8Array,annual:Annual
    {kind:'species',ref:{id:species.id,revision:species.revision}};
   choices.push({id:representation.id,revision:representation.revision,name:representation.name,species:{id:species.id,revision:species.revision},speciesName:species.name,subject});
  }
- guard();need(annual.refinement.rows.includes(row)&&sameCompositionJson(row,selected)&&annual.refinement.refinementSha256===refinementPin&&annual.refinement.speciesSource.bundleSha256===bundlePin&&sameCompositionJson(annual.pins,pins),'retained sample or pins changed during review');
- for(const role of Object.keys(limits) as AnnualSpeciesFileRole[])need(equal(annual.originals[role],originals[role]),'retained annual original changed during review');
- need(equal(owner.envelopeBytes,context.envelopeBytes)&&equal(owner.annualBytes,context.annualBytes),'retained owner original changed during review');
- need(equal(input,zip),'retained ZIP original changed during review');
- return {biological,choices,row:inspected};
+ return choices;
 }
 export function annualSpecimenCandidate(review:AnnualSpecimenReview,choice:AnnualSpecimenChoice):{representation:JsonObject;bytes:Uint8Array}{
  const exact=review.choices.find(item=>item.id===choice.id&&item.revision===choice.revision&&refKey(item.species)===refKey(choice.species)&&sameCompositionJson(item.subject,choice.subject));need(exact,'explicit exact representation/subject no longer qualifies at the inspected sample');

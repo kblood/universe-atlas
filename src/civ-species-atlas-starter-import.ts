@@ -15,6 +15,8 @@ const roles={
   'species-civilization-composition-review.zip':'original-species-civilization-composition-review-packet',
 } as const;
 const selectedNames=['manifest.json','atlas-envelope.json','annual-body.json','refinement.json','species-composition-ledger.json','composition-source.json'] as const;
+// Accept Atlas' descriptive alias and Species Lab's actual download name.
+const biologicalNames=['species-biological-package.zip','biological-species-package.zip'] as const;
 const annualNames=['species-composition-ledger.json','composition-source.json','annual-body.json','refinement.json'] as const;
 type Json=Record<string,any>;
 const fail=(message:string):never=>{throw new TypeError(`Civ Species → Atlas starter: ${message}`);};
@@ -28,17 +30,21 @@ function closed(value:unknown,keys:readonly string[],label:string):Json {
   return result;
 }
 export type CivSpeciesAtlasStarterInput={manifest:Json;manifestBytes:Uint8Array;envelopeBytes:Uint8Array;
-  annualBytes:Uint8Array;annualFiles:AnnualSpeciesFiles};
+  annualBytes:Uint8Array;annualFiles:AnnualSpeciesFiles;biologicalFile:File|null};
 
 /** Pin the five selected originals; retain the exact manifest separately. */
 export async function readCivSpeciesAtlasStarter(files:readonly File[],maxSourceBytes:number,current:()=>boolean):Promise<CivSpeciesAtlasStarterInput>{
-  if(files.length!==selectedNames.length||new Set(files.map(file=>file.name)).size!==selectedNames.length||
-    files.some(file=>!selectedNames.some(name=>name===file.name)))fail('select exactly manifest.json, atlas-envelope.json, annual-body.json, refinement.json, species-composition-ledger.json and composition-source.json');
+  const biologicalFiles=files.filter(file=>biologicalNames.some(name=>name===file.name));
+  if((files.length!==selectedNames.length&&files.length!==selectedNames.length+1)||biologicalFiles.length>1||new Set(files.map(file=>file.name)).size!==files.length||
+    selectedNames.some(name=>!files.some(file=>file.name===name))||files.some(file=>!biologicalNames.some(name=>name===file.name)&&!selectedNames.some(name=>name===file.name)))fail('select manifest.json, atlas-envelope.json, annual-body.json, refinement.json, species-composition-ledger.json and composition-source.json, optionally with biological-species-package.zip from Species Lab');
   if(!Number.isSafeInteger(maxSourceBytes)||maxSourceBytes<0||maxSourceBytes>32*MIB)fail('invalid retained source allowance');
   const byName=new Map(files.map(file=>[file.name,file]));
   const limits:Record<string,number>={'manifest.json':MIB,'atlas-envelope.json':MIB,'annual-body.json':16*MIB,
     'refinement.json':32*MIB,'species-composition-ledger.json':32*MIB,'composition-source.json':16*MIB};
+  for(const name of biologicalNames)limits[name]=32*MIB;
   for(const file of files)if(!file.size||file.size>limits[file.name]!)fail(`${file.name} is empty or exceeds its byte cap`);
+  const biologicalFile=biologicalFiles[0]??null;
+  if(biologicalFile&&biologicalFile.size<22)fail(`${biologicalFile.name} is shorter than a ZIP end record`);
   // Composition source may share the annual original, but all other retained
   // sources are charged separately even when they happen to contain equal bytes.
   const annual=byName.get('annual-body.json')!,composition=byName.get('composition-source.json')!;
@@ -74,7 +80,9 @@ export async function readCivSpeciesAtlasStarter(files:readonly File[],maxSource
     if(name==='atlas-envelope.json')envelopeBytes=bytes;
     if(name==='annual-body.json')annualBytes=bytes;
   }
-  return {manifest,manifestBytes,envelopeBytes:envelopeBytes!,annualBytes:annualBytes!,annualFiles:{
+  // This optional Species-owned ZIP is not a Civ output artifact. The caller
+  // must independently review it against the freshly reviewed refinement pin.
+  return {manifest,manifestBytes,envelopeBytes:envelopeBytes!,annualBytes:annualBytes!,biologicalFile,annualFiles:{
     refinement:byName.get('refinement.json')!,speciesCompositionLedger:byName.get('species-composition-ledger.json')!,
     compositionSource:byName.get('composition-source.json')!,annualBody:byName.get('annual-body.json')!}};
 }

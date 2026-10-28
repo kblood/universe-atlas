@@ -1,7 +1,20 @@
+## 2026-10-28 — Discover annual specimen append choices from the package
+
+Atlas now indexes direct Species append records in complete appearance ZIPs.
+The annual specimen panel offers representation/revision/path choices instead of
+manual field transcription. The annual settlement-plan authoring catalog also
+filters its append-record menu to supplementary JSON declarations that name the
+selected appended representation and subject. These are candidate indexes only;
+Inspect/Prepare and every preview still reopen the packages and verify the full
+append against the original base and annual source pins. Static source review
+only; no tests, builds, typechecks or browser/device checks ran.
+
 ## 2026-10-28 — Accept an optional Species biological ZIP with the Civ starter
 
 The combined import retains its six-file counts-only route and accepts one
-optional `species-biological-package.zip` from Species Lab. The ZIP is outside
+optional biological package ZIP from Species Lab, downloaded as
+`biological-species-package.zip` (the Atlas alias `species-biological-package.zip`
+is also accepted). The ZIP is outside
 the Civ manifest's output set. After independent annual review, Atlas checks
 full artifact closure against that refinement's exact original bundle pin,
 then retains and charges the original ZIP under the same 32 MiB/32-import

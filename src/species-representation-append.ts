@@ -27,6 +27,11 @@ export type SpeciesRepresentationAppendReview={
   recordSha256:string;
   sourcePins:{compositionPackage:{sha256:string;byteLength:number};compositionBundle:{sha256:string;byteLength:number};appearancePackage:{sha256:string;byteLength:number};appearanceBundle:{sha256:string;byteLength:number};representation:{id:string;revision:number};glb:{sha256:string;byteLength:number}};
 };
+export type SpeciesRepresentationAppendCandidate=Readonly<{
+  representation:Readonly<{id:string;revision:number}>;
+  appendRecordPath:string;
+  name:string;
+}>;
 const fail=(message:string):never=>{throw new TypeError(`Species representation append: ${message}`);};
 function need(condition:unknown,message:string):asserts condition{if(!condition)fail(message);}
 const same=(a:unknown,b:unknown):boolean=>sameCompositionJson(a,b);
@@ -181,4 +186,37 @@ export async function reviewSpeciesRepresentationAppendSources(input:SpeciesRepr
     composition,appearance,appended,record,recordArtifact,recordSha256,
     sourcePins:{compositionPackage:{sha256:composition.archiveSha256,byteLength:composition.byteLength},compositionBundle:{sha256:composition.bundleSha256,byteLength:composition.entries.get('bundle.json')!.length},appearancePackage:{sha256:appearance.archiveSha256,byteLength:appearance.byteLength},appearanceBundle:{sha256:appearance.bundleSha256,byteLength:appearance.entries.get('bundle.json')!.length},representation:{id:appended.id,revision:appended.revision},glb:{sha256:glb.sha256,byteLength:glb.byteLength}},
   };
+}
+
+/** Index append-record declarations already in a package opened by the strict
+ * biological-package reader. This does not establish append validity. */
+export function indexSpeciesRepresentationAppendCandidates(appearance:BiologicalPackage):readonly SpeciesRepresentationAppendCandidate[]{
+  const candidates:SpeciesRepresentationAppendCandidate[]=[],seen=new Set<string>();
+  for(const value of appearance.bundle.representations as JsonObject[]){
+    if(value.kind!=='charactercreator-glb'&&value.kind!=='imported-glb')continue;
+    const reference={id:value.id as string,revision:value.revision as number};
+    const files=value.artifacts&&typeof value.artifacts==='object'&&!Array.isArray(value.artifacts)?value.artifacts as JsonObject:null;
+    const supplementary=files&&Array.isArray(files.supplementary)?files.supplementary as JsonObject[]:[];
+    for(const raw of supplementary){
+      const descriptor=artifact(raw,'supplementary artifact'),recordBytes=appearance.entries.get(descriptor.path);
+      if(!recordBytes||!descriptor.path.toLowerCase().endsWith('.json'))continue;
+      let record:JsonObject;try{record=parseRecord(recordBytes);}catch{continue;}
+      if(record.version!=='species-representation-append-record-1'||record.operation!=='append-imported-glb-representation'||
+        !same(record.appended,reference)||!same(record.subject,value.subject))continue;
+      const key=`${reference.id}\u0000${reference.revision}\u0000${descriptor.path}`;if(seen.has(key))continue;seen.add(key);
+      candidates.push(Object.freeze({representation:Object.freeze(reference),appendRecordPath:descriptor.path,name:typeof value.name==='string'?value.name:reference.id}));
+    }
+  }
+  candidates.sort((left,right)=>left.representation.id<right.representation.id?-1:left.representation.id>right.representation.id?1:
+    left.representation.revision-right.representation.revision|| (left.appendRecordPath<right.appendRecordPath?-1:left.appendRecordPath>right.appendRecordPath?1:0));
+  return Object.freeze(candidates);
+}
+
+/** Discover explicit user-selectable direct-append candidates from one complete
+ * appearance ZIP. This is an index only; the selected record is fully reopened
+ * and checked against the exact base ZIP by reviewSpeciesRepresentationAppendSources. */
+export async function discoverSpeciesRepresentationAppendCandidates(input:Uint8Array,current:()=>boolean=()=>true):Promise<readonly SpeciesRepresentationAppendCandidate[]>{
+  const bytes=snapshot(input),guard=()=>need(current(),'candidate discovery request retired');guard();
+  const appearance=await readStandaloneBiologicalPackage(new Blob([bytes.buffer as ArrayBuffer]));guard();
+  return indexSpeciesRepresentationAppendCandidates(appearance);
 }

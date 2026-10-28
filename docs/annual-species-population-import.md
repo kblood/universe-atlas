@@ -71,10 +71,12 @@ requires no seventh file:
 - `species-composition-ledger.json`
 - `composition-source.json`
 
-Optionally select one additional file named `species-biological-package.zip`,
-the complete original biological package from Species Lab. This ZIP is
+Optionally select one additional complete biological package ZIP from Species
+Lab. Its download filename is `biological-species-package.zip`; Atlas also
+accepts the descriptive alias `species-biological-package.zip`. This ZIP is
 Species-owned and is **not a Civ manifest output**; its bytes are not vouched for
-by the Civ manifest. No other extra files or duplicate filenames are accepted.
+by the Civ manifest. Select at most one, with no other extra files or duplicate
+filenames.
 
 Atlas requires a complete `civ-species-atlas-starter-manifest-2` or `-3`, the
 declared envelope/base prerequisites, the exact four ordered `atlasImportFiles`
@@ -386,8 +388,11 @@ and seed); each Preview rechecks that same complete subject against fresh review
 
 To use Species Lab's append-representation export, keep Civ's complete original
 biological ZIP as the base, select the separate complete appearance ZIP, and
-explicitly enter the appended representation's exact ID/revision and its
-supplementary append-record path. Choose **Review valgte originaler og append**.
+explicitly choose one discovered representation and its supplementary append
+record from the appearance ZIP menu. Atlas discovers candidates from the
+complete package; this index is not proof of an eligible append. Choose
+**Review valgte originaler og append** to reopen both exact ZIPs and validate
+the selection against the original base.
 `src/annual-species-specimen-append.ts` first freshly reviews the annual originals
 and base through the same annual reviewer, then invokes the existing
 `reviewSpeciesRepresentationAppendSources` with Civ's original bundle pin.
@@ -404,8 +409,8 @@ base representations, with its source labelled **Direkte append**. A base with
 no visual choices can still receive an eligible append; there is no requirement
 to already have a base GLB. An ineligible append rejects that review. Clearing
 the optional append releases its ZIP charge; review the preserved base again to
-return to its original choices. Editing the appended ID, revision or record path
-retires the review, selection, canvas and pending work immediately.
+return to its original choices. Choosing a different discovered candidate
+retires the prior review, selection, canvas and pending work immediately.
 
 The receipt displays separate base ZIP/bundle, appearance ZIP/bundle,
 append-record and appended GLB digests, including the GLB byte length. Each Preview, including

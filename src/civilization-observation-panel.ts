@@ -30,6 +30,7 @@ import {createAtlasSettlementSpeciesLink,decodeAtlasSettlementSpeciesLink,review
 import {readSpeciesCompositionPacket} from './species-composition-import.ts';
 import {readAnnualSpeciesAttachment,type AnnualSpeciesAttachment,type AnnualSpeciesFiles,type AnnualSpeciesOwner,type AnnualSpeciesFileRole} from './annual-species-population-import.ts';
 import {readCivSpeciesAtlasStarter,reviewCivSpeciesAtlasStarterResult} from './civ-species-atlas-starter-import.ts';
+import {readBiologicalPackage} from './species-biological-package.ts';
 import {reviewAnnualSpeciesSeries,ANNUAL_SPECIES_SERIES_LIMITS,type AnnualSpeciesSeries,type AnnualSpeciesOriginalSet} from './annual-species-population-series.ts';
 import {AnnualSpeciesSeriesPanel,type AnnualSpeciesSeriesPanelOwner} from './annual-species-population-series-panel.ts';
 import {annualSpeciesHtml,annualSpeciesViewState} from './annual-species-population-view.ts';
@@ -42,6 +43,8 @@ import {AnnualSpeciesSpecimenPanel,type AnnualSpecimenOwner} from './annual-spec
 import {AnnualSpeciesLineageContextPanel,type AnnualLineageContextOwner} from './annual-species-lineage-context-panel.ts';
 import {readAnnualSettlementSpeciesAttachment,ANNUAL_SETTLEMENT_SPECIES_MAX_BYTES,type AnnualSettlementSpeciesAttachment} from './annual-settlement-species-import.ts';
 import {annualCohortHtml,annualCohortViewState} from './annual-settlement-species-view.ts';
+import {annualCohortIllustrationSelection,createAnnualCohortIllustration,type AnnualCohortIllustrationProposal} from './annual-cohort-illustration.ts';
+import type {AtlasAnnualCohortMarkerPresentation} from './atlas-settlement-marker.ts';
 import {readAnnualSettlementIndividualMembership,ANNUAL_MEMBERSHIP_MAX_BYTES,type AnnualMembershipAttachment} from './annual-settlement-individual-membership-import.ts';
 import {annualMembershipHtml,annualMembershipViewState,annualMembershipRecordBinding} from './annual-settlement-individual-membership-view.ts';
 import {AtlasAnnualPlanWorkspace,annualPlanBytes,annualOccupantOwner,type RetainedAnnualPlan,type AnnualPlanOwner} from './atlas-settlement-annual-plan-panel.ts';
@@ -62,7 +65,7 @@ export type CivilizationSettlementPresentation=Readonly<{token:string;bindingSha
 export type CivilizationObservationUniverseContext = {universeSeed:string; dateNs:Ns;versions?:WorldVersions};
 export type CivilizationObservationUniverseBinding = {universeSeed:string; bodyAddress:string; importIdentity:object};
 type Loaded = {authoring:CivilizationAuthoringReview; observations:CivilizationObservationImport;
-  starterManifestBytes:Uint8Array|null;
+  starterManifestBytes:Uint8Array|null;starterBiologicalBytes:Uint8Array|null;
   envelopeBytes:Uint8Array;annualBytes:Uint8Array;annualSpecies:AnnualSpeciesAttachment|null;annualSpeciesSeries:AnnualSpeciesSeries|null;annualSpeciesSeriesBiology:Map<string,AnnualSpeciesBiologyAttachment>;annualSpeciesBiology:AnnualSpeciesBiologyAttachment|null;annualSpeciesEvolution:AnnualSpeciesEvolutionAttachment|null;
   spatialBytes:Uint8Array|null;annualCohorts:AnnualSettlementSpeciesAttachment|null;annualMembership:AnnualMembershipAttachment|null;annualPlan:RetainedAnnualPlan|null;annualPlanSymbols:RetainedAnnualPlanSymbols|null;annualOccupantComparison:RetainedAnnualOccupantComparison|null;annualNamedPreview:RetainedAnnualNamedPreview|null;
   originNs:Ns; rowIndices:ReadonlyMap<number,number>;annualBodyPin:CivilizationCanonicalPin;
@@ -119,7 +122,7 @@ function bindDeclarations(authoring:CivilizationAuthoringReview, observations:Ci
     interval.compiledUntilYear<binding.fromYear||interval.compiledUntilYear>binding.untilYear) {
     throw new Error('Eksportens fromYear/configuredUntilYear eller kompilerede slutgrænse matcher ikke envelope.');
   }
-  return {authoring,observations,starterManifestBytes:null,annualBodyPin,envelopeBytes,annualBytes,annualSpecies:null,annualSpeciesSeries:null,annualSpeciesSeriesBiology:new Map(),annualSpeciesBiology:null,annualSpeciesEvolution:null,spatialBytes:null,annualCohorts:null,annualMembership:null,annualPlan:null,annualPlanSymbols:null,annualOccupantComparison:null,annualNamedPreview:null,spatial:null,allocation:null,allocationBytes:null,settlementIndividualPreview:null,settlementIndividualArrangement:null,settlementIndividualMembership:null,settlementPlan:null,settlement:null,settlementBindings:new Map(),
+  return {authoring,observations,starterManifestBytes:null,starterBiologicalBytes:null,annualBodyPin,envelopeBytes,annualBytes,annualSpecies:null,annualSpeciesSeries:null,annualSpeciesSeriesBiology:new Map(),annualSpeciesBiology:null,annualSpeciesEvolution:null,spatialBytes:null,annualCohorts:null,annualMembership:null,annualPlan:null,annualPlanSymbols:null,annualOccupantComparison:null,annualNamedPreview:null,spatial:null,allocation:null,allocationBytes:null,settlementIndividualPreview:null,settlementIndividualArrangement:null,settlementIndividualMembership:null,settlementPlan:null,settlement:null,settlementBindings:new Map(),
     settlementSpeciesLink:null,settlementSpeciesComposition:null,settlementSpeciesIllustration:null,originNs:BigInt(binding.originNs),
     rowIndices:new Map(artifact.observations.map((row,index)=>[row.year,index]))};
 }
@@ -177,12 +180,17 @@ export class CivilizationObservationPanel {
   private annualEvolutionVisual=new AnnualSpeciesEvolutionVisualPanel();
   private annualEvolutionSource=new AnnualSpeciesEvolutionSourcePanel();
   private annualSpecimen=new AnnualSpeciesSpecimenPanel();
+  private annualLineageContext=new AnnualSpeciesLineageContextPanel();
   private annualSpeciesSelection={planet:annualSpeciesViewState(),universe:annualSpeciesViewState()};
   private annualCohortRequest=0;
-  private annualLineageContext=new AnnualSpeciesLineageContextPanel();
   private annualCohortBusy=false;
   private annualCohortError:string|null=null;
   private annualCohortSelection={planet:annualCohortViewState(),universe:annualCohortViewState()};
+  private annualPointGeneration=0;
+  private annualPointBusy=false;
+  private annualPointError:string|null=null;
+  private annualPointRequest:{owner:NonNullable<ReturnType<CivilizationObservationPanel['currentAnnualCohortPoint']>>;
+    proposal:AnnualCohortIllustrationProposal;token:string}|null=null;
   private annualMembershipRequest=0;
   private annualMembershipBusy=false;
   private annualMembershipError:string|null=null;
@@ -213,7 +221,16 @@ export class CivilizationObservationPanel {
 
   constructor(){
     if(typeof window!=='undefined')window.addEventListener('pagehide',()=>{
+      if(this.starterRequest===this.request){
+        ++this.request;this.busy=false;
+        const starter=document.getElementById('civ-species-starter-files') as HTMLInputElement|null;
+        if(starter){starter.value='';starter.disabled=false;}
+        const status=document.querySelector<HTMLElement>('#civilization-observations > p[role="status"]');
+        if(status)status.textContent='Starter-import blev afbrudt ved pagehide. Vælg originalerne og eventuel Species-ZIP igen; tidligere afsluttet import er bevaret.';
+      }
+      this.starterRequest=null;
       this.annualLineageContext.reset();
+      this.hideAnnualCohortIllustration();
       this.annualSpecimen.reset();
       this.annualEvolutionVisual.reset();this.annualEvolutionSource.reset();
       this.annualSpeciesSeriesPanel.pagehide();++this.annualSpeciesSeriesRequest;this.annualSpeciesSeriesBusy=false;this.annualSpeciesSeriesError=null;
@@ -253,6 +270,9 @@ export class CivilizationObservationPanel {
       ++this.annualSpeciesBiologyRequest;this.annualSpeciesBiologyBusy=false;this.annualSpeciesBiologyError=null;
       for(const entry of this.registry.values())if(entry.loaded.annualSpeciesBiology){entry.sourceBytes-=entry.loaded.annualSpeciesBiology.sourceBytes;entry.loaded.annualSpeciesBiology=null;}
       ++this.annualSpeciesRequest;this.annualSpeciesBusy=false;this.annualSpeciesError=null;
+      for(const entry of this.registry.values())if(entry.loaded.starterBiologicalBytes){
+        entry.sourceBytes-=entry.loaded.starterBiologicalBytes.length;entry.loaded.starterBiologicalBytes=null;
+      }
       for(const entry of this.registry.values())if(entry.loaded.annualSpecies){
         entry.sourceBytes-=entry.loaded.annualSpecies.sourceBytes;entry.loaded.annualSpecies=null;
       }
@@ -268,6 +288,7 @@ export class CivilizationObservationPanel {
   }
 
   syncContext(context:CivilizationObservationPanelContext|null,universeSeed:string|null=context?.universeSeed??this.universeSeed):void {
+    if(context?.focused!==this.pointContext?.focused||!context||!this.pointContext||settlementContextKey(context)!==settlementContextKey(this.pointContext))this.hideAnnualCohortIllustration();
     if(context?.dateNs!==this.pointContext?.dateNs){this.annualSpecimen.retire();this.annualLineageContext.retire();}
     if(context?.focused!==this.pointContext?.focused||!!context!==!!this.pointContext||context&&this.pointContext&&settlementContextKey(context)!==settlementContextKey(this.pointContext)){this.annualPlanWorkspace.retire();this.annualNamedWorkspace.retire();}
     if(context?.focused!==this.pointContext?.focused||!context||!this.pointContext||settlementContextKey(context)!==settlementContextKey(this.pointContext))this.individualPreview.retire(this.loaded?.settlementIndividualPreview);
@@ -351,6 +372,7 @@ export class CivilizationObservationPanel {
   }
 
   private dropAnnualCohorts():void{
+    this.hideAnnualCohortIllustration();
     this.dropAnnualMembership();
     this.dropAnnualPlan();
     ++this.annualCohortRequest;this.annualCohortBusy=false;this.annualCohortError=null;
@@ -423,8 +445,62 @@ export class CivilizationObservationPanel {
 
   private annualCohortHtml(dateNs:Ns,view:'planet'|'universe'):string{
     const loaded=this.loaded!;
+    const request=this.annualPointRequest;
+    const markerStatus=this.annualPointBusy?'Opretter præcise lokale proposal-bytes…':this.annualPointError?escape(this.annualPointError):request?
+      `<p class="code">Memory-only Atlas proposal · ${request.proposal.originalBytes.length} bytes · SHA-256 ${request.proposal.sha256}</p><button type="button" data-annual-illustration-download>Download exact proposal JSON</button><details><summary>Exact proposal JSON bytes · UTF-8, no newline</summary><pre class="code">${escape(new TextDecoder().decode(request.proposal.originalBytes))}</pre></details>`:
+      'Intet lokalt proposal. Visning kræver den fokuserede desktop-planet ved den eksakte sample. Et vist proposal gemmes kun i hukommelsen indtil download.';
     return annualCohortHtml(loaded.annualCohorts,dateNs,view,this.annualCohortSelection[view],this.annualCohortBusy,this.annualCohortError,
-      !!loaded.spatial&&!!loaded.spatialBytes&&!this.busy&&!this.spatialBusy);
+      !!loaded.spatial&&!!loaded.spatialBytes&&!this.busy&&!this.spatialBusy,
+      !!this.pointContext&&this.pointContext.dateNs===dateNs&&!!this.currentAnnualCohortPoint(this.pointContext)&&!this.annualPointBusy,markerStatus);
+  }
+
+  /** Discarding a marker also releases its generated original-byte charge. */
+  hideAnnualCohortIllustration():void {
+    ++this.annualPointGeneration;this.annualPointBusy=false;this.annualPointError=null;
+    const request=this.annualPointRequest;this.annualPointRequest=null;
+    if(request)request.owner.entry.sourceBytes-=request.proposal.originalBytes.length;
+  }
+  private currentAnnualCohortPoint(context:CivilizationObservationPanelContext){
+    const loaded=this.loaded,annual=loaded?.annualCohorts,spatial=loaded?.spatial,spatialBytes=loaded?.spatialBytes,state=this.annualCohortSelection.planet;
+    if(!context.focused||!context.versions||!loaded||!annual||!spatial||!spatialBytes||!state.markerDestination||
+      this.busy||this.spatialBusy||this.annualCohortBusy||!this.pointContext?.focused||settlementContextKey(this.pointContext)!==settlementContextKey(context))return null;
+    const key=identity(context),entry=this.registry.get(key),b=loaded.authoring.envelope.binding;
+    if(key!==this.key||!entry||entry.loaded!==loaded||b.universeSeed!==context.universeSeed||b.bodyAddress!==context.bodyAddress)return null;
+    const selection=annualCohortIllustrationSelection(annual,state.record,state.destination,state.markerSpecies,context.dateNs.toString());
+    if(!selection)return null;
+    return {loaded,entry,annual,spatial,spatialBytes,state,...selection,authoring:loaded.authoring,observations:loaded.observations,annualBodyPin:loaded.annualBodyPin,
+      contextKey:settlementContextKey(context),directionKey:JSON.stringify(state.markerDirection),rationale:state.markerRationale};
+  }
+  private annualCohortPointMatches(owner:NonNullable<ReturnType<CivilizationObservationPanel['currentAnnualCohortPoint']>>,context:CivilizationObservationPanelContext|null):boolean{
+    const now=context?this.currentAnnualCohortPoint(context):null;
+    return !!now&&(['loaded','entry','annual','spatial','spatialBytes','state','record','destination','assignment','authoring','observations','annualBodyPin','contextKey','directionKey','rationale'] as const).every(key=>owner[key]===now[key]);
+  }
+  annualCohortIllustrationPresentation(context:CivilizationObservationPanelContext|null):AtlasAnnualCohortMarkerPresentation|null{
+    const request=this.annualPointRequest;if(!request)return null;
+    if(!this.annualCohortPointMatches(request.owner,context)){this.hideAnnualCohortIllustration();return null;}
+    return Object.freeze({...request.proposal.presentation,token:request.token});
+  }
+  focusAnnualCohortIllustration(content:HTMLElement,context:CivilizationObservationPanelContext,presentation:AtlasAnnualCohortMarkerPresentation):boolean{
+    const current=this.annualCohortIllustrationPresentation(context);
+    if(!current||current.token!==presentation.token||current.annualTransportSha256!==presentation.annualTransportSha256||current.recordSha256!==presentation.recordSha256)return false;
+    const card=content.querySelector<HTMLElement>('#civ-annual-cohorts-planet-illustration');
+    if(!content.isConnected||!card?.isConnected||card.dataset.annualIllustrationRecord!==current.recordSha256||card.dataset.annualIllustrationDestination!==String(current.destinationIndex)||
+      card.dataset.annualIllustrationSpecies!==String(this.annualCohortSelection.planet.markerSpecies))return false;
+    for(let node:HTMLElement|null=card;node;node=node.parentElement)if(node instanceof HTMLDetailsElement)node.open=true;
+    this.open=true;card.querySelector<HTMLElement>('h5')?.focus({preventScroll:true});card.scrollIntoView({block:'nearest'});return true;
+  }
+  private async showAnnualCohortIllustration(getContext:()=>CivilizationObservationPanelContext|null,refresh:()=>void):Promise<void>{
+    this.hideAnnualCohortIllustration();const context=getContext(),owner=context?this.currentAnnualCohortPoint(context):null;
+    if(!owner||!context?.versions){refresh();return;}const generation=this.annualPointGeneration;
+    const owns=()=>generation===this.annualPointGeneration&&this.annualCohortPointMatches(owner,getContext());
+    this.annualPointBusy=true;refresh();try{
+      const proposal=await createAnnualCohortIllustration({attachment:owner.annual,recordSha256:owner.record.recordSha256,destinationIndex:owner.state.destination,
+        speciesIndex:owner.state.markerSpecies!,universeSeed:context.universeSeed,bodyAddress:context.bodyAddress,versions:context.versions,dateNs:context.dateNs.toString(),
+        direction:[...owner.state.markerDirection],rationale:owner.state.markerRationale});
+      if(!owns())return;if(!this.canRetainCurrentImport(owner.entry.sourceBytes+proposal.originalBytes.length))throw new TypeError(registryCapacityMessage);
+      owner.entry.sourceBytes+=proposal.originalBytes.length;this.annualPointRequest={owner,proposal,token:`annual-cohort-${generation}`};
+    }catch(error){if(owns())this.annualPointError=error instanceof Error?error.message:String(error);}
+    finally{if(generation===this.annualPointGeneration){this.annualPointBusy=false;refresh();}}
   }
 
   private async selectAnnualCohorts(file:File,refresh:()=>void):Promise<void>{
@@ -448,7 +524,7 @@ export class CivilizationObservationPanel {
     finally{if(current()){this.annualCohortBusy=false;refresh();}}
   }
 
-  private bindAnnualCohorts(root:HTMLElement,view:'planet'|'universe',current:()=>boolean,refresh:()=>void,seek:(date:Ns)=>void):void{
+  private bindAnnualCohorts(root:HTMLElement,view:'planet'|'universe',current:()=>boolean,refresh:()=>void,seek:(date:Ns)=>void,getContext?:()=>CivilizationObservationPanelContext|null):void{
     const loaded=this.loaded,attachment=loaded?.annualCohorts;if(!loaded)return;
     const spatial=loaded.spatial,spatialBytes=loaded.spatialBytes;
     const ownsImport=()=>root.isConnected&&current()&&this.loaded===loaded&&loaded.spatial===spatial&&loaded.spatialBytes===spatialBytes;
@@ -460,11 +536,12 @@ export class CivilizationObservationPanel {
     const state=this.annualCohortSelection[view],records=attachment.document.ledger.records;
     for(const button of root.querySelectorAll<HTMLButtonElement>(`[data-annual-cohort-${view}-record]`))button.onclick=()=>{
       if(!owns())return;const digest=button.getAttribute(`data-annual-cohort-${view}-record`);if(!records.some((row:Record<string,any>)=>row.recordSha256===digest))return;
+      this.hideAnnualCohortIllustration();state.markerDestination=false;state.markerSpecies=null;
       state.record=digest;state.destination=0;state.destinationPage=0;state.speciesPage=0;state.notLocatedPage=0;refresh();
     };
     for(const button of root.querySelectorAll<HTMLButtonElement>(`[data-annual-cohort-${view}-destination]`))button.onclick=()=>{
       if(!owns())return;const selected=records.find((row:Record<string,any>)=>row.recordSha256===state.record),index=Number(button.getAttribute(`data-annual-cohort-${view}-destination`));
-      if(!selected||!Number.isInteger(index)||index<0||!selected.destinations[index])return;state.destination=index;state.speciesPage=0;refresh();
+      if(!selected||!Number.isInteger(index)||index<0||!selected.destinations[index])return;this.hideAnnualCohortIllustration();state.markerDestination=true;state.markerSpecies=null;state.destination=index;state.speciesPage=0;refresh();
     };
     for(const button of root.querySelectorAll<HTMLButtonElement>(`[data-annual-cohort-${view}-page]`))button.onclick=()=>{
       if(!owns())return;const kind=button.getAttribute(`data-annual-cohort-${view}-page`),delta=Number(button.dataset.delta);
@@ -475,6 +552,30 @@ export class CivilizationObservationPanel {
       if(!owns())return;const digest=button.getAttribute(`data-annual-cohort-${view}-seek`),record=records.find((row:Record<string,any>)=>row.recordSha256===digest);
       if(record&&digest===state.record)seek(BigInt(record.sample.effectiveNs));
     };
+    if(view!=='planet'||!getContext)return;
+    for(const button of root.querySelectorAll<HTMLButtonElement>('[data-annual-cohort-planet-species]'))button.onclick=()=>{
+      if(!owns()||!state.markerDestination)return;const index=Number(button.dataset.annualCohortPlanetSpecies),record=records.find((row:Record<string,any>)=>row.recordSha256===state.record);
+      if(!Number.isInteger(index)||index<0||!record?.destinations[state.destination]?.assignments[index])return;
+      this.hideAnnualCohortIllustration();state.markerSpecies=index;refresh();
+    };
+    for(const input of root.querySelectorAll<HTMLInputElement>('[data-annual-illustration-axis]'))input.oninput=()=>{
+      if(!owns())return;const index=Number(input.dataset.annualIllustrationAxis);if(index!==0&&index!==1&&index!==2)return;
+      this.hideAnnualCohortIllustration();state.markerDirection[index]=input.value;
+      // Preserve caret/focus while immediately removing stale download/hash UI.
+      root.querySelector('#civ-annual-cohorts-planet-illustration [role="status"]')?.replaceChildren();
+      const context=getContext(),show=root.querySelector<HTMLButtonElement>('#civ-annual-cohorts-planet-illustration-form button[type="submit"]');if(show)show.disabled=!context||!this.currentAnnualCohortPoint(context);
+    };
+    const rationale=root.querySelector<HTMLTextAreaElement>('[data-annual-illustration-rationale]');if(rationale)rationale.oninput=()=>{
+      if(!owns())return;this.hideAnnualCohortIllustration();state.markerRationale=rationale.value;root.querySelector('#civ-annual-cohorts-planet-illustration [role="status"]')?.replaceChildren();
+      const context=getContext(),show=root.querySelector<HTMLButtonElement>('#civ-annual-cohorts-planet-illustration-form button[type="submit"]');if(show)show.disabled=!context||!this.currentAnnualCohortPoint(context);
+    };
+    const form=root.querySelector<HTMLFormElement>('#civ-annual-cohorts-planet-illustration-form');if(form)form.onsubmit=event=>{event.preventDefault();if(owns())void this.showAnnualCohortIllustration(getContext,refresh);};
+    const hide=root.querySelector<HTMLButtonElement>('[data-annual-illustration-hide]');if(hide)hide.onclick=()=>{if(owns()){this.hideAnnualCohortIllustration();refresh();}};
+    const shown=this.annualPointRequest,download=root.querySelector<HTMLButtonElement>('[data-annual-illustration-download]');if(download)download.onclick=()=>{
+      if(!owns()||!shown||shown!==this.annualPointRequest||!this.annualCohortPointMatches(shown.owner,getContext()))return;
+      const url=URL.createObjectURL(new Blob([shown.proposal.originalBytes.slice().buffer],{type:'application/json'})),anchor=document.createElement('a');
+      anchor.href=url;anchor.download='atlas-annual-cohort-illustration.json';try{anchor.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),0);}
+    };
   }
 
   private dropAnnualSpecies():void{
@@ -482,6 +583,11 @@ export class CivilizationObservationPanel {
     this.dropAnnualSpeciesBiology();
     ++this.annualSpeciesRequest;this.annualSpeciesBusy=false;this.annualSpeciesError=null;
     const loaded=this.loaded;
+    if(loaded?.starterBiologicalBytes){
+      this.annualSpecimen.reset();
+      for(const entry of this.registry.values())if(entry.loaded===loaded)entry.sourceBytes-=loaded.starterBiologicalBytes.length;
+      loaded.starterBiologicalBytes=null;
+    }
     if(loaded?.annualSpecies){
       for(const entry of this.registry.values())if(entry.loaded===loaded)entry.sourceBytes-=loaded.annualSpecies.sourceBytes;
       loaded.annualSpecies=null;
@@ -619,7 +725,7 @@ export class CivilizationObservationPanel {
     const loaded=this.loaded,key=this.key,entry=key===null?null:this.registry.get(key),annual=loaded?.annualSpecies;
     if(!loaded||entry?.loaded!==loaded||!annual||this.busy||this.annualSpeciesBusy||this.annualSpeciesBiologyBusy||this.annualSpeciesEvolutionBusy)return null;
     const row=annual.refinement.rows[this.annualSpeciesSelection[view].selected];if(!row)return null;
-    return {identity:loaded,annual,biology:loaded.annualSpeciesBiology,events:loaded.annualSpeciesEvolution,row,dateNs,context:this.annualSpeciesSeriesContext(loaded)};
+    return {identity:loaded,annual,biology:loaded.annualSpeciesBiology,events:loaded.annualSpeciesEvolution,starterBiologicalBytes:loaded.starterBiologicalBytes,row,dateNs,context:this.annualSpeciesSeriesContext(loaded)};
   }
 
   private annualSpeciesSeriesOwner(loaded:Loaded=this.loaded!):AnnualSpeciesSeriesPanelOwner{return {identity:loaded,series:loaded.annualSpeciesSeries,biologyByAnchor:loaded.annualSpeciesSeriesBiology,
@@ -2142,8 +2248,8 @@ export class CivilizationObservationPanel {
       <p class="subtle">Kun lokal visning i denne fanes hukommelse. Ingen provider, fuld historik, dækning eller verifikation etableres. Envelope deklarerer Atlas-tidsbinding; Lab-scenarie-seed er en separat oplysning.</p>
       <pre class="code">${escape(JSON.stringify(FLAGS,null,2))}</pre>
       <p id="civ-import-replacement-help">Én import pr. planet. Den tidligere import beholdes, indtil et matchende nyt filpar er valideret; en afvist import ændrer ikke registeret. Ved en multi-body bundle vælger Atlas kun den Lab-body, som envelope deklarerer. Genbrug bundlen med en separat envelope for hver planet.</p>
-      <label for="civ-species-starter-files">Importér Civ Species → Atlas starter samlet · vælg seks originaler fra samme v2/v3-output</label><input id="civ-species-starter-files" type="file" multiple accept=".json,application/json" ${this.busy?'disabled':''} aria-describedby="civ-species-starter-help">
-      <p id="civ-species-starter-help" class="subtle">Vælg præcis manifest.json, atlas-envelope.json, annual-body.json, refinement.json, species-composition-ledger.json og composition-source.json. Atlas kontrollerer originale bytepins og genberegner både planetbinding og årlige species-tal før én samlet erstatning. Manifestets påstande autentificerer ingen kilde. Alle kilder deler registerets 32 MiB-grænse.</p>
+      <label for="civ-species-starter-files">Importér Civ Species → Atlas starter samlet · seks originaler og valgfri Species biologisk ZIP</label><input id="civ-species-starter-files" type="file" multiple accept=".json,.zip,application/json,application/zip" ${this.busy?'disabled':''} aria-describedby="civ-species-starter-help">
+      <p id="civ-species-starter-help" class="subtle">Vælg manifest.json, atlas-envelope.json, annual-body.json, refinement.json, species-composition-ledger.json og composition-source.json fra samme v2/v3-output. Tilføj eventuelt den komplette Species Lab-download biological-species-package.zip (eller aliaset species-biological-package.zip); ZIP'en er ikke et Civ-output. Atlas kontrollerer originale bytepins og genberegner både planetbinding og årlige species-tal. Den valgfrie ZIP kræver fuld artifact-closure og refinementets eksakte bundle-pin, før én samlet erstatning. ZIP'en kan derefter vælges i annual-samplets specimen-panel uden nyt filvalg. Manifestets påstande autentificerer ingen kilde. Alle kilder deler registerets 32 MiB-grænse.</p>
       ${this.loaded?.starterManifestBytes?`<p class="code">Originalt starter-manifest beholdt: ${this.loaded.starterManifestBytes.length} bytes · inkluderet i kildebudgettet.</p><button type="button" id="civ-starter-manifest-original">Download originalt starter-manifest</button>`:''}
       <label for="civ-envelope-file">Lokal authoring-envelope JSON · ikke verificeret</label><input id="civ-envelope-file" type="file" accept=".json,application/json" aria-describedby="civ-import-replacement-help">
       <p class="code">Valgt i hukommelsen: ${escape(this.files.envelope?.name??'ingen envelope')}</p>
@@ -2179,7 +2285,7 @@ export class CivilizationObservationPanel {
     this.bindSpatial(root,'planet',()=>!!current(),()=>getContext()?.dateNs??null,refresh,seek);
     this.bindAnnualSpecies(root,'planet',()=>!!current(),()=>{const next=getContext();return next&&identity(next)===boundKey?next.dateNs:null;},refresh,seek);
     this.bindAnnualSpeciesSeries(root,'planet',()=>{const next=getContext();return next&&identity(next)===boundKey?next.dateNs:null;},refresh,seek);
-    this.bindAnnualCohorts(root,'planet',()=>!!current(),refresh,seek);
+    this.bindAnnualCohorts(root,'planet',()=>!!current(),refresh,seek,getContext);
     this.bindAnnualMembership(root,'planet',()=>!!current(),()=>getContext()?.dateNs??null,refresh,seek);
     this.bindAnnualPlan(root,getContext,refresh);
     this.bindAnnualNamed(root,getContext,refresh);
@@ -2289,10 +2395,11 @@ export class CivilizationObservationPanel {
     const context=getContext();this.syncContext(context);
     const key=this.key,previous=this.loaded,entry=key===null?undefined:this.registry.get(key);
     if(!context||key===null){refresh();return;}
-    const contextKey=settlementContextKey(context),request=++this.request;
+    const request=++this.request;
     this.starterRequest=request;this.busy=true;this.error=null;refresh();
+    // Parent imports belong to a planet and scenario, not to one moving timeline sample.
     const current=()=>{const next=getContext();return request===this.request&&this.key===key&&this.loaded===previous&&
-      this.registry.get(key)===entry&&!!next&&settlementContextKey(next)===contextKey;};
+      this.registry.get(key)===entry&&!!next&&identity(next)===key;};
     try{
       const otherBytes=[...this.registry.values()].reduce((sum,value)=>sum+value.sourceBytes,0)-(entry?.sourceBytes??0);
       if(!this.canRetainCurrentImport(0))throw new Error(registryCapacityMessage);
@@ -2310,9 +2417,17 @@ export class CivilizationObservationPanel {
         universeSeed:binding.universeSeed,bodyAddress:binding.bodyAddress,labBody:binding.labBody},REGISTRY_SOURCE_BYTES-otherBytes-baseBytes);
       if(!current())return;
       reviewCivSpeciesAtlasStarterResult(input.manifest,attachment);
-      const sourceBytes=baseBytes+attachment.sourceBytes;
+      let sourceBytes=baseBytes+attachment.sourceBytes;
+      if(input.biologicalFile){
+        // Species owns this optional original; it is deliberately outside the
+        // Civ manifest. Review full closure only against Atlas' fresh annual pin.
+        if(!this.canRetainCurrentImport(sourceBytes+input.biologicalFile.size))throw new Error(registryCapacityMessage);
+        const biological=await readBiologicalPackage(input.biologicalFile,new Set([attachment.refinement.speciesSource.bundleSha256]));
+        if(!current())return;
+        candidate.starterBiologicalBytes=biological.originalBytes;sourceBytes+=biological.byteLength;
+      }
       if(!this.canRetainCurrentImport(sourceBytes))throw new Error(registryCapacityMessage);
-      // Both consumer reviews and all final ownership/capacity gates have passed.
+      // All supplied-source reviews and final ownership/capacity gates have passed.
       // Retire old view state synchronously; publish the detached result once.
       candidate.starterManifestBytes=input.manifestBytes;candidate.annualSpecies=attachment;
       this.clear();this.key=key;
