@@ -1,0 +1,66 @@
+/** Exact annual-sample illustration review; never manufactures a composition packet. */
+import {reviewAnnualSpeciesPopulationOriginals,type AnnualSpeciesAttachment,type AnnualSpeciesOwner,type AnnualSpeciesFileRole} from './annual-species-population-import.ts';
+import {readBiologicalPackage,type BiologicalPackage} from './species-biological-package.ts';
+import {sameCompositionJson} from './species-composition-bytes.ts';
+import {refKey,type JsonObject} from './species-composition-sources.ts';
+
+type ExactRef=Readonly<{id:string;revision:number}>;
+type RepresentativeIdentity=Readonly<{kind:'representative';sampleKey:string;derivation:{algorithm:{id:string;version:string};seed:string}}>;
+type AnnualSpecimenSubject=Readonly<{kind:'species';ref:ExactRef}|{kind:'individual';ref:ExactRef;name:string;identity:RepresentativeIdentity}>;
+export type AnnualSpecimenChoice=Readonly<{id:string;revision:number;name:string;species:ExactRef;speciesName:string;subject:AnnualSpecimenSubject}>;
+export type AnnualSpecimenReview={biological:BiologicalPackage;choices:readonly AnnualSpecimenChoice[];row:JsonObject};
+const need=(ok:unknown,message:string):void=>{if(!ok)throw new TypeError(`Annual specimen: ${message}`);};
+const equal=(a:Uint8Array,b:Uint8Array)=>a.length===b.length&&a.every((value,index)=>value===b[index]);
+function snapshot(bytes:Uint8Array,max:number):Uint8Array{
+ need(bytes instanceof Uint8Array&&bytes.length>0&&bytes.length<=max,'original missing or exceeds its byte limit');
+ need(!(typeof SharedArrayBuffer!=='undefined'&&bytes.buffer instanceof SharedArrayBuffer),'shared mutable originals unsupported');return bytes.slice();
+}
+/** Every preview reopens the annual originals and full artifact closure. Decoded
+ * bundle/entries are transient; callers retain only ZIP original and choice labels. */
+export async function reviewAnnualSpeciesSpecimen(input:Uint8Array,annual:AnnualSpeciesAttachment,row:JsonObject,owner:AnnualSpeciesOwner,current:()=>boolean):Promise<AnnualSpecimenReview>{
+ need(annual.refinement.rows.includes(row),'sample is not the inspected retained annual row');
+ const zip=snapshot(input,32*1024*1024),limits={refinement:32*1024*1024,speciesCompositionLedger:32*1024*1024,compositionSource:16*1024*1024,annualBody:16*1024*1024};
+ const originals=Object.fromEntries((Object.keys(limits) as AnnualSpeciesFileRole[]).map(role=>[role,snapshot(annual.originals[role],limits[role])])) as AnnualSpeciesAttachment['originals'];
+ const context={...owner,envelopeBytes:snapshot(owner.envelopeBytes,1024*1024),annualBytes:snapshot(owner.annualBytes,16*1024*1024)};
+ const selected=JSON.parse(JSON.stringify(row)) as JsonObject,refinementPin=annual.refinement.refinementSha256,bundlePin=annual.refinement.speciesSource.bundleSha256;
+ const pins=JSON.parse(JSON.stringify(annual.pins)) as AnnualSpeciesAttachment['pins'],guard=()=>need(current(),'owner/sample/request retired');guard();
+ const fresh=await reviewAnnualSpeciesPopulationOriginals(originals,context);guard();
+ need(fresh.refinement.refinementSha256===refinementPin&&fresh.refinement.speciesSource.bundleSha256===bundlePin,'fresh refinement or exact bundle pin differs');
+ need(sameCompositionJson(fresh.pins,pins),'fresh annual original pins differ');
+ const inspected=fresh.refinement.rows.find((item:JsonObject)=>item.year===selected.year&&item.effectiveNs===selected.effectiveNs&&item.sourceTick===selected.sourceTick);
+ need(inspected&&sameCompositionJson(inspected,selected),'fresh exact inspected annual row differs');
+ const biological=await readBiologicalPackage(new Blob([zip.slice().buffer]),new Set([bundlePin]));guard();
+ need(biological.bundleSha256===bundlePin,'packaged original bundle.json differs from exact refinement Species pin');
+ const instant=BigInt(selected.effectiveNs),definitions=new Map<string,JsonObject>(biological.bundle.species.map((definition:JsonObject)=>[refKey(definition),definition]));
+ const individuals=new Map<string,JsonObject>(biological.bundle.individuals.map((individual:JsonObject)=>[refKey(individual),individual]));
+ const containsSample=(definition:JsonObject)=>instant>=BigInt(definition.temporal.validFromNs)&&(definition.temporal.validUntilNs===null||instant<BigInt(definition.temporal.validUntilNs));
+ const assignments=new Set<string>((inspected.population?.assignments??[]).map((assignment:JsonObject)=>refKey(assignment.species)));
+ // Resolve every exact assignment, including zero counts. No newer revision or
+ // descendant substitutes, and a missing definition rejects the complete review.
+ for(const key of assignments)need(definitions.has(key),'exact assigned species revision absent from complete bundle');
+ const choices:AnnualSpecimenChoice[]=[];
+ for(const representation of biological.bundle.representations){
+  if(representation.kind==='recipe-reference')continue;
+  // Individual-subject GLBs qualify only for an explicitly authored illustrative
+  // representative, never for a named identity.kind='individual' record.
+  const individual=representation.subject.kind==='individual'?individuals.get(refKey(representation.subject.ref)):null;
+  if(representation.subject.kind==='individual'&&(!individual||individual.identity.kind!=='representative'||!containsSample(individual)))continue;
+  const key=refKey(individual?individual.species:representation.subject.ref);if(!assignments.has(key))continue;
+  const species=definitions.get(key)!;
+  if(!containsSample(species))continue;
+  const subject:AnnualSpecimenSubject=individual?{kind:'individual',ref:{id:individual.id,revision:individual.revision},name:individual.name,
+   identity:{kind:'representative',sampleKey:individual.identity.sampleKey,derivation:{algorithm:{id:individual.identity.derivation.algorithm.id,version:individual.identity.derivation.algorithm.version},seed:individual.identity.derivation.seed}}}:
+   {kind:'species',ref:{id:species.id,revision:species.revision}};
+  choices.push({id:representation.id,revision:representation.revision,name:representation.name,species:{id:species.id,revision:species.revision},speciesName:species.name,subject});
+ }
+ guard();need(annual.refinement.rows.includes(row)&&sameCompositionJson(row,selected)&&annual.refinement.refinementSha256===refinementPin&&annual.refinement.speciesSource.bundleSha256===bundlePin&&sameCompositionJson(annual.pins,pins),'retained sample or pins changed during review');
+ for(const role of Object.keys(limits) as AnnualSpeciesFileRole[])need(equal(annual.originals[role],originals[role]),'retained annual original changed during review');
+ need(equal(owner.envelopeBytes,context.envelopeBytes)&&equal(owner.annualBytes,context.annualBytes),'retained owner original changed during review');
+ need(equal(input,zip),'retained ZIP original changed during review');
+ return {biological,choices,row:inspected};
+}
+export function annualSpecimenCandidate(review:AnnualSpecimenReview,choice:AnnualSpecimenChoice):{representation:JsonObject;bytes:Uint8Array}{
+ const exact=review.choices.find(item=>item.id===choice.id&&item.revision===choice.revision&&refKey(item.species)===refKey(choice.species)&&sameCompositionJson(item.subject,choice.subject));need(exact,'explicit exact representation/subject no longer qualifies at the inspected sample');
+ const representation=review.biological.bundle.representations.find((item:JsonObject)=>item.id===choice.id&&item.revision===choice.revision)!;
+ const bytes=review.biological.entries.get(representation.artifacts.glb.path);need(bytes,'exact representation GLB missing');return {representation,bytes:bytes!.slice()};
+}

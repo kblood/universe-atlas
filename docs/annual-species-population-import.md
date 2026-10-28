@@ -3,19 +3,15 @@
 ## Annual specimen preview status
 
 The annual count attachment can optionally show Species names, authored
-biological intervals and lineage from a pinned `bundle.json`. It does not
-currently select or preview a visual representation beside an annual count.
-The one-command Civ starter's `species-bundle.json` is only a declaration
-companion; it is not a renderable biological package.
-
-A future, bounded Atlas slice can add an optional complete Species biological
-ZIP to the single-anchor annual panel. It must join the ZIP's original
-`bundle.json` bytes to the refinement's exact Species bundle digest, freshly
-review the retained annual originals, resolve exact species and representation
-revisions, and require an explicit choice for the inspected supplied row. The
-candidate resolver should be annual-specific and reuse the existing bounded
-biological package reader and isolated static specimen preview. It should not
-construct a synthetic composition packet to reach that preview.
+biological intervals and lineage from a pinned `bundle.json`. The single-anchor
+panel now also accepts an optional complete Species biological ZIP and can
+preview an explicitly selected representation at the inspected sample. The
+ZIP's original `bundle.json` bytes
+must match the refinement's exact Species bundle digest, and the annual
+originals are freshly reviewed. This annual-specific path reuses the bounded
+biological package reader and isolated static preview; it does not construct a
+synthetic composition packet. The Civ starter's `species-bundle.json` remains
+declaration context only and is not a renderable biological package.
 
 This route must keep the inspected sample distinct from the current Atlas date,
 retire previews when the sample or attachment changes, charge all retained
@@ -23,17 +19,19 @@ bytes to the existing shared registry budget, and leave counts and unknown rows
 unchanged. A successful byte review or render establishes no rights, biological
 truth, applicability, residency, physical presence, historical membership or
 runtime admission. It creates no placement, population update, animation or
-URL/resource loading. An individual representation also needs an explicit
-applicability policy; it must not be assumed counted merely because it can be
-shown.
+URL/resource loading. Direct species representations and exact
+`identity.kind='representative'` individuals may illustrate an assigned species
+when both authored intervals include the sample. Named individuals remain
+excluded because annual species counts do not identify them. A representation
+is never treated as counted individually.
 
 The current synthetic Civ starter supplies neither a real Atlas binding nor a
-complete biological ZIP and is not acceptance evidence. Acceptance requires an
-Atlas-bound export plus a matching preserved biological package, successful
-explicit selection/rendering at an inspected annual sample, and rejection or
-preview retirement on pin/revision mismatch, unsupported GLB resources, stale
-reads, or changed sample/body/parent. No implementation or runtime acceptance
-is claimed by this status note.
+complete biological ZIP and is not acceptance evidence. The implementation has
+source inspection only; runtime/device acceptance remains unverified. Acceptance
+requires an Atlas-bound export plus a matching preserved biological package,
+successful explicit selection/rendering at an inspected annual sample, and
+rejection or preview retirement on pin/revision mismatch, unsupported GLB
+resources, stale reads, or changed sample/body/parent.
 
 The Civilization observation panel accepts Civ's optional
 `civ-annual-species-population-refinement-1` export. The selected planet panel
@@ -260,6 +258,61 @@ companion and source charge. Removing the import releases the entire ownership
 tree; archived imports retain only their own completed companion. Temporary
 fresh-review/parser/hash buffers are additional transient memory, not separately
 retained source originals.
+
+## Optional exact annual-sample specimen
+
+The single-anchor annual count panel now also accepts a complete original
+Species biological ZIP, independently of the JSON biology companion or evolution
+attachments. `src/annual-species-specimen.ts` snapshots the four current annual
+originals and owner originals, freshly invokes the independent annual reviewer,
+and matches all original pins, the exact inspected row, refinement digest and
+Species bundle pin. The existing biological package reader then verifies the
+ZIP's complete declared artifact closure and the original `bundle.json` SHA-256
+against that exact refinement pin. No synthetic composition packet is created.
+Retained sample, pin and original-byte equality are rechecked after review.
+
+`src/annual-species-specimen-panel.ts` retains one original ZIP and a small list
+of explicit representation choices shared across planet and active Universe
+views. Decoded bundles, package entries and preview candidates remain transient.
+The ZIP must fit beside every other original in the unchanged shared **32 MiB**
+retained-source registry before allocation and again before retention; it has no
+separate overflow store. Its retained bytes are charged once and released on
+Clear, replacement, sample/owner change, parent retirement or pagehide.
+
+Choices resolve direct species subjects at the exact assigned ID/revision,
+including zero-count assignments, within the species' declared half-open
+interval at the inspected sample's full nanosecond instant. An individual subject
+also qualifies when its exact individual revision explicitly declares
+`identity.kind='representative'`, references that same exact assigned species
+revision, and **both** the representative and species half-open intervals contain
+the inspected instant. Every assigned revision must resolve in the complete
+bundle. The picker preserves and displays subject kind, exact individual
+ID/revision, name and representative identity (sample key, algorithm ID/version
+and seed); each Preview rechecks that same complete subject against fresh review.
+
+Named identities with `identity.kind='individual'` remain excluded because
+annual species counts do not identify individuals. Recipe references are omitted
+and never executed. A representative is an illustration, is not counted
+individually, and is not inferred to be a resident. No representation is itself
+counted; interval correspondence establishes no biological truth, occurrence,
+residency or rights.
+
+There is no automatic representation selection. The inspected supplied sample
+and current Atlas date are separately displayed. Preview is enabled only at
+their exact full-nanosecond equality, requires an explicit representation and
+button click, and freshly repeats the annual and full ZIP review before using
+the existing static `SpeciesSpecimenPreview`/bounded GLB loader. No URLs or
+external resources are resolved and no animation runs. Date changes retire
+pending work, selection and GPU resources; returning to a date cannot restore
+preview intent. Sample, import, binding, annual/biology/event attachment changes,
+failed parent replacements, detached panels, Clear and pagehide also retire the
+workspace. Rerenders dispose the canvas. Request, exact owner/sample/date and
+connected-panel guards prevent stale reads or GLB callbacks from restoring it.
+
+Annual counts, budgets, unknown rows and gaps, original refinement bytes/digest,
+and its false/unknown verification fields remain unchanged. This addition has
+source inspection only; no tests, checks, builds or runtime/device review were
+run.
 
 ## Optional authored evolution event context
 

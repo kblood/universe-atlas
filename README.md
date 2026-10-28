@@ -38,7 +38,13 @@ anchor policy against the current exact annual/envelope bytes. Exact species
 counts, unassigned share, samples and unknown gaps appear on the selected planet
 and active Universe timeline import. Counts are current only at the full exact
 sample timestamp. This adds no inhabitants or demographic simulation and uses
-the unchanged shared 32 MiB source registry limit. Runtime review is outstanding.
+the unchanged shared 32 MiB source registry limit. The single-anchor view also
+has an optional separately supplied complete Species biological ZIP and an
+explicit static preview for an exact assigned species representation or
+eligible representative individual at the inspected sample. The small bundle
+companion contains no GLB artifacts. Named individuals are excluded because
+annual counts do not identify them. Runtime and device review remain
+outstanding.
 
 A separate multi-anchor workspace can retain and compare up to eight independently
 reviewed fixed-anchor policies with their exact originals. Anchor transitions are
