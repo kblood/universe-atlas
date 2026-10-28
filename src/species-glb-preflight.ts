@@ -186,7 +186,8 @@ export function preflightSpecimenGlb(bytes:Uint8Array):SpecimenGlbPreviewProfile
   // decoded bitmaps, per-texture RGBA mip chains and bounded Three.js object
   // overhead. Repeated mesh references were already counted in the scene's
   // total vertex/element totals above. This is a conservative estimate, not a
-  // driver-reported allocation count; Atlas admits only estimates <=16 MiB.
+  // driver-reported allocation count. The 16 MiB selected settlement-group
+  // budget is enforced separately; this structural preflight has no such gate.
   const objectOverhead=nodes.length*1024+primitiveCount*4096+materials.length*4096+textures.length*4096;
   const base=bytes.length*2+allocated*2+animationBytes+imagePixels*4+texturePixels*Math.ceil(16/3)+objectOverhead;
   const estimatedPreviewBytes=Math.ceil(base*1.2);

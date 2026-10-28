@@ -1,5 +1,10 @@
 # Selected-planet Species composition review
 
+Before packaging a raw GLB, the standalone local
+[Species GLB Preflight](species-glb-preflight-report.md) can produce an unsigned,
+exact-byte structural diagnostic report. This report does not replace the
+package or preview checks described here or establish authenticated admission.
+
 The selected planet/moon's **Formation & life** panel can independently review
 Species Lab `species-civilization-composition-proposal-1` packets. This is a
 dated proposal card, with no surface pin, settlement, actor or PlanetRenderer

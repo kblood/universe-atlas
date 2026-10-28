@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101c28">
+  <title>Species GLB Preflight · Universe Atlas</title>
+</head>
+<body>
+  <header><a href="./lab-center.html">Atlas Lab Center</a> · <a href="./index.html">Open Atlas</a></header>
+  <main>
+    <h1>Species GLB Preflight</h1>
+    <p>Check a raw GLB against Atlas's static textured specimen structure profile before packaging it in Species Lab. The file stays in this browser; this page uploads nothing and creates no Atlas association.</p>
+    <p>After Species Lab packages the representation, inspect that package separately in the <a href="./species-package-inspector.html">Species Package Inspector</a>.</p>
+    <p>A structural pass does not establish runtime acceptance. Images are inspected but not decoded, and coordinates, package admission, individual runtime, settlement group budgets, provenance and licenses are not evaluated or authenticated.</p>
+    <p>The downloadable report is unsigned and can be edited. Its byte length and SHA-256 identify the inspected GLB bytes; they do not authenticate this page's result or consumer acceptance.</p>
+    <form id="preflight-form">
+      <label for="glb-file">Raw GLB (up to 32 MiB)</label>
+      <input id="glb-file" type="file" accept=".glb,model/gltf-binary" required>
+      <button id="inspect-glb" type="submit" disabled>Inspect GLB</button>
+      <button id="clear-glb" type="button">Clear</button>
+    </form>
+    <p id="preflight-status" role="status" aria-live="polite">Choose a local GLB.</p>
+    <section id="preflight-result" hidden aria-label="Preflight report">
+      <h2 id="preflight-heading"></h2>
+      <dl id="preflight-summary"></dl>
+      <p>The estimated preview bytes are a diagnostic estimate. The 16 MiB limit used for a selected settlement group is evaluated separately; it is not a universal specimen preflight limit.</p>
+      <button id="download-report" type="button" disabled>Download unsigned report JSON</button>
+      <details><summary>Report JSON</summary><pre id="report-json"></pre></details>
+    </section>
+    <noscript>Enable JavaScript to inspect a local GLB.</noscript>
+  </main>
+  <script type="module" src="./src/species-glb-preflight-page.ts"></script>
+</body>
+</html>

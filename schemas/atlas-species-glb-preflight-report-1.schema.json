@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-species-glb-preflight-report-1",
+  "title": "Unsigned Atlas raw Species GLB structural preflight report",
+  "description": "Local diagnostic report bound to exact GLB bytes. This schema does not authenticate the report, verify the digest, run preflight, decode images, admit a package, establish runtime acceptance, evaluate settlement group budgets or authenticate provenance/licenses.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "glb", "profile", "claims"],
+  "properties": {
+    "format": {"const": "atlas.species-glb-preflight-report"},
+    "version": {"const": 1},
+    "glb": {
+      "type": "object", "additionalProperties": false,
+      "required": ["byteLength", "sha256"],
+      "properties": {
+        "byteLength": {"type": "integer", "minimum": 0, "maximum": 33554432},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "profile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "result", "rejection", "metrics"],
+      "properties": {
+        "version": {"const": "atlas-species-static-textured-preview-1"},
+        "result": {"enum": ["passed", "rejected"]},
+        "rejection": {"type": ["string", "null"], "minLength": 1, "maxLength": 4096},
+        "metrics": {"oneOf": [{"$ref": "#/$defs/metrics"}, {"type": "null"}]}
+      },
+      "allOf": [{
+        "if": {"properties": {"result": {"const": "passed"}}, "required": ["result"]},
+        "then": {"properties": {"rejection": {"type": "null"}, "metrics": {"$ref": "#/$defs/metrics"}}},
+        "else": {"properties": {"rejection": {"type": "string", "minLength": 1, "maxLength": 4096}, "metrics": {"type": "null"}}}
+      }]
+    },
+    "claims": {
+      "type": "object", "additionalProperties": false,
+      "required": ["packageAdmission", "standaloneImageDecoding", "individualPreviewRuntime", "settlementGroupBudget", "coordinates", "provenanceAndLicenses"],
+      "properties": {
+        "packageAdmission": {"const": "not-evaluated"},
+        "standaloneImageDecoding": {"const": "not-evaluated"},
+        "individualPreviewRuntime": {"const": "not-evaluated"},
+        "settlementGroupBudget": {"const": "not-evaluated"},
+        "coordinates": {"const": "not-evaluated"},
+        "provenanceAndLicenses": {"const": "not-authenticated"}
+      }
+    }
+  },
+  "$defs": {
+    "metric": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "metrics": {
+      "type": "object", "additionalProperties": false,
+      "required": ["accessorBytes", "animationBytes", "nodeCount", "primitiveCount", "vertexCount", "drawElementCount", "imagePixels", "texturePixels", "estimatedPreviewBytes"],
+      "properties": {
+        "accessorBytes": {"$ref": "#/$defs/metric"},
+        "animationBytes": {"$ref": "#/$defs/metric"},
+        "nodeCount": {"$ref": "#/$defs/metric"},
+        "primitiveCount": {"$ref": "#/$defs/metric"},
+        "vertexCount": {"$ref": "#/$defs/metric"},
+        "drawElementCount": {"$ref": "#/$defs/metric"},
+        "imagePixels": {"$ref": "#/$defs/metric"},
+        "texturePixels": {"$ref": "#/$defs/metric"},
+        "estimatedPreviewBytes": {"$ref": "#/$defs/metric"}
+      }
+    }
+  }
+}
