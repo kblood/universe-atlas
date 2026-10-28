@@ -72,8 +72,9 @@ requires no seventh file:
 - `composition-source.json`
 
 Optionally select one additional complete biological package ZIP from Species
-Lab. Its download filename is `biological-species-package.zip`; Atlas also
-accepts the descriptive alias `species-biological-package.zip`. This ZIP is
+Lab. Its standard download filename is `biological-species-package.zip`; Atlas
+also accepts the descriptive alias `species-biological-package.zip` and the
+legacy first-guide filename `first-species-package.zip`. This ZIP is
 Species-owned and is **not a Civ manifest output**; its bytes are not vouched for
 by the Civ manifest. Select at most one, with no other extra files or duplicate
 filenames.
@@ -652,14 +653,40 @@ Show is temporary and requires the exact event instant and the open planet
 panel. Changing date/body, switching to Universe view, closing the event panel,
 hiding the page, entering XR or replacing/clearing source attachments retires
 the mounted visual; returning requires another explicit Show. The mapping can
-be downloaded for preservation, but this panel currently authors it from the
-reviewed originals rather than re-importing saved mapping files.
+be downloaded for preservation and loaded later with **Load saved Atlas mapping
+JSON**. Import first checks the bounded, closed mapping shape; **Review saved
+mapping** then independently reopens the current annual, event, comparison and
+biological originals and requires every event, context, selected-side,
+representation and GLB pin to match. A structurally valid file does not enable
+Show by itself. Review and Show still require the exact event instant, and Show
+repeats the source checks immediately before loading. The selected mapping's
+exact body-fixed direction, basis and offset remain visible as the saved pose;
+the latitude/longitude/heading controls are a separate draft for authoring a
+new mapping and never silently edit the imported one.
 
 This only displays an authored source or descendant at an authored place. It
 does not establish biological change, event causation, inheritance, planetary
 occurrence, population, residency, terrain contact, rights, simulation or Atlas
 admission. The visual lifecycle has static typecheck and source review only; no
 tests, browser/device review or runtime visual check has run.
+
+### Later lineage descendant mapping core
+
+Atlas now has the separate versioned core contract
+`atlas-annual-species-lineage-planet-presentation-1` for a later descendant
+reviewed through the direct-parent lineage extension. It pins the reviewed
+annual sources, base and extension packages, event, descendant, selected
+representation and GLB, and records an explicit body-fixed location at the
+exact event instant. Its reviewer reopens those originals, derives positive
+parent species from the fresh annual review, re-reviews the exact descendant
+and event, and checks the selected GLB bytes. The JSON schema is
+`schemas/atlas-annual-species-lineage-planet-presentation-1.schema.json`.
+
+This is currently a core contract only. The lineage panel does not yet author,
+import, or show this mapping in the shared planet scene. Until that UI and scene
+route is integrated, later descendants remain available only through the
+existing isolated lineage specimen preview. This mapping does not retarget the
+Civ bundle pin or allocate annual counts to descendants.
 
 ## Optional direct-source byte review for an annual event
 

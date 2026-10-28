@@ -1,0 +1,433 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-annual-species-lineage-planet-presentation-1",
+  "title": "Atlas exact-event direct-parent lineage descendant planet presentation",
+  "description": "Atlas-owned illustration of one explicitly selected descendant at its exact authored event instant. Annual originals and complete parent/extension packages are freshly reviewed; counts and Civ pins remain unchanged. Runtime additionally enforces all byte pins, exact subject, unit orthonormal right-handed basis and +Y alignment. Schema shape is not source or asset acceptance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "id",
+    "revision",
+    "context",
+    "annualSources",
+    "lineageSources",
+    "descendant",
+    "selection",
+    "anchor",
+    "claims"
+  ],
+  "properties": {
+    "version": {
+      "const": "atlas-annual-species-lineage-planet-presentation-1"
+    },
+    "id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "universeSeed",
+        "bodyAddress",
+        "eventInstantNs"
+      ],
+      "properties": {
+        "universeSeed": {
+          "$ref": "#/$defs/text"
+        },
+        "bodyAddress": {
+          "$ref": "#/$defs/bodyAddress"
+        },
+        "eventInstantNs": {
+          "$ref": "#/$defs/sampleNs"
+        }
+      }
+    },
+    "annualSources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "envelope",
+        "refinement",
+        "speciesCompositionLedger",
+        "compositionSource",
+        "annualBody"
+      ],
+      "properties": {
+        "envelope": {
+          "$ref": "#/$defs/envelopePin"
+        },
+        "refinement": {
+          "$ref": "#/$defs/sourcePin"
+        },
+        "speciesCompositionLedger": {
+          "$ref": "#/$defs/sourcePin"
+        },
+        "compositionSource": {
+          "$ref": "#/$defs/annualPin"
+        },
+        "annualBody": {
+          "$ref": "#/$defs/annualPin"
+        }
+      }
+    },
+    "lineageSources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "basePackage",
+        "baseBundle",
+        "extensionPackage",
+        "extensionBundle",
+        "event"
+      ],
+      "properties": {
+        "basePackage": {
+          "$ref": "#/$defs/packagePin"
+        },
+        "baseBundle": {
+          "$ref": "#/$defs/bundlePin"
+        },
+        "extensionPackage": {
+          "$ref": "#/$defs/packagePin"
+        },
+        "extensionBundle": {
+          "$ref": "#/$defs/bundlePin"
+        },
+        "event": {
+          "$ref": "#/$defs/eventPin"
+        }
+      }
+    },
+    "descendant": {
+      "$ref": "#/$defs/reference"
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "representation",
+        "subject",
+        "glb"
+      ],
+      "properties": {
+        "representation": {
+          "$ref": "#/$defs/reference"
+        },
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "species",
+                "individual"
+              ]
+            },
+            "ref": {
+              "$ref": "#/$defs/reference"
+            }
+          }
+        },
+        "glb": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256",
+            "byteLength"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)(?:\\.|\\.\\.)(?:/|$)).+$"
+            },
+            "sha256": {
+              "$ref": "#/$defs/digest"
+            },
+            "byteLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 33554432
+            }
+          }
+        }
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frame",
+        "direction",
+        "basis",
+        "offsetM"
+      ],
+      "properties": {
+        "frame": {
+          "const": "body-fixed-reference-sphere-metres-y-up-1"
+        },
+        "direction": {
+          "$ref": "#/$defs/unitVector"
+        },
+        "basis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "xAxisBodyFixed",
+            "yAxisBodyFixed",
+            "zAxisBodyFixed"
+          ],
+          "properties": {
+            "xAxisBodyFixed": {
+              "$ref": "#/$defs/unitVector"
+            },
+            "yAxisBodyFixed": {
+              "$ref": "#/$defs/unitVector"
+            },
+            "zAxisBodyFixed": {
+              "$ref": "#/$defs/unitVector"
+            }
+          }
+        },
+        "offsetM": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      }
+    },
+    "claims": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "countsAllocated",
+        "civPinsRetargeted",
+        "occurrenceEstablished",
+        "populationEstablished",
+        "residencyEstablished",
+        "terrainContactEstablished",
+        "inheritanceVerified",
+        "causationVerified",
+        "biologicalChangeVerified",
+        "sourceAuthenticityVerified",
+        "rightsVerified",
+        "simulationChanged",
+        "atlasAdmission",
+        "packageArtifactBytesReviewed"
+      ],
+      "properties": {
+        "countsAllocated": {
+          "const": false
+        },
+        "civPinsRetargeted": {
+          "const": false
+        },
+        "occurrenceEstablished": {
+          "const": false
+        },
+        "populationEstablished": {
+          "const": false
+        },
+        "residencyEstablished": {
+          "const": false
+        },
+        "terrainContactEstablished": {
+          "const": false
+        },
+        "inheritanceVerified": {
+          "const": false
+        },
+        "causationVerified": {
+          "const": false
+        },
+        "biologicalChangeVerified": {
+          "const": false
+        },
+        "sourceAuthenticityVerified": {
+          "const": false
+        },
+        "rightsVerified": {
+          "const": false
+        },
+        "simulationChanged": {
+          "const": false
+        },
+        "atlasAdmission": {
+          "const": false
+        },
+        "packageArtifactBytesReviewed": {
+          "const": true
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,255}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "sampleNs": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,199})$"
+    },
+    "bodyAddress": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^planet/(0|[1-9][0-9]*)(/moon/(0|[1-9][0-9]*))?$"
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
+    "pin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "byteLength"
+      ],
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "eventPin": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/pin"
+        }
+      ],
+      "properties": {
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      }
+    },
+    "bundlePin": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/pin"
+        }
+      ],
+      "properties": {
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4194304
+        }
+      }
+    },
+    "unitVector": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 1
+      },
+      "description": "The runtime requires unit length, orthogonality, right-handedness and +Y alignment; it does not normalize."
+    },
+    "envelopePin": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/pin"
+        }
+      ],
+      "properties": {
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      }
+    },
+    "sourcePin": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/pin"
+        }
+      ],
+      "properties": {
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33554432
+        }
+      }
+    },
+    "annualPin": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/pin"
+        }
+      ],
+      "properties": {
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        }
+      }
+    },
+    "packagePin": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/pin"
+        }
+      ],
+      "properties": {
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33554432
+        }
+      }
+    }
+  }
+}

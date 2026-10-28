@@ -16,7 +16,7 @@ const roles={
 } as const;
 const selectedNames=['manifest.json','atlas-envelope.json','annual-body.json','refinement.json','species-composition-ledger.json','composition-source.json'] as const;
 // Accept Atlas' descriptive alias and Species Lab's actual download name.
-const biologicalNames=['species-biological-package.zip','biological-species-package.zip'] as const;
+const biologicalNames=['species-biological-package.zip','biological-species-package.zip','first-species-package.zip'] as const;
 const annualNames=['species-composition-ledger.json','composition-source.json','annual-body.json','refinement.json'] as const;
 type Json=Record<string,any>;
 const fail=(message:string):never=>{throw new TypeError(`Civ Species → Atlas starter: ${message}`);};
@@ -36,7 +36,7 @@ export type CivSpeciesAtlasStarterInput={manifest:Json;manifestBytes:Uint8Array;
 export async function readCivSpeciesAtlasStarter(files:readonly File[],maxSourceBytes:number,current:()=>boolean):Promise<CivSpeciesAtlasStarterInput>{
   const biologicalFiles=files.filter(file=>biologicalNames.some(name=>name===file.name));
   if((files.length!==selectedNames.length&&files.length!==selectedNames.length+1)||biologicalFiles.length>1||new Set(files.map(file=>file.name)).size!==files.length||
-    selectedNames.some(name=>!files.some(file=>file.name===name))||files.some(file=>!biologicalNames.some(name=>name===file.name)&&!selectedNames.some(name=>name===file.name)))fail('select manifest.json, atlas-envelope.json, annual-body.json, refinement.json, species-composition-ledger.json and composition-source.json, optionally with biological-species-package.zip from Species Lab');
+    selectedNames.some(name=>!files.some(file=>file.name===name))||files.some(file=>!biologicalNames.some(name=>name===file.name)&&!selectedNames.some(name=>name===file.name)))fail('select manifest.json, atlas-envelope.json, annual-body.json, refinement.json, species-composition-ledger.json and composition-source.json, optionally with biological-species-package.zip, species-biological-package.zip, or legacy first-species-package.zip from Species Lab');
   if(!Number.isSafeInteger(maxSourceBytes)||maxSourceBytes<0||maxSourceBytes>32*MIB)fail('invalid retained source allowance');
   const byName=new Map(files.map(file=>[file.name,file]));
   const limits:Record<string,number>={'manifest.json':MIB,'atlas-envelope.json':MIB,'annual-body.json':16*MIB,

@@ -1,3 +1,22 @@
+## 2026-10-28 — Accept the captured Species package filename
+
+The Atlas starter now accepts `first-species-package.zip` as a legacy filename
+for the optional Species biological ZIP. The Species first-species guide was
+aligned to the standard `biological-species-package.zip` name. Intake still
+allows at most one optional biological package and independently checks its
+bundle pin and full artifact closure. No tests, builds or runtime checks were
+performed.
+
+## 2026-10-28 — Add lineage descendant planet mapping core
+
+Added the Atlas-owned `atlas-annual-species-lineage-planet-presentation-1`
+schema and core author/reviewer. It independently reopens annual and lineage
+originals, confirms the exact descendant event and GLB, and pins an explicit
+body-fixed pose while preserving the Civ bundle and count boundaries. This
+increment is not yet wired to the lineage panel or shared planet scene; later
+descendants still use the isolated preview. No tests, builds or runtime checks
+were performed.
+
 ## 2026-10-28 — Define Atlas-owned Species planet display mapping
 
 Added the versioned `atlas-species-planet-presentation-mapping-1` contract,
@@ -14880,6 +14899,8 @@ date/body/view/panel/visibility/pagehide/XR or owner changes and never restore
 without explicit Show. The panel keeps the two original ZIPs in the existing
 shared source registry. All occurrence, population, residency, terrain,
 causation, inheritance, rights, simulation and admission claims remain false.
-`npx tsc --noEmit` passes; no tests, build, browser/device review, deployment,
-publication, commit or repository synchronization ran. Runtime visual behavior
-and saved-mapping re-import remain open.
+`npx tsc --noEmit` passes; saved mapping JSON can now be loaded after the exact
+comparison is reviewed, then independently reopened and matched against the
+same event/source/GLB originals before explicit Show. No tests, build,
+browser/device review, deployment or publication ran. Runtime visual behavior
+remains open.
