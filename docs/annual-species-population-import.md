@@ -627,17 +627,24 @@ gaps remain unchanged. Direct external evidence bytes have their own optional re
 
 ## Optional exact-event planet illustration
 
-The planet view's annual event comparison now has a separate **Eksakt event →
-planetillustration** action. It is available only after the existing event
+The planet view's annual event comparison has a separate **Eksakt event →
+planetillustration** section. It is available only after the existing event
 comparison has been freshly reviewed and Atlas is at that event's exact full
 nanosecond instant. Choose **Kilde** or **Efterkommer** explicitly; recipe
 references cannot be displayed. Set latitude, longitude, heading and offset
-from the procedural reference sphere, then press **Review og forbered
-planetplacering**. Atlas reopens the annual sources, event, comparison sidecar
-and biological ZIP before producing a mapping. **Download mapping JSON** saves
+from the procedural reference sphere, then press **Opret mapping fra
+koordinatkladde**. Atlas reopens the annual sources, selected event, comparison
+sidecar and biological ZIP before producing a mapping. **Download mapping JSON** saves
 the Atlas-owned
 [`atlas-annual-species-evolution-planet-presentation-1`](../schemas/atlas-annual-species-evolution-planet-presentation-1.schema.json)
 record. Press **Show mapped Species on planet** separately to display it.
+
+Latitude is limited to −90°…+90°, longitude to −180°…+180°, heading to
+−360°…+360°, and the outward reference-sphere offset to 0…1,000,000 m. At
+latitude ±90°, longitude still identifies the authored meridian and therefore
+the local tangent orientation. The saved anchor contains a unit body-fixed
+direction and a complete orthonormal right-handed basis; invalid axes are
+rejected rather than normalized.
 
 The mapping pins the exact event original and full instant, original comparison
 sidecar, biological ZIP and Species bundle, selected side/species/representation
