@@ -2,11 +2,13 @@
 
 After reviewing a Species association ZIP in the selected planet/moon's
 **Formation & life** panel, open **Authored exact-sample presentation**. Choose
-the original `species-planet-presentation-proposal-1` sidecar JSON, the original
-`species-planet-timeline-projection-1` JSON whose bytes the sidecar pins, and the
-complete Species biological ZIP. Press **Review presentation attachment**.
-All three files are required. A sidecar or detached projection alone cannot
-activate a presentation.
+the Species-owned `species-planet-presentation-handoff-1` ZIP and press
+**Review presentation attachment**. It contains the original
+`species-planet-presentation-proposal-1` sidecar, the exact original projection
+whose bytes the sidecar pins, and the complete Species biological ZIP. Atlas
+validates this transport wrapper, then runs the same independent review of all
+three originals. The manifest and ZIP receipt do not establish authenticity or
+replace Atlas source and artifact review.
 
 The Atlas-owned reader imports no sibling Species or Civ runtime modules.
 It attaches to one retained, independently reviewed association packet. It
@@ -80,20 +82,23 @@ required unchanged, including `atlasAdmissionVerified: false`.
 
 ## Bounds and lifecycle
 
-The sidecar cap is 1 MiB, with depth 64 and 200,000 JSON values. The original
-projection cap is 32 MiB, depth 64 and 500,000 values. Both reuse the association
-strict UTF-8, duplicate-key, numeric, array and string budgets. The biological
-ZIP retains its existing 128 MiB/512-entry limits. Original association source
+The outer handoff ZIP is capped at 162 MiB/four lexical entries; its closed
+manifest is capped at 16 KiB. Atlas accepts the deterministic ZIP_STORED form
+with CRC checking and no prefixes, gaps, compression, descriptors, metadata
+extras or trailing data. The sidecar cap is 1 MiB, with depth 64 and 200,000
+JSON values. The original projection cap is 32 MiB, depth 64 and 500,000 values.
+Both reuse the association strict UTF-8, duplicate-key, numeric, array and string
+budgets. The biological ZIP retains its existing 128 MiB/512-entry limits and
+1 MiB receipt cap. Original association source
 caps remain 4 MiB Species, 1 MiB envelope and 16 MiB entire Civ document; their
 combined parsed source context retains the existing 500,000-value budget.
 No accepted input is truncated. The association's exact five-entry 55 MiB ZIP
 contract, optional evolution workflow, composition workflow and Civ registry
 capacity are unchanged.
 
-Changing any of the three file selections immediately retires the accepted
-attachment and preview while preserving the other file controls until review.
-Review replacement also retires state before reading; failure leaves no earlier
-accepted attachment. Clear, parent association replacement/clear, body/seed
+Changing the handoff file immediately retires the accepted attachment and
+preview. Review replacement also retires state before reading; failure leaves
+no earlier accepted attachment. Clear, parent association replacement/clear, body/seed
 change, pagehide and detached panel reset state. Async request IDs, retained
 packet identity and current connected context prevent stale completions or old
 controls from restoring retired state. State stays in memory; no storage,

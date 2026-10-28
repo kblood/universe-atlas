@@ -143,10 +143,12 @@ changes at exact instants. Planetary occurrence and population effects remain
 unverified; related events outside Atlas's time ceiling stay inspectable.
 
 An association also accepts an [authored exact-sample presentation](docs/species-planet-presentation-import.md)
-with the original sidecar, pinned projection and complete biological package.
-Atlas resolves the exact existing representation; its illustrative GLB preview
-is available only at the authored sample. Recipes remain inspectable declarations;
-planetary occurrence and species population remain unknown.
+through one Species-owned handoff ZIP containing the original sidecar, pinned
+projection and complete biological package. Atlas validates the bounded
+transport wrapper, then independently reviews all three originals. It resolves
+the exact existing representation; its illustrative GLB preview is available
+only at the authored sample. Recipes remain inspectable declarations; planetary
+occurrence and species population remain unknown.
 
 The settlement panel can separately attach an exact-sample
 [cohort Species illustration](docs/settlement-species-presentation.md).

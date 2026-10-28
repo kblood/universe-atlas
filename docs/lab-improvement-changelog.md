@@ -1,3 +1,16 @@
+## 2026-10-28 — Import Species exact-sample presentation from one ZIP
+
+Species Lab now offers a bounded, deterministic handoff ZIP containing the
+original presentation sidecar, exact pinned projection and complete biological
+package. Atlas replaces the three file controls with one ZIP selection, checks
+the closed manifest and exact entry bytes, then passes the untouched originals
+through its existing independent semantic reviewer. The wrapper has four fixed
+entries and a 162 MiB outer cap; original sidecar, projection and biological ZIP
+limits remain in force. The handoff still supports only the exact authored
+sample and creates no planet occurrence, population or settlement. Source and
+documentation changes are local; no tests, build, typecheck, browser check or
+deployment ran.
+
 ## 2026-10-28 — Discover annual specimen append choices from the package
 
 Atlas now indexes direct Species append records in complete appearance ZIPs.

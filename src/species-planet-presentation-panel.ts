@@ -1,5 +1,5 @@
 /** One optional presentation attachment owned by a retained association packet. */
-import {readPlanetPresentation,type PlanetPresentationPacket} from './species-planet-presentation-import.ts';
+import {readPlanetPresentationHandoff,type PlanetPresentationPacket} from './species-planet-presentation-import.ts';
 import {assertSpeciesAssociationContext,type SpeciesAssociationPacket,type SpeciesAssociationContext} from './species-association-import.ts';
 import {SpeciesSpecimenPreview} from './species-specimen-preview.ts';
 import type {Ns} from './world-time.ts';
@@ -45,10 +45,8 @@ export class SpeciesPlanetPresentationPanel{
         <details><summary>Original-byte review and retained false claims</summary><p class="code">Original sidecar SHA-256: ${escape(packet.proposalSha256)} · ${packet.originalProposal.length} bytes<br>Biological ZIP SHA-256: ${escape(biological.archiveSha256)} · ${biological.byteLength} bytes<br>${biological.artifactCount} declared artifacts byte-checked.</p><pre class="species-presentation-claims">${escape(JSON.stringify({sources:proposal.sources,interpretation:proposal.interpretation,verification:proposal.verification},null,2))}</pre><p>Full embedded association and projection match this reviewed association and fresh source review. All four original source hashes and lengths were recomputed. Biological bundle.json equals the original association Species bytes; full declared artifact closure was checked. Serialized source, artifact, rights, runtime geometry, occurrence, population, continuity, integration and Atlas admission verification claims remain false. Integration remains not-integrated; provider unavailable.</p></details></section>`;
     }
     return `<details id="species-planet-presentation-panel"><summary>Authored exact-sample presentation · optional attachment</summary>
-      <p>Attach the original Species presentation sidecar JSON (1 MiB maximum), its original projection JSON (32 MiB maximum), and one complete biological ZIP (128 MiB maximum). All three are required under this reviewed association. A replacement clears the previous attachment. Memory only.</p>
-      <label>Original presentation sidecar JSON<input id="species-presentation-proposal" type="file" accept="application/json,.json"></label>
-      <label>Original planet timeline projection JSON<input id="species-presentation-projection" type="file" accept="application/json,.json"></label>
-      <label>Species biological ZIP<input id="species-presentation-biological" type="file" accept="application/zip,.zip"></label>
+      <p>Attach one Species-owned handoff ZIP (162 MiB maximum). It contains the exact reviewed presentation, source projection and complete biological package. Atlas reopens each original and performs the existing independent source and artifact review. A replacement clears the previous attachment. Memory only.</p>
+      <label>Species planet presentation handoff ZIP<input id="species-presentation-handoff" type="file" accept="application/zip,.zip"></label>
       <button type="button" id="species-presentation-review">Review presentation attachment</button><button type="button" id="species-presentation-clear">Clear presentation attachment</button>
       <p id="species-presentation-status" role="status" aria-live="polite">${this.busy?'Reading and independently reviewing original presentation sources…':this.error?`Rejected: ${escape(this.error)}`:packet?'One explicit presentation reviewed against this exact association.':'No presentation attachment loaded.'}</p>${card}</details>`;
   }
@@ -65,22 +63,21 @@ export class SpeciesPlanetPresentationPanel{
       if(request!==this.request)return null;const context=getContext();
       if(!this.anchor?.isConnected||this.association!==association||getAssociation()!==association||!context||identity(context)!==key){this.reset();return null;}return context;
     };
-    const inputs=['proposal','projection','biological'].map(kind=>panel.querySelector<HTMLInputElement>(`#species-presentation-${kind}`)!);
-    for(const input of inputs)input.onchange=()=>{
+    const input=panel.querySelector<HTMLInputElement>('#species-presentation-handoff')!;
+    input.onchange=()=>{
       if(!input.isConnected||!current())return;
-      // Retire accepted state immediately, while preserving the other two file
-      // controls for the explicit atomic three-file review action.
+      // Retire accepted state before reading the replacement handoff.
       this.retire();panel.querySelector('#species-presentation-selection')?.remove();
-      const status=panel.querySelector('#species-presentation-status');if(status)status.textContent='Previous attachment cleared. Choose all three original files, then review.';
+      const status=panel.querySelector('#species-presentation-status');if(status)status.textContent='Previous attachment cleared. Review the selected handoff ZIP against this association.';
     };
     const review=panel.querySelector<HTMLButtonElement>('#species-presentation-review');
     if(review)review.onclick=()=>{
-      if(!review.isConnected||!current()||inputs.some(input=>!input.isConnected))return;
-      const files=inputs.map(input=>[...(input.files??[])]);this.retire();const request=this.request;this.busy=true;refresh();
+      if(!review.isConnected||!input.isConnected||!current())return;
+      const files=[...(input.files??[])];this.retire();const request=this.request;this.busy=true;refresh();
       void(async()=>{try{
-        if(files.some(row=>row.length!==1))throw new TypeError('Choose exactly one original sidecar JSON, one original projection JSON and one biological ZIP.');
+        if(files.length!==1)throw new TypeError('Choose exactly one Species planet presentation handoff ZIP.');
         const before=active(request);if(!before)return;
-        const packet=await readPlanetPresentation(files[0][0],files[1][0],files[2][0],association,{...before});
+        const packet=await readPlanetPresentationHandoff(files[0],association,{...before});
         const context=active(request);if(!context)return;assertSpeciesAssociationContext(association.proposal,context);
         this.packet=packet;this.busy=false;refresh();
       }catch(error){if(!active(request))return;this.packet=null;this.busy=false;this.error=error instanceof Error?error.message:String(error);this.preview.dispose();refresh();}})();
