@@ -122,6 +122,10 @@ export class AtlasSettlementIndividualPreviewScene {
       this.report(presentation.token,'loading','Waiting for terrain memory to fit the complete illustration reservation.');
     }catch(error){
       if(this.live(presentation,target,generation)){
+        // Preparation may have acquired the reservation before its final
+        // status callback failed. A rejected preview must not keep terrain
+        // admission reduced until the user explicitly clears the panel.
+        target.reserveIndividualPreview(0);this.ready=null;
         this.state='rejected';this.report(presentation.token,'rejected',error instanceof Error?error.message:String(error));
       }
     }
