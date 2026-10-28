@@ -12,8 +12,8 @@ with capacity checked again before retention. Replacement attempts, owner/event
 changes, parent cleanup and pagehide retire the workspace; date changes retire
 pending work while completed byte review stays inspectable. Annual event
 `directEvidenceBytesVerified:false`, science flags, counts and unknown gaps stay
-unchanged. Source inspection only; no tests, builds, runtime checks, commits,
-publication or sync were run for this addition.
+unchanged. Static source review only; no tests, builds or runtime checks were
+run. Committed as `ef6323f` and pushed to Atlas `main`; no deployment occurred.
 
 ## 2026-10-28 — Push Species/Civilization workspace dependency closure
 
