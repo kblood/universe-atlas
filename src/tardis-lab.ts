@@ -107,7 +107,8 @@ civSystemsForSeed();
 // (the 12 m interior cannot share a frame with the 1.4 m exterior at a useful scale).
 // A missing file keeps the placeholder note and never blocks the page. three.js is
 // imported lazily; the view being replaced has its geometry, materials and textures disposed.
-const MODELS = { exterior: '/assets/tardis/tardis-exterior.glb', interior: '/assets/tardis/tardis-interior.glb' } as const;
+const MODEL_BASE = `${import.meta.env.BASE_URL}assets/tardis/`;
+const MODELS = { exterior: `${MODEL_BASE}tardis-exterior.glb`, interior: `${MODEL_BASE}tardis-interior.glb` } as const;
 type ModelKind = keyof typeof MODELS;
 async function modelExists(url: string): Promise<boolean> {
   try {
@@ -122,7 +123,7 @@ async function loadModels() {
   const found = await Promise.all((Object.keys(MODELS) as ModelKind[]).map(async kind => ({ kind, ok: await modelExists(MODELS[kind]) })));
   const present = found.filter(m => m.ok).map(m => m.kind);
   if (!present.length) {
-    note.textContent = 'TARDIS model not yet available. Expected /assets/tardis/tardis-exterior.glb and tardis-interior.glb. Travel works without it.';
+    note.textContent = 'TARDIS model not yet available. Expected tardis-exterior.glb and tardis-interior.glb under assets/tardis/ in the site base path. Travel works without it.';
     return;
   }
   try {

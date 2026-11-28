@@ -1,6 +1,6 @@
-# TARDIS random travel — plan (draft)
+# TARDIS random travel — plan
 
-Status: steps 1, 2, the page part of step 3 and the model display (step 4) are implemented.
+Status: steps 1–5 are implemented, except that lever-sequence reuse and the `tm*` return parameters remain open.
 
 ## Implementation status (2026-11-28)
 
@@ -18,15 +18,14 @@ Verified (observed):
 - `npm run build`: `tsc --noEmit` clean, vite build succeeded, `dist/tardis-lab.html` emitted.
 - `node tests/tardis-lab.browser.mjs` (Chromium, SwiftShader, after `npm run build`): no console or page errors; seed from the query and from the input (Enter) works; a trip shows a target and reason, and trip 2 increments; the travel link carries seed, g, system (matching the displayed destination), wv/mv/bv, and `date` when the departure Atlas referrer has one (omitted at the catalogue epoch, as designed); both GLBs return 200 (no 404) and the canvas appears; the exterior/interior switch works; no horizontal scroll at 390 px (scrollWidth 390); with WebGL disabled the note, trip, travel and return links work with no errors. Screenshots in `test-results/tardis/`.
 
-Civ bundle bridge (implemented, uncommitted): imported Civ observations still live in the in-memory registry of `CivilizationObservationPanel`, whose key is `JSON.stringify([universeSeed, bodyAddress])`. An import is bound to one canonical planet or moon address, so its system is the address without the `/planet/N[/moon/M]` slot. `src/tardis-civ-bridge.ts` maps that to `civKey(galaxyId, systemId)` (default cluster/group only, matching the TARDIS pool) and mirrors a per-seed summary `{ version: 1, seed, systems, updatedAt }` to `localStorage` key `atlas-tardis-civ:<seed>`. The panel registry is a `CivRegistryMirrorMap` (a `Map` subclass), so every set, replace, delete and clear rewrites the summary, and an empty registry removes the entry; stale entries are purged when the panel is created, because the registry starts empty on each Atlas load. `src/tardis-lab.ts` reads the summary for the current seed on load, on seed change and on every trip, passes it as `civSystems`, and reports the count (or why none is available, including ignored malformed data) in `#civ-note`. Interpretation: an imported Civ observation for a body counts as a Civ settlement presence for that body's system; settlement bindings inside the import are not inspected.
+Civ bundle bridge (implemented, committed): imported Civ observations still live in the in-memory registry of `CivilizationObservationPanel`, whose key is `JSON.stringify([universeSeed, bodyAddress])`. An import is bound to one canonical planet or moon address, so its system is the address without the `/planet/N[/moon/M]` slot. `src/tardis-civ-bridge.ts` maps that to `civKey(galaxyId, systemId)` (default cluster/group only, matching the TARDIS pool) and mirrors a per-seed summary `{ version: 1, seed, systems, updatedAt }` to `localStorage` key `atlas-tardis-civ:<seed>`. The panel registry is a `CivRegistryMirrorMap` (a `Map` subclass), so every set, replace, delete and clear rewrites the summary, and an empty registry removes the entry; stale entries are purged when the panel is created, because the registry starts empty on each Atlas load. `src/tardis-lab.ts` reads the summary for the current seed on load, on seed change and on every trip, passes it as `civSystems`, and reports the count (or why none is available, including ignored malformed data) in `#civ-note`. Interpretation: an imported Civ observation for a body counts as a Civ settlement presence for that body's system; settlement bindings inside the import are not inspected.
 
 Not verified / open:
 - Software rendering only (SwiftShader). Not tested on a real GPU, in a headset or on a Quest; no frame-time or memory measurement of the 28,780-triangle interior.
-- Model URLs are root-absolute (`/assets/tardis/...`); a deployment under a sub-path would show the placeholder. Not tested.
+- Model URLs are built from `import.meta.env.BASE_URL` (sub-path safe); a real sub-path deployment was not tested.
 - Dispose-on-switch is implemented but leak-free behaviour was not measured.
 - Lever-sequence reuse is not done. The arrival note is shown on the TARDIS page before travel, not on the Atlas page.
 - The return path goes to the departure Atlas (same-origin referrer) or `./index.html`; it does not use the `tm*` return parameters.
-- Not added to `lab-center.html`, lab inventory tests or a changelog.
 - Civ bridge not tested against a real Civ import in the Atlas UI (only the mirror map, the TARDIS page and seeded storage). Two Atlas tabs share one storage entry per seed and the later write wins; opening a new Atlas page purges all summaries. Systems outside the default cluster/group are not mapped.
 ## Findings
 
