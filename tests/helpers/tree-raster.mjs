@@ -59,7 +59,10 @@ export function deformedPositions(part,variant,heightM,cardScale){
 }
 /** Orthographic frame looking along -direction (direction points to the eye). */
 export function viewBasis(direction){
-  const [dx,dy,dz]=direction,l=Math.hypot(dx,dy,dz),f=[dx/l,dy/l,dz/l];
+  if(direction?.length!==3||![0,1,2].every(i=>typeof direction[i]==='number'&&Number.isFinite(direction[i])))throw new RangeError('viewBasis direction must have exactly three finite numeric components');
+  const [dx,dy,dz]=direction,l=Math.hypot(dx,dy,dz);
+  if(!Number.isFinite(l)||l<=0)throw new RangeError('viewBasis direction must have finite positive length');
+  const f=[dx/l,dy/l,dz/l];
   let up=Math.abs(f[1])>.999?[0,0,-Math.sign(f[1])]:[0,1,0];
   const right=[up[1]*f[2]-up[2]*f[1],up[2]*f[0]-up[0]*f[2],up[0]*f[1]-up[1]*f[0]],rl=Math.hypot(...right);
   for(let i=0;i<3;i++)right[i]/=rl;

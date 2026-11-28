@@ -5,6 +5,7 @@ import {readSpeciesAssociationPacket,assertSpeciesAssociationContext,selectSpeci
 import {UNIVERSE_END_NS,type Ns} from './world-time.ts';
 import {SpeciesEvolutionPanel} from './species-evolution-panel.ts';
 import {SpeciesPlanetPresentationPanel} from './species-planet-presentation-panel.ts';
+import type {SpeciesPlanetPresentationSceneRequest} from './species-planet-presentation-panel.ts';
 import './species-association-panel.css';
 
 const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
@@ -33,6 +34,12 @@ export class SpeciesAssociationPanel {
   private lastDate:Ns|null=null;
   private anchor:HTMLElement|null=null;
   private observer:MutationObserver|null=null;
+  planetPresentation(context:SpeciesAssociationContext|null):SpeciesPlanetPresentationSceneRequest|null{return this.presentation.planetPresentation(context);}
+  ownsPlanetPresentationToken(token:string):boolean{return this.presentation.ownsPlanetPresentationToken(token);}
+  hidePlanetPresentation():void{this.presentation.hidePlanetPresentation();}
+  reportPlanetPresentation(token:string,status:'loading'|'shown'|'rejected',message?:string):void{this.presentation.reportPlanetPresentation(token,status,message);}
+  reportPlanetFocus(token:string,request:string|null,available:boolean,message:string,active=false):void{this.presentation.reportPlanetFocus(token,request,available,message,active);}
+  retirePlanetFocus(token?:string,request?:string):void{this.presentation.retirePlanetFocus(token,request);}
   constructor(){
     window.addEventListener('pagehide',()=>{
       const anchor=this.anchor;this.syncContext(null);

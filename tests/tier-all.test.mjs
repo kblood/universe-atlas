@@ -92,6 +92,10 @@ test('HARD: tier all classification equals failure-reporter + classify on the sa
       `--test-reporter=${url('failure-reporter.mjs')}`, `--test-reporter-destination=${join(root, 'reporter.txt')}`, 'tests/a.test.mjs'],
     {cwd: root, encoding: 'utf8', env: cleanEnv({ATLAS_TIER_RESULTS: rows, ATLAS_TEST_REPORT: report})});
     assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stdout, /^TODO tests\/a\.test\.mjs :: todo red$/m);
+    assert.match(r.stdout, /^FAIL tests\/a\.test\.mjs :: HARD: new red$/m);
+    assert.match(r.stdout, /^PASS tests\/a\.test\.mjs :: HARD: passes$/m);
+    assert.match(r.stdout, /^SKIP tests\/a\.test\.mjs :: skipped$/m);
     const tierRows = lines(rows), legacy = JSON.parse(readFileSync(report, 'utf8'));
     const a = classifyRows(tierRows, known), b = classify(legacy.failures, known);
     assert.deepEqual(a, b, 'identical matched / NEW / stale');

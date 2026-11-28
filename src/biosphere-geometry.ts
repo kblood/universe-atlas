@@ -56,7 +56,7 @@ class MeshBuilder {
     const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new Float32BufferAttribute(this.c, 3));
     g.computeVertexNormals(); g.computeBoundingBox();
     if (g.boundingBox) g.translate(0, -g.boundingBox.min.y, 0);
-    g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+    g.computeBoundingSphere(); return g;
   }
 }
 
@@ -95,12 +95,19 @@ function branchTree(b: MeshBuilder, t: Traits, r: Rng, spire: boolean) {
 function shrub(b: MeshBuilder, t: Traits, r: Rng) {
   const h = trait(t, 'heightM', .12, 25), w = h * trait(t, 'widthRatio', .12, 1.1), wood = colour(t.woodColor), leaf = colour(t.color);
   const stems = Math.min(18, Math.max(5, Math.round(trait(t, 'branchCount', 4, 24))));
+  const maxLeaves = 5, leaves = Math.round(1 + (trait(t, 'leafDensity', .1, 1) - .1) / .9 * (maxLeaves - 1));
   for (let i = 0; i < stems; i++) {
     const a = i * TAU / stems + (r() - .5) * .4, len = h * (.58 + r() * .35);
     const base = new Vector3((r() - .5) * .05, 0, (r() - .5) * .05), elbow = new Vector3(Math.cos(a) * w * (.16 + r() * .13), len * .45, Math.sin(a) * w * (.16 + r() * .13));
     const end = new Vector3(Math.cos(a) * w * (.36 + r() * .3), len, Math.sin(a) * w * (.36 + r() * .3));
     b.frustum(base, elbow, Math.max(.012, h * .025), .012, 5, wood); b.frustum(elbow, end, .014, .005, 5, wood);
-    for (let n = 0; n < 5; n++) { const d = end.clone().sub(elbow).normalize().add(new Vector3((r() - .5), (r() - .3) * .4, (r() - .5))).normalize(); b.leaf(end.clone().lerp(elbow, r() * .55), d, trait(t, 'leafLength', .025, .5), trait(t, 'leafWidth', .01, .22), leaf); }
+    // Consume every sample even for sparse shrubs so density never shifts the
+    // seeded stem structure or the positions of leaves retained at both values.
+    for (let n = 0; n < maxLeaves; n++) {
+      const d = end.clone().sub(elbow).normalize().add(new Vector3((r() - .5), (r() - .3) * .4, (r() - .5))).normalize();
+      const position = end.clone().lerp(elbow, r() * .55);
+      if (n < leaves) b.leaf(position, d, trait(t, 'leafLength', .025, .5), trait(t, 'leafWidth', .01, .22), leaf);
+    }
   }
 }
 
@@ -119,7 +126,7 @@ function quadruped(b: MeshBuilder, t: Traits, r: Rng) {
   const headL = bodyL * trait(t, 'headRatio', .1, .7), head = new Vector3(bodyL * .55, bodyY + h * .12, 0); b.frustum(new Vector3(bodyL * .42, bodyY + h * .08, 0), head, h * .13, h * .11, 7, dark); b.ellipsoid(head, new Vector3(headL * .55, h * .19, bodyW * .36), hide, 5, 8);
   const legX = [-bodyL * .32, bodyL * .32], legZ = [-bodyW * .33, bodyW * .33];
   for (const x of legX) for (const z of legZ) { const hip = new Vector3(x, bodyY - h * .12, z), knee = new Vector3(x + (r() - .5) * bodyL * .06, leg * .48, z + (r() - .5) * bodyW * .08), foot = new Vector3(x + bodyL * .05, .025, z); b.frustum(hip, knee, h * .065, h * .045, 6, dark); b.frustum(knee, foot, h * .047, h * .03, 6, dark); b.ellipsoid(new Vector3(foot.x + bodyL * .035, .035, foot.z), new Vector3(bodyL * .085, .035, bodyW * .095), dark, 3, 6); }
-  const tailRoot = new Vector3(-bodyL * .5, bodyY + h * .05, 0), tailEnd = tailRoot.clone().add(new Vector3(-bodyL * trait(t, 'tailLength', .05, .9), h * (.08 + r() * .18), 0)); b.frustum(tailRoot, tailEnd, h * .055, h * .016, 6, dark);
+  const tailRoot = new Vector3(-bodyL * .5, bodyY + h * .05, 0), tailEnd = tailRoot.clone().add(new Vector3(-trait(t, 'tailLength', 0, 1.8), h * (.08 + r() * .18), 0)); b.frustum(tailRoot, tailEnd, h * .055, h * .016, 6, dark);
   for (const z of [-bodyW * .18, bodyW * .18]) b.leaf(head.clone().add(new Vector3(-headL * .15, h * .18, z)), new Vector3(-.2, .95, z > 0 ? .25 : -.25), h * .22, bodyW * .1, dark);
 }
 

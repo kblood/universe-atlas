@@ -1,3 +1,6 @@
+import {dirname,join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
 /** Budget comparison and markdown summary for tests/desktop-perf.browser.mjs.
  * Budget rows are docs/desktop-perf-plan-2026-09-29.md (target machine,
  * 2560x1440, p95). Host values are converted to target-equivalent values:
@@ -75,25 +78,77 @@ export function gpuRows(attributions){
   return rows;
 }
 
+/** Completion is about configured run pairs, independent of timing budgets. */
+function runCompleteness(config,runs){
+  const reasons=[],pairs=new Map();
+  const conditions=Array.isArray(config.conditions)?config.conditions:[];
+  const validConditions=conditions.length>0&&conditions.every(c=>typeof c==='string'&&c.length>0)&&new Set(conditions).size===conditions.length;
+  const validRepeats=Number.isSafeInteger(config.repeats)&&config.repeats>0;
+  if(!validConditions)reasons.push('config.conditions must contain distinct nonempty condition names');
+  if(!validRepeats)reasons.push('config.repeats must be a positive integer');
+  if(!Array.isArray(runs))reasons.push('runs must be an array');
+  for(const [index,run] of (Array.isArray(runs)?runs:[]).entries()){
+    if(!run||typeof run!=='object'||Array.isArray(run)||typeof run.condition!=='string'||!run.condition.length||!Number.isSafeInteger(run.repeat)||run.repeat<1){
+      reasons.push(`malformed run ${index+1}: expected a condition name and positive integer repeat`);
+      continue;
+    }
+    if(!conditions.includes(run.condition)||!validRepeats||run.repeat>config.repeats){
+      reasons.push(`unexpected run ${run.condition} r${run.repeat}`);
+      continue;
+    }
+    if(!pairs.has(run.condition))pairs.set(run.condition,new Map());
+    const repeats=pairs.get(run.condition);
+    if(!repeats.has(run.repeat))repeats.set(run.repeat,[]);
+    repeats.get(run.repeat).push(run);
+  }
+  let successfulRuns=0;
+  const missing=(condition,start,end)=>reasons.push(start===end?`missing run ${condition} r${start}`:`missing runs ${condition} r${start}–r${end}`);
+  // Visit observed pairs only: saved JSON may declare an enormous repeat count.
+  if(validConditions&&validRepeats)for(const condition of conditions){
+    let nextRepeat=1;
+    const observed=[...(pairs.get(condition)??[])].sort(([a],[b])=>a-b);
+    for(const [repeat,matches] of observed){
+      if(repeat>nextRepeat)missing(condition,nextRepeat,repeat-1);
+      if(matches.length>1)reasons.push(`duplicate run ${condition} r${repeat} (${matches.length} entries)`);
+      if(matches.some(r=>r.failed))reasons.push(`run ${condition} r${repeat} failed`);
+      if(matches.length===1&&!matches[0].failed)successfulRuns++;
+      nextRepeat=repeat+1;
+    }
+    if(nextRepeat<=config.repeats)missing(condition,nextRepeat,config.repeats);
+  }
+  return {complete:reasons.length===0,expectedRuns:validConditions&&validRepeats?conditions.length*config.repeats:null,successfulRuns,reasons};
+}
+
 /** Aggregates a harness report in place: contention, budget tables, scenario
  * distribution, S0 load, S4 seek and S6 descent tables, verdicts. Pure over
  * report.json, so `node tests/helpers/perf-report.mjs <report.json>` re-renders. */
 export function aggregateReport(report){
   const config=report.config;
-  report.gpuBefore=report.runs[0]?.gpuBefore??null;
-  report.gpuBefore=report.runs[0]?.gpuBefore??null;
+  report.completeness=runCompleteness(config,report.runs);
+  const runs=(Array.isArray(report.runs)?report.runs:[]).filter(r=>r&&typeof r==='object'&&!Array.isArray(r));
+  report.gpuBefore=runs[0]?.gpuBefore??null;
+  report.gpuBefore=runs[0]?.gpuBefore??null;
   const reasons=new Set();
-  for(const r of report.runs){
-    for(const snap of [r.gpuBefore,r.gpuAfter])for(const c of snap?.contenders??[])reasons.add(`foreign GPU process ${c}`);
+  for(const r of runs){
+    for(const [phase,snap] of [['before',r.gpuBefore],['after',r.gpuAfter]]){
+      if(snap?.processError!=null)reasons.add(`GPU process inspection unavailable ${phase} run ${r.condition} r${r.repeat}: ${snap.processError}`);
+      if(snap?.gpuError!=null)reasons.add(`GPU state query unavailable ${phase} run ${r.condition} r${r.repeat}: ${snap.gpuError}`);
+      if(snap?.error!=null)reasons.add(`GPU snapshot unavailable ${phase} run ${r.condition} r${r.repeat}: ${snap.error}`);
+      for(const c of snap?.contenders??[])reasons.add(`foreign GPU process ${c}`);
+    }
     if((r.gpuBefore?.maxUtilizationPct??0)>15)reasons.add(`GPU ${r.gpuBefore.maxUtilizationPct}% busy before run ${r.condition} r${r.repeat}`);
-    if((r.cpuLoadBefore?.maxPct??0)>20)reasons.add(`host CPU ${r.cpuLoadBefore.maxPct}% busy before run ${r.condition} r${r.repeat} (other agents' CPU work)`);
+    const cpuMaxPct=r.cpuLoadBefore?.maxPct;
+    if(!Number.isFinite(cpuMaxPct)||cpuMaxPct<0||cpuMaxPct>100){
+      const detail=r.cpuLoadBefore?.error??r.cpuLoadBefore?.note;
+      reasons.add(`Host CPU load inspection unavailable before run ${r.condition} r${r.repeat}${detail!=null?`: ${detail}`:''}`);
+    }else if(cpuMaxPct>20)reasons.add(`host CPU ${r.cpuLoadBefore.maxPct}% busy before run ${r.condition} r${r.repeat} (other agents' CPU work)`);
     for(const b of r.gpuBefore?.userBrowsers??[])reasons.add(`user browser open (may hold WebGL/video): ${b.split(/[\\/]/).pop()}`);
     if(r.failed)reasons.add(`run ${r.condition} r${r.repeat} failed`);
   }
   if(config.allowDirty&&(report.build?.treeDirty||report.build?.dirty))reasons.add('dirty tree (development run)');
   report.contentionReasons=[...reasons];report.contended=reasons.size>0;
-  report.lockWaits=report.runs.map(r=>({condition:r.condition,repeat:r.repeat,waitedMs:r.lock?.waitedMs??null}));
-  report.errors=[...new Set(report.runs.flatMap(r=>r.errors))];
+  report.lockWaits=runs.map(r=>({condition:r.condition,repeat:r.repeat,waitedMs:r.lock?.waitedMs??null}));
+  report.errors=[...new Set(runs.flatMap(r=>r.errors))];
 
   const captureOf=(run,path)=>path.split('.').reduce((o,k)=>o?.[k],run.scenarios);
   const SCENARIO_CAPTURES=[['S1 ground paused','S1.groundPaused'],['S1 ground realtime','S1.groundRealtime'],['S1 100 m paused','S1.low100Paused'],
@@ -101,45 +156,53 @@ export function aggregateReport(report){
     ['S5 traverse out','S5.out'],['S5 traverse back','S5.back'],['S6 descent','S6.capture']];
   report.budget=[];report.scenarioTable=[];
   const cpuVerdicts=[];
-  for(const condition of config.conditions){
-    const runs=report.runs.filter(r=>r.condition===condition&&!r.failed);
+  for(const condition of Array.isArray(config.conditions)?config.conditions:[]){
+    const conditionRuns=runs.filter(r=>r.condition===condition&&!r.failed);
     for(const [title,path] of SCENARIO_CAPTURES){
-      const caps=runs.map(r=>captureOf(r,path)).filter(Boolean);if(!caps.length)continue;
+      const caps=conditionRuns.map(r=>captureOf(r,path)).filter(Boolean);
+      const cpuBudgetCapture=['S1.groundPaused','S1.low100Paused','S2.capture','S3.flight.capture','S3.walk.capture'].includes(path);
+      if(!caps.length){
+        if(cpuBudgetCapture&&config.scenarios.includes(path.split('.')[0]))cpuVerdicts.push('n/a');
+        continue;
+      }
       const m=key=>median(caps.map(c=>c.stats?.frameIntervalMs?.[key]??null));
       let signals='';
-      if(path.startsWith('S2'))signals=`origin changed: ${runs.map(r=>r.scenarios.S2?.originVersionChanged).join('/')}`;
+      if(path.startsWith('S2'))signals=`origin changed: ${conditionRuns.map(r=>r.scenarios?.S2?.originVersionChanged).join('/')}`;
       if(path==='S1.groundPaused')signals=`forest writes (sampled) ${caps.map(c=>c.forestWritesSampled.matrix+c.forestWritesSampled.color).join('/')}`;
-      if(path.startsWith('S3'))signals=`selection applies max ms ${runs.map(r=>captureOf(r,path.replace('.capture','.selectionApply'))?.maxMs?.toFixed?.(1)??'—').join('/')}`;
-      if(path==='S6.capture')signals=runs.map(r=>{const s=r.scenarios.S6?.signals,f=v=>v===null||v===undefined?'never':`${v.toFixed(0)} m`;return s?`first seen: forest ${f(s.forestFirstClearanceM)}, trees ${f(s.forestTreesFirstClearanceM)}, flora ${f(s.floraFirstClearanceM)}, fauna ${f(s.faunaFirstClearanceM)}, rocks ${f(s.rocksFirstClearanceM)}`:'—';}).join('; ');
+      if(path.startsWith('S3'))signals=`selection applies max ms ${conditionRuns.map(r=>captureOf(r,path.replace('.capture','.selectionApply'))?.maxMs?.toFixed?.(1)??'—').join('/')}`;
+      if(path==='S6.capture')signals=conditionRuns.map(r=>{const s=r.scenarios?.S6?.signals,f=v=>v===null||v===undefined?'never':`${v.toFixed(0)} m`;return s?`first seen: forest ${f(s.forestFirstClearanceM)}, trees ${f(s.forestTreesFirstClearanceM)}, flora ${f(s.floraFirstClearanceM)}, fauna ${f(s.faunaFirstClearanceM)}, rocks ${f(s.rocksFirstClearanceM)}`:'—';}).join('; ');
       report.scenarioTable.push({condition,scenario:title,p50:m('p50'),p95:m('p95'),p99:m('p99'),max:m('max'),
         cpuP95:median(caps.map(c=>c.stats?.['cpu/frameWorkMs']?.p95??null)),gpuP95:median(caps.map(c=>c.stats?.['gpu/framePassSumMs']?.p95??null)),
         over33:median(caps.map(c=>c.hitches?.over33??null)),over50:median(caps.map(c=>c.hitches?.over50??null)),longTasks:median(caps.map(c=>c.longTasks?.count??null)),signals});
-      if(['S1.groundPaused','S1.low100Paused','S2.capture','S3.flight.capture','S3.walk.capture'].includes(path)){
+      if(cpuBudgetCapture){
         const rows=cpuRows(caps,condition),total=cpuTotal(caps,condition);
         report.budget.push({kind:'cpu',title:`CPU — ${title} — ${condition}${condition==='native'?` (host ×${CPU_PROXY_RATE})`:' (CDP 1.7× throttle, direct)'}`,rows,total});
-        cpuVerdicts.push(...rows.map(r=>r.verdict),total.verdict);
+        cpuVerdicts.push(...rows.filter(r=>r.budget!==null).map(r=>r.verdict),total.verdict);
       }
     }
   }
   const gpuVerdicts=[];
-  const nativeRuns=report.runs.filter(r=>r.condition==='native'&&r.gpuAttribution);
+  const nativeRuns=runs.filter(r=>r.condition==='native'&&!r.failed&&r.gpuAttribution);
   for(const pose of ['low100','groundEye']){
     const attributions=nativeRuns.map(r=>r.gpuAttribution.find(a=>a.pose===pose)?.rows).filter(Boolean);
-    if(!attributions.length)continue;
+    if(!attributions.length){
+      if(config.conditions?.includes('native')&&config.scenarios.includes('S1'))gpuVerdicts.push('n/a');
+      continue;
+    }
     const rows=gpuRows(attributions);
     report.budget.push({kind:'gpu',title:`GPU ratio proxy — hide-one-system at frozen pose ${pose} (native, ×5.4)`,rows});
     gpuVerdicts.push(...rows.map(r=>r.verdict));
   }
-  report.coldLoad=report.runs.flatMap(r=>['cold','warm'].map(cache=>{const m=r.scenarios.S0?.[cache];return m?{condition:r.condition,repeat:r.repeat,cache,milestones:m,hitches10s:m.hitches10s,longTasks10s:m.longTasks10s}:null;}).filter(Boolean));
-  const agg=v=>v.includes('FAIL')?'FAIL':v.includes('PASS')?'PASS':'n/a';
+  report.coldLoad=runs.flatMap(r=>['cold','warm'].map(cache=>{const m=r.scenarios?.S0?.[cache];return m?{condition:r.condition,repeat:r.repeat,cache,milestones:m,hitches10s:m.hitches10s,longTasks10s:m.longTasks10s}:null;}).filter(Boolean));
+  const agg=v=>v.includes('FAIL')?'FAIL':!v.length||v.includes('n/a')?'n/a':'PASS';
   report.verdict={cpu:agg(cpuVerdicts),gpu:agg(gpuVerdicts)};
-  report.verdict.overall=`${report.verdict.cpu==='PASS'&&report.verdict.gpu==='PASS'?'PASS':'FAIL'}${report.contended?' (CONTENDED)':''}${config.short?' (SHORT windows)':''}`;
-  report.ok=report.runs.length>0&&report.runs.every(r=>!r.failed);
-  report.seekTable=report.runs.flatMap(r=>['inland','shore'].flatMap(site=>(r.scenarios.S4?.[site]?.steps??[]).map(st=>({condition:r.condition,repeat:r.repeat,site,step:st.label,
+  report.ok=report.completeness.complete;
+  report.verdict.overall=`${report.ok&&report.verdict.cpu==='PASS'&&report.verdict.gpu==='PASS'?'PASS':'FAIL'}${report.ok?'':' (INCOMPLETE)'}${report.contended?' (CONTENDED)':''}${config.short?' (SHORT windows)':''}`;
+  report.seekTable=runs.flatMap(r=>['inland','shore'].flatMap(site=>(r.scenarios?.S4?.[site]?.steps??[]).map(st=>({condition:r.condition,repeat:r.repeat,site,step:st.label,
     clearedMs:st.staleClearedMs,windowMs:st.windowMs??12000,staleMax:st.staleMax??Math.max(0,...(st.capture?.backlogSeries??[]).map(x=>x.staleWaterPatches??0)),
     staleAtEnd:st.staleAtEnd??st.capture?.backlogSeries?.at(-1)?.staleWaterPatches??null,peakReservedMiB:st.peakReservedCombinedBytes/2**20,budgetMiB:st.budgetBytes/2**20,
     withinBudget:st.withinBudget,over50:st.capture?.hitches?.over50??null,maxIntervalMs:st.capture?.hitches?.maxIntervalMs??null}))));
-  report.descentTable=report.runs.filter(r=>r.scenarios.S6?.signals).map(r=>({condition:r.condition,repeat:r.repeat,...r.scenarios.S6.signals,
+  report.descentTable=runs.filter(r=>r.scenarios?.S6?.signals).map(r=>({condition:r.condition,repeat:r.repeat,...r.scenarios.S6.signals,
     over50:r.scenarios.S6.capture?.hitches?.over50??null,maxIntervalMs:r.scenarios.S6.capture?.hitches?.maxIntervalMs??null}));
   return report;
 }
@@ -147,16 +210,18 @@ export function aggregateReport(report){
 export function markdownSummary(report){
   const L=[];
   const contended=report.contended;
+  const runs=(Array.isArray(report.runs)?report.runs:[]).filter(r=>r&&typeof r==='object'&&!Array.isArray(r));
   L.push(`# Desktop perf harness summary`,'');
+  if(report.completeness&&!report.completeness.complete)L.push(`- **INCOMPLETE — not acceptance evidence**: ${report.completeness.reasons.join('; ')}`);
   L.push(`- **${contended?'CONTENDED — not acceptance evidence':'Uncontended (no foreign GPU process detected)'}**${report.contentionReasons?.length?`: ${report.contentionReasons.join('; ')}`:''}`);
   L.push(`- Commit \`${report.build?.commit}\` (${report.build?.branch}), dirty: ${report.build?.dirty}, built ${report.build?.builtAt}`);
-  L.push(`- Browser: ${report.browser?.version} · WebGL: ${report.runs?.[0]?.webgl?.renderer??'?'} · crossOriginIsolated: ${report.runs?.map(r=>r.crossOriginIsolated).join('/')}`);
+  L.push(`- Browser: ${report.browser?.version} · WebGL: ${runs[0]?.webgl?.renderer??'?'} · crossOriginIsolated: ${runs.map(r=>r.crossOriginIsolated).join('/')}`);
   L.push(`- Host: ${report.host?.cpu?.model} (${report.host?.cpu?.logicalProcessors} logical), harness affinity ${report.host?.affinity?.mask} · GPU ${report.gpuBefore?.gpu?.name} driver ${report.gpuBefore?.gpu?.driver_version}, power limit ${report.gpuBefore?.gpu?.['power.limit']} W`);
   L.push(`- Viewport ${report.config.viewport.join('×')} DPR 1 · repeats ${report.config.repeats} · conditions ${report.config.conditions.join(', ')}`);
   if(report.lockWaits?.some(w=>w.waitedMs>0))L.push(`- GPU-lock waits before runs (not contention: the lock is exclusive while held): ${report.lockWaits.map(w=>`${w.condition} r${w.repeat} ${Math.round((w.waitedMs??0)/1000)} s`).join(', ')}`);
-  L.push(`- Host CPU load before runs (max of 3 s): ${report.runs?.map(r=>r.cpuLoadBefore?.maxPct??'?').join(', ')} % · GPU util before: ${report.runs?.map(r=>r.gpuBefore?.maxUtilizationPct??'?').join(', ')} %`);
-  L.push(`- GPU clock lock declared: ${report.config.gpuClockLock??'none'} · observed graphics clock p50 per run: ${report.runs?.map(r=>r.gpuSamples?.graphicsClockMHz?.p50??'?').join(', ')} MHz`);
-  const proxyRun=report.runs?.find(r=>r.condition==='cpu-proxy');
+  L.push(`- Host CPU load before runs (max of 3 s): ${runs.map(r=>r.cpuLoadBefore?.maxPct??'?').join(', ')} % · GPU util before: ${runs.map(r=>r.gpuBefore?.maxUtilizationPct??'?').join(', ')} %`);
+  L.push(`- GPU clock lock declared: ${report.config.gpuClockLock??'none'} · observed graphics clock p50 per run: ${runs.map(r=>r.gpuSamples?.graphicsClockMHz?.p50??'?').join(', ')} MHz`);
+  const proxyRun=runs.find(r=>r.condition==='cpu-proxy');
   const proxyMask=proxyRun?.browserAffinity?.find(b=>b.mask)?.mask??report.host?.affinity?.mask;
   L.push(`- CPU proxy: 9950X, CDP throttle ${CPU_PROXY_RATE}×, browser affinity ${proxyMask??'?'} (${proxyMask==='0xFFF'?'6C/12T proxy':'NOT the 0xFFF proxy mask'}; harness ${report.host?.affinity?.mask}) · native runs: all cores, CPU rows ×${CPU_PROXY_RATE} · GPU ratio proxy ×${GPU_RATIO} (bracket ${GPU_BRACKET.join('–')}×)`,'');
   if(report.verdict)L.push(`**Overall: ${report.verdict.overall}** (CPU ${report.verdict.cpu}, GPU ${report.verdict.gpu}${contended?', contended':''})`,'');
@@ -202,9 +267,8 @@ export function markdownSummary(report){
 }
 
 // CLI: re-aggregate a saved report.json and rewrite summary.md next to it.
-if(import.meta.url===`file:///${process.argv[1]?.replace(/\\/g,'/').replace(/^\//,'')}`){
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
   const {readFile,writeFile}=await import('node:fs/promises');
-  const {dirname,join}=await import('node:path');
   const file=process.argv[2];if(!file)throw new Error('usage: node tests/helpers/perf-report.mjs <report.json>');
   const report=aggregateReport(JSON.parse(await readFile(file,'utf8')));
   await writeFile(file,JSON.stringify(report,null,2));

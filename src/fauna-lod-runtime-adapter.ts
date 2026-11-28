@@ -10,6 +10,7 @@ import {FaunaBonePaletteWriter,faunaSkinnedGeometryKey} from './fauna-skinned-ba
 import {quadrupedPoseAt,createQuadrupedPoseWorkspace,quadrupedPoseAtInto,type QuadrupedPoseWorkspace,type QuadrupedPlan,type FaunaPathMember} from '#creature-kit/planet';
 import type {FaunaPackedRenderPayload} from './fauna-packed-worker-adapter.ts';
 import type {FaunaLodRuntimeAdapter,FaunaLodBuildJob,FaunaLodBuildResult,FaunaLodCandidate,FaunaLodTier} from './fauna-lod-controller.ts';
+const FAUNA_LOD_WORKER_TIMEOUT_MS=30_000;
 type Payload=FaunaPackedRenderPayload&{sourceDigest?:string|null};
 type Binding={id:string;key:string;geometryKey:string;tier:FaunaLodTier;plan:QuadrupedPlan;sourceDigest:string|null;
   palette:Float32Array;lastTime:number;lastActivity:unknown;lastGround:unknown;lastGroundRevision:number;lastBehaviour:unknown;poseBuilds:number;maxPenetration:number;maxReachError:number};
@@ -20,6 +21,7 @@ export function createFaunaLodRuntimePrototype(options:FaunaLodRuntimeOptions={}
   const storage=options.basisStorage??'float32',poseMode=options.poseMode??'into',appearanceVersion=storage==='float32'?FAUNA_PLANET_CRISP_RAW_VERSION:FAUNA_PLANET_CRISP_RAW_PACKED_VERSION;
   const presentation=options.presentation??'legacy-v4';
   if(presentation!=='legacy-v4'&&presentation!=='sculpted-v1')throw new Error('Unsupported LOD animal presentation');
+  if(poseMode!=='into'&&poseMode!=='canonical')throw new Error('Unsupported LOD pose mode');
   const bodyTag=presentation==='sculpted-v1'?'quadruped-body-sculpted-1':'quadruped-body4';
   const planVersion=presentation==='sculpted-v1'?'quadruped-body-sculpted-1':'quadruped-body-4';
   const sourceVersion=`creature-kit/${receipt.kit.version}/${receipt.kit.commit}/${bodyTag}/joint-qem2`;
@@ -31,7 +33,7 @@ export function createFaunaLodRuntimePrototype(options:FaunaLodRuntimeOptions={}
   const group=new THREE.Group();group.name='Opt-in actual-genome LOD';group.add(pools.close.group,pools.middle.group);
   const localZero=new THREE.Vector3();
   const bindings=new Map<string,PoseBinding>(),jobs=new Map<string,{tier:FaunaLodTier;genome:string}>(),writer=new FaunaBonePaletteWriter(),rows:{id:string;tier:string;genomeKey:string;sourceDigest:string|null;low:number;high:number;poseBuilds:number;maxPenetration:number;maxReachError:number}[]=[];
-  let disposed=false,activeWorker:Worker|null=null,activeReject:((reason:unknown)=>void)|null=null,activeCleanup:(()=>void)|null=null;
+  let disposed=false,activeWorker:Worker|null=null,activeCancel:((reason:unknown)=>void)|null=null;
   const workerFactory=options.workerFactory??(()=>new Worker(new URL('./fauna-lod-worker.ts',import.meta.url),{type:'module'}));
   const releaseBinding=(binding:Binding)=>{const pool=pools[binding.tier];pool.releaseAnimal(binding.id);pool.releaseGeometry(binding.geometryKey);};
   const profiledGround=new WeakMap<FaunaLodCandidate['ground'],FaunaLodCandidate['ground']>();
@@ -46,17 +48,41 @@ export function createFaunaLodRuntimePrototype(options:FaunaLodRuntimeOptions={}
     build(job:FaunaLodBuildJob,signal:AbortSignal):Promise<FaunaLodBuildResult>{
       if(disposed||activeWorker)return Promise.reject(new Error('Fauna worker unavailable or already active'));
       if(job.loadedSource&&job.loadedSource.plan.version!==planVersion)return Promise.reject(new Error('Loaded animal body presentation does not match the LOD provider'));
+      if(signal.aborted)return Promise.reject(new Error('Fauna worker cancelled'));
       jobs.set(job.key,{tier:job.tier,genome:JSON.stringify(job.genome)});
       return new Promise((resolve,reject)=>{
-        let worker:Worker;try{worker=workerFactory();}catch(error){jobs.delete(job.key);reject(error);return;}activeWorker=worker;activeReject=reject;
-        const finish=()=>{worker.terminate();if(activeWorker===worker){activeWorker=null;activeReject=null;activeCleanup=null;}signal.removeEventListener('abort',abort);};activeCleanup=finish;
-        const abort=()=>{finish();jobs.delete(job.key);reject(new Error('Fauna worker cancelled'));};signal.addEventListener('abort',abort,{once:true});if(signal.aborted){abort();return;}
-        worker.onmessage=({data})=>{if(data?.key!==job.key){finish();jobs.delete(job.key);reject(new Error('Fauna worker returned wrong job key'));return;}finish();if(data.error){jobs.delete(job.key);reject(new Error(data.error));return;}
-          const result=data.result;if(result?.payload)result.payload.sourceDigest=result.sourceDigest??null;if(!result?.accepted)jobs.delete(job.key);resolve(result);};
-        worker.onerror=event=>{event.preventDefault();finish();jobs.delete(job.key);reject(new Error(event.message||'Fauna worker failed'));};
-        worker.onmessageerror=()=>{finish();jobs.delete(job.key);reject(new Error('Fauna worker result decode failed'));};
-        const buffers=job.loadedSource?[...new Set([job.loadedSource.positions,job.loadedSource.normals,job.loadedSource.colors,job.loadedSource.skinIndex,job.loadedSource.skinWeight,job.loadedSource.index].map(a=>a.buffer))] as ArrayBuffer[]:[];
-        const dispatchStart=profile.start();try{worker.postMessage({job,basisStorage:storage,presentation,providerVersion:sourceVersion},buffers);}catch(error){finish();jobs.delete(job.key);reject(error);}finally{profile.end('workerDispatch',dispatchStart);}
+        let worker:Worker;try{worker=workerFactory();}catch(error){jobs.delete(job.key);reject(error);return;}
+        let settled=false,timer:ReturnType<typeof setTimeout>|undefined;
+        const settle=(succeeded:boolean,value:unknown)=>{
+          if(settled)return;
+          settled=true;
+          if(timer!==undefined){clearTimeout(timer);timer=undefined;}
+          signal.removeEventListener('abort',abort);
+          worker.onmessage=null;worker.onerror=null;worker.onmessageerror=null;
+          if(activeWorker===worker){activeWorker=null;activeCancel=null;}
+          try{worker.terminate();}catch(error){if(succeeded){jobs.delete(job.key);reject(error);return;}}
+          if(!succeeded){jobs.delete(job.key);reject(value);return;}
+          const result=value as FaunaLodBuildResult;if(!result?.accepted)jobs.delete(job.key);resolve(result);
+        };
+        const abort=()=>settle(false,new Error('Fauna worker cancelled'));
+        activeWorker=worker;activeCancel=reason=>settle(false,reason);
+        if(disposed){settle(false,new Error('Fauna runtime disposed'));return;}
+        signal.addEventListener('abort',abort,{once:true});if(signal.aborted){abort();return;}
+        timer=setTimeout(()=>settle(false,new Error('Fauna worker timed out after 30 seconds')),FAUNA_LOD_WORKER_TIMEOUT_MS);
+        worker.onmessage=({data})=>{
+          if(settled)return;
+          try{
+            if(data?.key!==job.key){settle(false,new Error('Fauna worker returned wrong job key'));return;}
+            if(data.error){settle(false,new Error(data.error));return;}
+            const result=data.result;if(result?.payload)result.payload.sourceDigest=result.sourceDigest??null;settle(true,result);
+          }catch(error){settle(false,error);}
+        };
+        worker.onerror=event=>{if(settled)return;event.preventDefault();settle(false,new Error(event.message||'Fauna worker failed'));};
+        worker.onmessageerror=()=>settle(false,new Error('Fauna worker result decode failed'));
+        try{
+          const buffers=job.loadedSource?[...new Set([job.loadedSource.positions,job.loadedSource.normals,job.loadedSource.colors,job.loadedSource.skinIndex,job.loadedSource.skinWeight,job.loadedSource.index].map(a=>a.buffer))] as ArrayBuffer[]:[];
+          const dispatchStart=profile.start();try{worker.postMessage({job,basisStorage:storage,presentation,providerVersion:sourceVersion},buffers);}finally{profile.end('workerDispatch',dispatchStart);}
+        }catch(error){settle(false,error);}
       });
     },
     adopt(id,key,result){
@@ -90,7 +116,7 @@ export function createFaunaLodRuntimePrototype(options:FaunaLodRuntimeOptions={}
     },
     endFrame(){const start=profile.start();pools.close.endFrame();pools.middle.endFrame();profile.end('stream',start);},
     reset(){for(const entry of bindings.values())releaseBinding(entry);bindings.clear();jobs.clear();rows.length=0;group.visible=true;},
-    dispose(){if(disposed)return;disposed=true;const reject=activeReject;activeCleanup?.();activeWorker=null;activeReject=null;reject?.(new Error('Fauna runtime disposed'));pools.close.dispose();pools.middle.dispose();bindings.clear();jobs.clear();rows.length=0;group.removeFromParent();},
+    dispose(){if(disposed)return;disposed=true;activeCancel?.(new Error('Fauna runtime disposed'));pools.close.dispose();pools.middle.dispose();bindings.clear();jobs.clear();rows.length=0;group.removeFromParent();},
     trace:()=>rows,
     diagnostics:()=>({profile:profile.snapshot(),disposed,workerActive:!!activeWorker,bindings:bindings.size,pendingJobs:jobs.size,basisStorage:storage,sourceVersion,appearanceVersion,nearHandoff:'hard-authoritative',poseVersion:poseMode==='into'?'canonical-quadrupedPoseAtInto':'canonical-quadrupedPoseAt',workerLifetime:'one-job-then-terminate',workerHeapBytes:null,
       close:pools.close.diagnostics(),middle:pools.middle.diagnostics(),paletteCacheCpuBytes:[...bindings.values()].reduce((n,b)=>n+b.palette.byteLength,0),

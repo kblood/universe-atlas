@@ -212,6 +212,7 @@ export async function runTier(tier, argv) {
   if (!TIERS.includes(tier)) throw new Error(`tier must be ${TIERS.join('|')}`);
   const flag = f => argv.includes(f), value = f => {const i = argv.indexOf(f);return i < 0 ? undefined : argv[i + 1];};
   const bail = !flag('--no-bail'), force = flag('--force'), resumeDir = value('--resume'), full = flag('--full');
+  if (flag('--resume') && (!resumeDir?.trim() || resumeDir.startsWith('--'))) throw new Error('--resume requires a run directory: --resume <run dir>');
   if (full && tier !== 'all') throw new Error('--full is a tier all option (test:full)');
   const label = full ? 'full' : tier;
   const lists = JSON.parse(readFileSync('tests/tiers.json', 'utf8'));

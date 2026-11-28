@@ -176,12 +176,12 @@ function sourceObservation(spatial:Row,resident:Row):Row|null {
  * derived here, then checked by the same reviewer used when reopening. */
 export async function createAtlasSettlementBinding(input:AtlasSettlementBindingAuthoring,
   context:AtlasSettlementBindingContext):Promise<AtlasSettlementBinding> {
-  const choice=copyAtlasSettlementJson(input) as AtlasSettlementBindingAuthoring;
+  const choice=structuredClone(input);
   // Snapshot before the first hash so a caller cannot change the supplied
   // generation while an asynchronous digest is pending.
   const snapshot={...context,authoring:JSON.parse(civilizationCanonicalJson(context.authoring)),
     spatial:JSON.parse(civilizationCanonicalJson(context.spatial)),
-    allocation:JSON.parse(civilizationCanonicalJson(context.allocation)),versions:copyAtlasSettlementJson(context.versions),
+    allocation:JSON.parse(civilizationCanonicalJson(context.allocation)),versions:structuredClone(context.versions),
     surfaceEvidence:null};
   const {authoring,spatial,allocation}=snapshot;
   reviewAtlasSettlementWorldVersions(snapshot.versions);

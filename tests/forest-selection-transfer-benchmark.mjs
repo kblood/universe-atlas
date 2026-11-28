@@ -14,8 +14,9 @@ if(!isMainThread){
 }else{
   const {createServer}=await import('vite');
   const vite=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false,ws:false},appType:'custom'});
-  const worker=new Worker(new URL(import.meta.url));
+  let worker,operationFailed=false;
   try{
+    worker=new Worker(new URL(import.meta.url));
     const {ForestSelectionCache}=await vite.ssrLoadModule('/src/forest-selection-cache.ts');
     const cache=new ForestSelectionCache('TRANSFER-BENCH',6000000,18);
     const cells=cache.select([1,1,1].map(x=>x/Math.sqrt(3)),750,4500),expected=JSON.stringify(cells);
@@ -31,5 +32,13 @@ if(!isMainThread){
     const stats=a=>{const sorted=[...a].sort((a,b)=>a-b);return {p50:sorted[Math.floor(sorted.length*.5)],p95:sorted[Math.floor(sorted.length*.95)],max:sorted.at(-1)};};
     const report={scope:'Node worker_threads response including worker pack and main decode, excluding selection; not browser/frame/GPU timing',node:process.version,cells:cells.length,transferBytes:cells.length*96,warmups:5,samples:25,roundTripMs:{objects:stats(samples.objects),packed:stats(samples.packed)},packMs:stats(packMs),decodeMs:stats(decodeMs),raw:samples,exactEquality:true};
     const out=process.env.ATLAS_RESULTS||'test-results/forest-selection-transfer';await mkdir(out,{recursive:true});await writeFile(`${out}/benchmark.json`,JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
-  }finally{await worker.terminate();await vite.close();}
+  }catch(error){operationFailed=true;throw error;}
+  finally{
+    let cleanupFailed=false,cleanupError;
+    try{if(worker)await worker.terminate();}
+    catch(error){cleanupFailed=true;cleanupError=error;}
+    try{await vite.close();}
+    catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+    if(!operationFailed&&cleanupFailed)throw cleanupError;
+  }
 }

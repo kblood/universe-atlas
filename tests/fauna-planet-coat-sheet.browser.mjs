@@ -37,6 +37,7 @@ function rmse(a, b) {
 const report = { url: url.href, output, browserArgs, startedAt: new Date().toISOString(), specimens: [], families: [], rmse: {}, errors: [] };
 await withGpuLock({ owner: 'fauna-planet-coat-sheet', retryMs: 15000, timeoutMs: 20 * 60 * 1000 }, async () => {
   const browser = await chromium.launch({ headless: true, args: browserArgs });
+  let operationFailed = false;
   try {
     const page = await browser.newPage({ viewport: { width: 1200, height: 820 } });
     page.on('pageerror', e => report.errors.push(e.message));
@@ -119,7 +120,13 @@ await withGpuLock({ owner: 'fauna-planet-coat-sheet', retryMs: 15000, timeoutMs:
     const families = [];
     for (const f of report.families) families.push(await tile(f.file, `${f.family} · ${f.growth} · ${f.coat ?? 'legacy coat'}`));
     report.sheets.push(await compose('Family overrides (first browser species, individual 2)', 4, families, 'sheet-families'));
-  } finally { await browser.close(); }
+  } catch (error) {
+    operationFailed = true;
+    throw error;
+  } finally {
+    try { await browser.close(); }
+    catch (error) { if (!operationFailed) throw error; }
+  }
 });
 report.finishedAt = new Date().toISOString();
 await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));

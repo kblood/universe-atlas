@@ -3,7 +3,7 @@ import {Vector3} from 'three';
 import type {Body, V3} from './catalog.ts';
 import {surfaceCellsWithin} from './surface-cell.ts';
 import {faunaHerdAt, toSeconds, type FaunaBiosphereGate} from './fauna-runtime.ts';
-import {prepareFlora, type FloraBiosphereGate, type FloraBiomeSample} from './flora-field.ts';
+import {prepareFlora, FLORA_KIND_NAMES, type FloraBiosphereGate, type FloraBiomeSample} from './flora-field.ts';
 import {populationCells, FOREST_CELL_M} from './planet-population.ts';
 import {temperateHabitat} from './surface-climate.ts';
 import {forestHabitat} from './forest-habitat.ts';
@@ -49,9 +49,10 @@ export function findLivingHabitat(input: LivingHabitatInput): LivingHabitatSite 
   if (!Number.isFinite(body.radiusM) || body.radiusM <= 0 ||
     !Number.isInteger(maxCandidates) || maxCandidates < 1 || maxCandidates > 32 ||
     !Number.isInteger(maxCells) || maxCells < 1 || maxCells > 200) throw new Error('Invalid living habitat bounds');
+  const kinds = floraGate.availableKinds ?? FLORA_KIND_NAMES;
   if (faunaGate.stage !== 'complex' || !faunaGate.species?.length || floraGate.stage !== 'complex' ||
-    !floraGate.availableKinds?.some(kind => kind !== 'tree')) return null;
-  if (input.requireTrees && (!temperateHabitat(body) || !floraGate.availableKinds?.includes('tree'))) return null;
+    !kinds.some(kind => kind !== 'tree')) return null;
+  if (input.requireTrees && (!temperateHabitat(body) || !kinds.includes('tree'))) return null;
   const trees = input.requireTrees ? forestHabitat(sample as ReturnType<typeof terrainSampler>,
     classify as ReturnType<typeof biomeClassifier>,body.radiusM,true) : null;
   const ranked = input.candidates.map((candidate,index) => ({...candidate,index}))

@@ -23,7 +23,7 @@ import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import {createServer as createNetServer} from 'node:net';
 import {execFileSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {browserArgs} from './browser-options.mjs';
@@ -46,8 +46,9 @@ function args(argv) {
     else if (k === '--port') a.port = Number(v());
     else throw new Error(`Unknown argument ${k}`);
   }
+  if (a.only !== null && a.only.length === 0) throw new Error('--only must include at least one specimen name or group');
   if (!a.label || !/^[\w.-]+$/.test(a.label)) throw new Error('--label <before|after|...> is required (letters, digits, . _ -)');
-  if (!Number.isInteger(a.port) || a.port < 1024) throw new Error('--port must be an integer >= 1024');
+  if (!Number.isInteger(a.port) || a.port < 1024 || a.port > 65535) throw new Error('--port must be an integer from 1024 to 65535');
   return a;
 }
 function defaultOut(label) {
@@ -70,6 +71,7 @@ const specimens = specFile.specimens.filter(s => wanted.includes(s.name) || want
 const missing = wanted.filter(w => !specFile.specimens.some(s => s.name === w || s.group === w));
 if (missing.length) throw new Error(`unknown specimen or group: ${missing.join(', ')}`);
 mkdirSync(out, {recursive: true});
+rmSync(join(out, 'report.json'), {force: true});
 if (!await portFree(opt.port)) throw new Error(`Port ${opt.port} is in use; pass --port <free port>`);
 const vite = await createServer({configFile: false, root: repo, logLevel: 'warn', appType: 'mpa',
   server: {host: '127.0.0.1', port: opt.port, strictPort: true, hmr: false, watch: null}});
@@ -77,7 +79,7 @@ const run = {schema: 'creature-lab-eye-review-run-1', label: opt.label, out, por
   commit: git('rev-parse', 'HEAD'), dirty: (git('status', '--porcelain') ?? '').length > 0, renderer: process.env.ATLAS_HARDWARE ? 'hardware' : 'swiftshader',
   holds: [], errors: [], perSpecimenMs: {}};
 const results = new Map();
-let failure = null;
+let failure, hasFailure = false;
 try {
   await vite.listen();
   const origin = `http://127.0.0.1:${opt.port}`;
@@ -92,8 +94,9 @@ try {
     batch++;
     await withGpuLock({owner: `creature-lab-eye-review-${opt.label}`, retryMs: 15000, timeoutMs: 45 * 60 * 1000}, async () => {
       const t0 = Date.now(), done = [];
-      const browser = await chromium.launch({headless: true, args: browserArgs});
+      let browser, batchFailure, batchFailed = false;
       try {
+        browser = await chromium.launch({headless: true, args: browserArgs});
         const page = await browser.newPage({viewport: {width: 1440, height: 1000}, deviceScaleFactor: 1});
         page.on('pageerror', e => run.errors.push(`pageerror: ${e.message}`));
         page.on('console', m => { if (m.type() === 'error') run.errors.push(`console: ${m.text()}`); });
@@ -150,19 +153,33 @@ try {
           done.push(`${spec.name}/${phase}`); lastUnit = Date.now() - s0; run.perSpecimenMs[`${spec.name}/${phase}`] = lastUnit;
           console.log(`[eye-review] ${spec.name}/${phase} ${lastUnit} ms (${shots.length} shots${eyesFrame ? '' : ', no eye frame'})`);
         }
+      } catch (error) {
+        batchFailure = error;
+        batchFailed = true;
       } finally {
-        await browser.close();
+        if (browser) {
+          try { await browser.close(); } catch (error) {
+            run.errors.push(`browser.close: ${String(error?.stack ?? error)}`);
+            if (!batchFailed) { batchFailure = error; batchFailed = true; }
+          }
+        }
         const heldMs = Date.now() - t0; run.holds.push({batch, heldMs, specimens: done.length});
         console.log(`[eye-review] batch ${batch}: ${done.length} specimens, GPU lock held ${heldMs} ms`);
       }
+      if (batchFailed) throw batchFailure;
     });
   }
-} catch (error) { failure = error; } finally { await vite.close(); }
+} catch (error) { failure = error; hasFailure = true; } finally {
+  try { await vite.close(); } catch (error) {
+    run.errors.push(`vite.close: ${String(error?.stack ?? error)}`);
+    if (!hasFailure) { failure = error; hasFailure = true; }
+  }
+}
 run.portFreeAfter = await portFree(opt.port);
 run.finishedAt = new Date().toISOString();
 run.maxHoldMs = Math.max(0, ...run.holds.map(h => h.heldMs));
 run.holdsWithinLimit = run.holds.every(h => h.heldMs <= HARD_HOLD_MS);
-if (!failure) {
+if (!hasFailure) {
   const magick = magickPath();
   for (const r of results.values()) {
     const tiles = r.shots.filter(f => !f.startsWith('menu-'));
@@ -175,9 +192,9 @@ if (!failure) {
   }
   writeFileSync(join(out, 'report.json'), JSON.stringify({schema: 'creature-lab-eye-review-1', label: opt.label, specimens: [...results.values()]}, null, 1) + '\n');
 }
-run.failure = failure ? String(failure.stack ?? failure) : null;
+run.failure = hasFailure ? String(failure?.stack ?? failure) : null;
 writeFileSync(join(out, 'run.json'), JSON.stringify(run, null, 1) + '\n');
 console.log(`[eye-review] ${results.size}/${specimens.length} specimens -> ${out}; max hold ${run.maxHoldMs} ms; port free after: ${run.portFreeAfter}; errors ${run.errors.length}`);
-if (failure) { console.error(failure); process.exit(1); }
+if (hasFailure) { console.error(failure); process.exit(1); }
 if (run.errors.length || !run.holdsWithinLimit || !run.portFreeAfter) process.exit(1);
 process.exit(0);

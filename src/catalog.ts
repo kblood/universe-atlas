@@ -937,9 +937,8 @@ export function orbitPosition(o: Orbit | null, time: OrbitTime = 0): V3 {
 }
 export function bodyPosition(b: Body, sys: StarSystem, time: OrbitTime = 0): V3 {
   const p = orbitPosition(b.orbit, time);
-  const parent = [...sys.stars, ...sys.planets].find(
-    (x) => x.id === b.parentId,
-  );
+  const parent = sys.stars.find((x) => x.id === b.parentId)
+    ?? sys.planets.find((x) => x.id === b.parentId);
   if (parent) {
     const v = orbitPosition(parent.orbit, time);
     return p.map((x, i) => x + v[i]) as V3;

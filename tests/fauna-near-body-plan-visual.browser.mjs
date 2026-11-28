@@ -14,6 +14,7 @@ const browser = await chromium.launch({ headless: true, args: browserArgs });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
 const errors = [];
 let phase = 'startup';
+let operationFailed = false;
 page.on('pageerror', error => errors.push(error.message));
 page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
 const waitFor = (predicate, timeout = 180000, arg) => page.waitForFunction(predicate, arg, { timeout });
@@ -270,12 +271,20 @@ try {
   await writeFile(`${out}/report.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {
-  await page.screenshot({ path: `${out}/failure.png` }).catch(() => {});
-  await writeFile(`${out}/failure.json`, JSON.stringify({ phase, failure: String(error), errors,
-    state: await page.evaluate(() => ({ state: window.__atlas?.state, travel: window.__atlas?.travel,
-      terrain: window.__atlas?.terrain?.tiles })).catch(() => null) }, null, 2));
+  operationFailed = true;
+  try { await page.screenshot({ path: `${out}/failure.png` }); } catch {}
+  let state = null;
+  try {
+    state = await page.evaluate(() => ({ state: window.__atlas?.state, travel: window.__atlas?.travel,
+      terrain: window.__atlas?.terrain?.tiles }));
+  } catch {}
+  try {
+    await writeFile(`${out}/failure.json`, JSON.stringify({ phase, failure: String(error), errors,
+      state }, null, 2));
+  } catch {}
   throw error;
 } finally {
-  await browser.close();
+  try { await browser.close(); }
+  catch (error) { if (!operationFailed) throw error; }
 }
 

@@ -89,11 +89,10 @@ export function densityOverview(g: Galaxy, count: number) {
       : 0;
     const light = spiral ? 0.22 + young * 1.8 : 0.8;
     const blue = young > 0.12 || (!core && !spiral && colorRandom() > 0.3);
-    const rgb = blue ? [0.46, 0.72, 1] : [1, 0.74, 0.45];
-    colors.set(
-      rgb.map((v) => v * light),
-      n * 3,
-    );
+    const colorOffset = n * 3;
+    colors[colorOffset] = (blue ? 0.46 : 1) * light;
+    colors[colorOffset + 1] = (blue ? 0.72 : 0.74) * light;
+    colors[colorOffset + 2] = (blue ? 1 : 0.45) * light;
     sizes[n] = spiral
       ? 0.55 + colorRandom() * 0.7 + young * 3.6
       : 1 + colorRandom() * 1.5;

@@ -13,19 +13,20 @@ const base=process.env.ATLAS_URL??'http://127.0.0.1:5196/';
 const out=resolve(process.env.ATLAS_RESULTS??join(candidate,'browser-tree-asset-review'));
 for(const path of [lod0,lod1])if(!await import('node:fs/promises').then(fs=>fs.stat(path).then(()=>true,()=>false)))throw new Error(`Requested tree candidate file does not exist: ${path}`);
 const width=2560,height=1440;
-const browser=await chromium.launch({headless:true,args:browserArgs});
-const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
 const errors=[],failedRequests=[];
-page.on('pageerror',error=>errors.push(error.message));
-page.on('console',message=>{if(message.type()==='error'&&!message.text().startsWith('[vite] failed to connect to websocket.'))errors.push(message.text());});
-page.on('requestfailed',request=>failedRequests.push(`${request.url()}: ${request.failure()?.errorText}`));
-await mkdir(out,{recursive:true});
-const waitFrames=frames=>page.evaluate(count=>new Promise(resolve=>{
-  let done=0;const tick=()=>{if(++done>=count)resolve();else requestAnimationFrame(tick);};requestAnimationFrame(tick);
-}),frames);
-const shot=async name=>page.screenshot({path:join(out,name),fullPage:false});
 let report={candidate,lod0,lod1,url:base,viewport:{width,height,deviceScaleFactor:1},hardwareEnabled:!!process.env.ATLAS_HARDWARE,errors,failedRequests,profiles:[],screenshots:[],limitations:['This browser lab is a standalone prototype, not game integration or headset acceptance.','GPU measurements cover the lab scene and include ground/shadows; they do not predict the game.']};
+let browser,hasPrimaryError=false;
 try{
+  browser=await chromium.launch({headless:true,args:browserArgs});
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+  page.on('pageerror',error=>errors.push(error.message));
+  page.on('console',message=>{if(message.type()==='error'&&!message.text().startsWith('[vite] failed to connect to websocket.'))errors.push(message.text());});
+  page.on('requestfailed',request=>failedRequests.push(`${request.url()}: ${request.failure()?.errorText}`));
+  await mkdir(out,{recursive:true});
+  const waitFrames=frames=>page.evaluate(count=>new Promise(resolve=>{
+    let done=0;const tick=()=>{if(++done>=count)resolve();else requestAnimationFrame(tick);};requestAnimationFrame(tick);
+  }),frames);
+  const shot=async name=>page.screenshot({path:join(out,name),fullPage:false});
   if(typeof page.routeWebSocket==='function')await page.routeWebSocket('**/*',socket=>socket.close());
   await page.goto(new URL('tree-asset-lab.html',base).href,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>!!window.__treeAssetLab,{timeout:30000});
@@ -102,13 +103,13 @@ try{
   report.batchContracts=batchContracts;
 
   const failedLoadRollback=await page.evaluate(async()=>{
-    const lab=window.__treeAssetLab,old=lab.family,scene=lab.scene,original=scene.add;
+    const lab=window.__treeAssetLab,old=lab.family,oldInputIdentifiers=lab.diagnostics().inputIdentifiers,scene=lab.scene,original=scene.add;
     const inputs=[document.querySelector('#lod0-file').files[0],document.querySelector('#lod1-file').files[0]],buffers=await Promise.all(inputs.map(file=>file.arrayBuffer()));
     scene.add=function(){throw new Error('injected scene attachment failure');};let rejected=false;
     try{await lab.load(buffers);}catch{rejected=true;}finally{scene.add=original;}
-    return {rejected,oldFamilyPreserved:lab.family===old,ready:lab.diagnostics().ready,loading:lab.diagnostics().loading};
+    return {rejected,oldFamilyPreserved:lab.family===old,oldInputIdentifiersPreserved:JSON.stringify(lab.diagnostics().inputIdentifiers)===JSON.stringify(oldInputIdentifiers),ready:lab.diagnostics().ready,loading:lab.diagnostics().loading};
   });
-  assert.deepEqual(failedLoadRollback,{rejected:true,oldFamilyPreserved:true,ready:true,loading:false});report.failedLoadRollback=failedLoadRollback;
+  assert.deepEqual(failedLoadRollback,{rejected:true,oldFamilyPreserved:true,oldInputIdentifiersPreserved:true,ready:true,loading:false});report.failedLoadRollback=failedLoadRollback;
 
   const pointShadow=await page.evaluate(async()=>{
     const lab=window.__treeAssetLab,THREE=await import(new URL('/node_modules/three/build/three.module.js',location.href).href);
@@ -149,7 +150,12 @@ try{
   report.errors=errors;report.failedRequests=failedRequests;
   await writeFile(join(out,'report.json'),JSON.stringify(report,null,2)+'\n');
 }catch(error){
-  report.errors=errors;report.failedRequests=failedRequests;report.failure=String(error);
-  await writeFile(join(out,'report.json'),JSON.stringify(report,null,2)+'\n');
+  hasPrimaryError=true;
+  try{
+    report.errors=errors;report.failedRequests=failedRequests;report.failure=String(error);
+    await writeFile(join(out,'report.json'),JSON.stringify(report,null,2)+'\n');
+  }catch{}
   throw error;
-}finally{await browser.close();}
+}finally{
+  if(browser)try{await browser.close();}catch(error){if(!hasPrimaryError)throw error;}
+}

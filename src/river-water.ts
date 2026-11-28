@@ -202,7 +202,7 @@ export class RiverWater {
   }
   setDebug(debug:WaterDebug={}){
     const freeze=!!debug.freezeWater;
-    if(freeze&&!this.debug.freezeWater)this.frozenTime=this.chunks[0]?.material.uniforms.waterTime.value||this.frozenTime;
+    if(freeze&&!this.debug.freezeWater)this.frozenTime=this.chunks[0]?.material.uniforms.waterTime.value??this.frozenTime;
     this.debug={freezeWater:freeze,flat:!!debug.flat,depth:!!debug.depth};
     for(const c of this.chunks){c.material.uniforms.waterFlat.value=this.debug.flat?1:0;c.material.uniforms.waterDepthDebug.value=this.debug.depth?1:0;}
   }

@@ -18,6 +18,7 @@ const report={ok:false,id:sidecar.id,source:path.resolve(directory),textureRevie
   // Rigid planted soles should be exact; 0.1 mm only allows float32/export
   // rounding. This is a numerical check, not a perceptual realism tolerance.
   numericalToleranceM:1e-4};
+let operationFailed=false,operationError;
 try{
   const cases=[{},...FAUNA_TEMPLATE_CONTROLS.flatMap(id=>[sidecar.controls[id].min,1].map(value=>({[id]:value}))),{bodyCondition:1,legLength:1},{juvenile:1,legLength:-1,neckLength:1}];
   for(const controls of cases){
@@ -36,5 +37,13 @@ try{
   }
   for(const key of['maxContactErrorM','maxReachErrorM','maxStanceDriftM'])assert.ok(report[key]<=report.numericalToleranceM,`${key} ${report[key]}m`);
   assert.ok(report.minSoleHeightM>=-report.numericalToleranceM,`skinned soles below floor ${report.minSoleHeightM}m`);report.ok=true;
-}finally{template.dispose();await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');}
+}catch(error){operationFailed=true;operationError=error;report.ok=false;
+}finally{
+  let finalizationFailed=false,finalizationError;
+  const finalize=async action=>{try{await action();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}};
+  await finalize(()=>template.dispose());
+  await finalize(async()=>{await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');});
+  if(operationFailed)throw operationError;
+  if(finalizationFailed)throw finalizationError;
+}
 console.log(JSON.stringify({...report,samples:report.samples.length,report:path.resolve(reportPath)}));

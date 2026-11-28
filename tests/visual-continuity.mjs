@@ -8,7 +8,10 @@ const base=process.env.ATLAS_URL||'http://127.0.0.1:5186/';
 const out=process.env.ATLAS_RESULTS||'test-results/visual-continuity';
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:browserArgs});
-const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
+let page,operationFailed=false;
+try{
+const errors=[];
+page=await browser.newPage({viewport:{width:1440,height:1000}});
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const wait=fn=>page.waitForFunction(fn,null,{timeout:90000});
@@ -49,7 +52,6 @@ async function sample(name){
   assert.ok(pixels.peak>50&&pixels.area>0,`${name}: star must contribute visible pixels: ${JSON.stringify({target,pixels})}`);
   return {name,...target,...pixels};
 }
-try{
   await page.goto(base+'?seed=LETHRA-001');await ready();
   await page.evaluate(()=>{
     window.visualSamples=[];
@@ -106,5 +108,5 @@ try{
     preparedCatalogueBeforeEntry:true,continuation,samples,markerVisibility:markers,errors};
   await writeFile(out+'/report.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify(report));
-}catch(error){await page.screenshot({path:out+'/failure.png'});throw error;}
-finally{await browser.close();}
+}catch(error){operationFailed=true;try{await page?.screenshot({path:out+'/failure.png'});}catch{}throw error;}
+finally{try{await browser.close();}catch(error){if(!operationFailed)throw error;}}

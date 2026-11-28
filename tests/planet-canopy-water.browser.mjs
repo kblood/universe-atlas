@@ -9,6 +9,7 @@ const server=await createServer({configFile:false,root:process.cwd(),server:{hos
 await server.listen();const base=`http://127.0.0.1:${server.httpServer.address().port}`;
 const browser=await chromium.launch({headless:true,args:['--disable-gpu']});const page=await browser.newPage(),errors=[];
 page.on('pageerror',e=>errors.push(String(e)));
+let operationFailed=false;
 try{
   await page.route(`${base}/test`,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><title>Canopy water integration</title>'}));await page.goto(`${base}/test`);
   const result=await page.evaluate(async()=>{
@@ -46,5 +47,13 @@ try{
   const sourceHashes=Object.fromEntries(files.map(f=>[f,createHash('sha256').update(readFileSync(f)).digest('hex')]));
   const report={ok:true,scope:'Actual browser host and module Worker, 4.5 km fixture, no WebGL draw or dated-world visual claim',counterCaveat:'scheduledDirtyBytes and diagnostics.uploadBytes describe scheduled ranges; without GPU consumption, cold ranges accumulate and repeat. They are not transferred GPU bytes.',sourceHashes,...result,errors};
   await writeFile(`${out}/report.json`,JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
-}catch(e){await writeFile(`${out}/failure.json`,JSON.stringify({error:String(e),errors},null,2));throw e;}
-finally{await browser.close();await server.close();}
+}catch(e){
+  operationFailed=true;
+  try{await writeFile(`${out}/failure.json`,JSON.stringify({error:String(e),errors},null,2));}catch{}
+  throw e;
+}finally{
+  let cleanupFailed=false,cleanupError;
+  try{await browser.close();}catch(e){cleanupFailed=true;cleanupError=e;}
+  try{await server.close();}catch(e){if(!cleanupFailed){cleanupFailed=true;cleanupError=e;}}
+  if(!operationFailed&&cleanupFailed)throw cleanupError;
+}

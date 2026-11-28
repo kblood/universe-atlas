@@ -140,6 +140,7 @@ export function levelForLossOn(hyp: OceanHypsometry, lossFraction: number): numb
 
 /** Dated sea level for a body from the ocean-volume loss fraction. */
 export function levelForLoss(body: Body, lossFraction: number): number {
+  if (!(lossFraction > 0)) return 0;
   return levelForLossOn(oceanHypsometry(body), lossFraction);
 }
 
@@ -153,7 +154,10 @@ export function lossForLevel(body: Body, levelM: number): number {
 /** Hypsometry built from caller-supplied heights (any order). Used by tests
  * and planning scripts to run the same solver on a candidate seabed. */
 export function hypsometryFromHeights(values: ArrayLike<number>): OceanHypsometry {
-  const heights = Float64Array.from(values).sort(), n = heights.length, prefix = new Float64Array(n + 1);
+  const heights = Float64Array.from(values);
+  for (const height of heights) if (!Number.isFinite(height)) throw new Error('Ocean hypsometry heights must be finite');
+  heights.sort();
+  const n = heights.length, prefix = new Float64Array(n + 1);
   let below = 0;
   for (let i = 0; i < n; i++) { prefix[i + 1] = prefix[i] + heights[i]; if (heights[i] < 0) below = i + 1; }
   return {version: OCEAN_VOLUME_VERSION, heights, prefix, minHeightM: n ? heights[0] : 0,

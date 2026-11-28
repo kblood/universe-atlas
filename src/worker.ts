@@ -3,7 +3,6 @@ import { sectorView, galaxyClouds, systemContext } from "./context.ts";
 import { starMap, starChunk } from "./star-map.ts";
 import { planetSurface } from "./terrain.ts";
 import {surfaceSurvey} from './surface-survey.ts';
-import {findAnimalWorlds} from './animal-world-finder.ts';
 import {buildFaunaBodyLodChain} from './fauna-body-lod.ts';
 /** Derive from a cloned loaded body. Never return/transfer the source buffers. */
 function animalLods(args:any){
@@ -15,8 +14,6 @@ self.onmessage = ({ data }) => {
   try {
     const result =
       kind === 'fauna-derived-lods' ? animalLods(args)
-      : kind === 'animal-worlds' ? findAnimalWorlds({seed:args.seed,galaxy:args.galaxy,
-        refs:starMap(args.galaxy).refs,dateNs:BigInt(args.dateNs),versions:args.versions,startIndex:args.startIndex})
       : kind === 'surface-survey' ? surfaceSurvey(args.body) : kind === "space-chunk"
         ? starChunk(args.galaxy, args.coords)
         : kind === "universe-view"

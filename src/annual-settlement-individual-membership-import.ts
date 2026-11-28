@@ -36,7 +36,9 @@ export async function readAnnualSettlementIndividualMembership(input:Uint8Array,
  // The current annual transport's output ledger is the membership parent. Its
  // originalSources.ledger is the PREVIOUS child history and cannot substitute.
  if(!same(sources.annualCohortLedger,annual.document.ledger))fail('membership parent must equal complete current annual output ledger');closed(request.parents,['annualCohortRecordSha256'],'explicit annual child');const child=annual.selected,state=annual.active.find(row=>row.record.recordSha256===request.parents.annualCohortRecordSha256);
- if(child.recordSha256!==request.parents.annualCohortRecordSha256||state?.status!=='current-supplied-sources-only'||!same(request.sample,child.sample))fail('exact current independently reconstructed annual child/sample required');
+ if(child.recordSha256!==request.parents.annualCohortRecordSha256||!same(request.sample,child.sample))fail('exact current independently reconstructed annual child/sample required');
+ if(!state)throw new TypeError('Annual individual membership: exact current independently reconstructed annual child/sample required');
+ if(state.status!=='current-supplied-sources-only')fail('exact current independently reconstructed annual child/sample required');
  const parentHistories={speciesCompositionLedger:sources.speciesCompositionLedger,residentAllocationLedger:sources.residentAllocationLedger,annualCohortLedger:sources.annualCohortLedger};
  const ctx=await createAnnualMembershipContext(sources,Object.fromEntries(Object.keys(ANNUAL_MEMBERSHIP_SOURCE_LIMITS).map(role=>[role,pins[role]])),child,state);current();
  const prior=sources.ledger,ledger=document.ledger;if(prior.version!=='civ-annual-settlement-individual-membership-ledger-1'||ledger.version!==prior.version||!Array.isArray(prior.records)||!Array.isArray(ledger.records)||ledger.records.length!==prior.records.length+1||ledger.records.length>1024||!same(ledger.records.slice(0,-1),prior.records))fail('membership output must be exact prior ledger plus one append');

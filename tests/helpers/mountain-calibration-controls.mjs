@@ -25,6 +25,7 @@ function hash(i,j,k){let h=Math.imul(i,0x9e3779b1)^Math.imul(j,0x85ebca77)^Math.
 
 /** Steady-state stream-power ramp strip. Returns {h,nx,ny,s,L} with x = along (periodic), y = across. */
 export function steadyStateStrip({uplift='uniform',seed=1,sc=0,step=250,iters=40,noise=0.02}={}){
+  if(uplift!=='uniform'&&uplift!=='envelope')throw new Error('uplift must be exactly uniform or envelope');
   const s=step,nx=Math.round(L/s),ny=2*Math.round(34000/s)+1,N=nx*ny,yOf=j=>(j-(ny-1)/2)*s;
   const fixed=new Uint8Array(N),U=new Float64Array(N);
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i,y=Math.abs(yOf(j));fixed[k]=y>=W?1:0;

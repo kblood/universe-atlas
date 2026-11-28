@@ -95,10 +95,10 @@ class SourceSurface {
   query(part:number,x:number,y:number,z:number,result:Float64Array,majorBone:number):number{
     let best=Infinity,triangle=-1;const b=this.bounds;
     const boxDistance=(node:number)=>{const i=node*6;return Math.max(b[i]!-x,0,x-b[i+3]!)**2+Math.max(b[i+1]!-y,0,y-b[i+4]!)**2+Math.max(b[i+2]!-z,0,z-b[i+5]!)**2;};
-    const visit=(node:number)=>{
-      if(node<0||boxDistance(node)>best)return;
+    const visit=(node:number,distance?:number)=>{
+      if(node<0||(distance??boxDistance(node))>best)return;
       const left=this.left[node]!,right=this.right[node]!;
-      if(left>=0){if(boxDistance(left)<=boxDistance(right)){visit(left);visit(right);}else{visit(right);visit(left);}return;}
+      if(left>=0){const leftDistance=boxDistance(left),rightDistance=boxDistance(right);if(leftDistance<=rightDistance){visit(left,leftDistance);visit(right,rightDistance);}else{visit(right,rightDistance);visit(left,leftDistance);}return;}
       for(let i=this.start[node]!;i<this.start[node]!+this.count[node]!;i++){
         const t=this.order[i]!;if(!(this.triangleBones[t]!&(1<<majorBone)))continue;closest(this.source,t,x,y,z,this.scratch);
         if(this.scratch[6]!<best||this.scratch[6]===best&&t<triangle){best=this.scratch[6]!;triangle=t;result.set(this.scratch);}

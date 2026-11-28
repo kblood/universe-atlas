@@ -10,7 +10,7 @@ export const FAUNA_BODY_LOD_TARGETS=Object.freeze([1500,500,200]);
 export const FAUNA_BODY_LOD_SOURCE_TRIANGLE_LIMIT=60000;
 export const FAUNA_BODY_LOD_SOURCE_VERTEX_LIMIT=40000;
 const DEFAULT_OPTIONS=Object.freeze({});
-const DEFAULT_OPTIONS_KEY=JSON.stringify([FAUNA_BODY_LOD_TARGETS,true,.02,.05,.08,10,.3,null,null]);
+const DEFAULT_OPTIONS_KEY=JSON.stringify([FAUNA_BODY_LOD_TARGETS,true,.02,.05,.08,10,.3,null,null,null]);
 export interface FaunaBodyLodOptions {targets?:readonly number[];reducer?:ComposerLodOptions}
 export interface FaunaBodyLodLevel extends QuadrupedBodyData {
   index:Uint32Array;
@@ -33,7 +33,13 @@ function optionsKey(options:FaunaBodyLodOptions):string {
   if(o.symmetry!==undefined&&typeof o.symmetry!=='boolean')throw new Error('fauna body lod: symmetry must be boolean');
   for(const value of [o.colour,o.gloss,o.skin,o.boundary])if(value!==undefined&&(!Number.isFinite(value)||value<0))throw new Error('fauna body lod: finite non-negative reducer weights required');
   if(o.minFaceCosine!==undefined&&(!Number.isFinite(o.minFaceCosine)||o.minFaceCosine<0||o.minFaceCosine>1))throw new Error('fauna body lod: minFaceCosine must be in 0..1');
-  return JSON.stringify([targets,o.symmetry??true,o.colour??.02,o.gloss??.05,o.skin??.08,o.boundary??10,o.minFaceCosine??.3,o.protectedVertices?Array.from(o.protectedVertices):null,o.vertexImportance?Array.from(o.vertexImportance):null]);
+  const scale=o.deformationScale;let deformationScale:number[]|null=null;
+  if(scale!==undefined){
+    if(!(scale instanceof Float32Array))throw new Error('fauna body lod: deformationScale requires finite positive Float32Array values');
+    deformationScale=Array.from(scale);
+    if(deformationScale.some(value=>!Number.isFinite(value)||value<=0))throw new Error('fauna body lod: deformationScale requires finite positive Float32Array values');
+  }
+  return JSON.stringify([targets,o.symmetry??true,o.colour??.02,o.gloss??.05,o.skin??.08,o.boundary??10,o.minFaceCosine??.3,o.protectedVertices?Array.from(o.protectedVertices):null,o.vertexImportance?Array.from(o.vertexImportance):null,deformationScale]);
 }
 export function faunaBodyLodValidateSource(source:QuadrupedBodyData):void {
   const n=source.vertexCount,t=source.triangleCount;
@@ -76,11 +82,6 @@ export function faunaBodyLodSourceParts(source:QuadrupedBodyData):ComposerLodPar
   return parts;
 }
 const lowerBound=(a:Uint32Array,value:number)=>{let lo=0,hi=a.length;while(lo<hi){const mid=(lo+hi)>>>1;if(a[mid]!<value)lo=mid+1;else hi=mid;}return lo;};
-const takeBytes=(source:Uint8Array,vertices:Uint32Array,lanes:number)=>{
-  const out=new Uint8Array(vertices.length*lanes);
-  for(let i=0;i<vertices.length;i++)for(let k=0;k<lanes;k++)out[i*lanes+k]=source[vertices[i]!*lanes+k]!;
-  return out;
-};
 export function buildFaunaBodyLodChain(source:QuadrupedBodyData,options:FaunaBodyLodOptions=DEFAULT_OPTIONS):FaunaBodyLodChain{
   optionsKey(options);faunaBodyLodValidateSource(source);const parts=faunaBodyLodSourceParts(source);
   // Only scoring data is normalized; output copies original Uint8 bytes.
@@ -88,7 +89,12 @@ export function buildFaunaBodyLodChain(source:QuadrupedBodyData,options:FaunaBod
     colors:Float32Array.from(source.colors,x=>x/255),skinIndex:Uint16Array.from(source.skinIndex),skinWeight:Float32Array.from(source.skinWeight,x=>x/255),parts},options.targets??FAUNA_BODY_LOD_TARGETS,options.reducer);
   const appendageVertices=source.plan.appendages.reduce((n,a)=>n+(a.kind==='ear'?50:16),0),structuralStart=source.bodyVertexCount+appendageVertices;
   const levels=chain.levels.map(l=>{
-    const colors=takeBytes(source.colors,l.sourceVertex,3),skinIndex=takeBytes(source.skinIndex,l.sourceVertex,4),skinWeight=takeBytes(source.skinWeight,l.sourceVertex,4);
+    const colors=new Uint8Array(l.vertices*3),skinIndex=new Uint8Array(l.vertices*4),skinWeight=new Uint8Array(l.vertices*4);
+    for(let i=0;i<l.vertices;i++){
+      const vertex=l.sourceVertex[i]!,from3=vertex*3,to3=i*3,from4=vertex*4,to4=i*4;
+      for(let k=0;k<3;k++)colors[to3+k]=source.colors[from3+k]!;
+      for(let k=0;k<4;k++){skinIndex[to4+k]=source.skinIndex[from4+k]!;skinWeight[to4+k]=source.skinWeight[from4+k]!;}
+    }
     const target=l.target!;
     const faceFeatures=source.faceFeatures.map(f=>{
       const p=l.parts.find(p=>p.label===`${f.kind}/${f.side}`)!;

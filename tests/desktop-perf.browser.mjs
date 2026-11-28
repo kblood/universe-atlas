@@ -238,7 +238,7 @@ async function browserRun(condition,repeat){
       const result=await ev(([names,start])=>{
         const a=window.__atlas,d=a.renderProfile,now=performance.now();
         const tasks=window.__perfLongTasks.filter(([t])=>t>=start&&t<=now);
-        return {stats:d.statistics,hitches:d.hitches,gpuAvailable:d.gpuAvailable,skippedQueries:d.skippedQueries,disjointQueries:d.disjointQueries,expiredQueries:d.expiredQueries,
+        return {stats:d.statistics,hitches:d.hitches,gpuAvailable:d.gpuAvailable,skippedQueries:d.skippedQueries,disjointQueries:d.disjointQueries,expiredQueries:d.expiredQueries,invalidQueries:d.invalidQueries??null,
           samples:a.renderProfileSamples(names),longTasks:{count:tasks.length,maxMs:tasks.reduce((m,[,d])=>Math.max(m,d),0),totalMs:tasks.reduce((s,[,d])=>s+d,0)},durationMs:now-start};
       },[PERF_SERIES,t0]);
       const forestWrites=series.reduce((a,s)=>({matrix:a.matrix+(s.backlog?.forestMatrixWrites??0),color:a.color+(s.backlog?.forestColorWrites??0),coverage:a.coverage+(s.backlog?.forestCoverageWrites??0)}),{matrix:0,color:0,coverage:0});

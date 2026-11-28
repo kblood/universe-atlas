@@ -77,7 +77,7 @@ export function handoffInside(distanceM: number, inside: boolean, enterM = FAUNA
 /** Linear progress toward `target` (0 proxy, 1 rig) after `dtS`. `fadeS <= 0` is the former hard swap. */
 export function advanceHandoff(progress: number, target: 0 | 1, dtS: number, fadeS = FAUNA_HANDOFF_FADE_S): number {
   if (!(fadeS > 0)) return target;
-  const step = Math.max(0, dtS) / fadeS;
+  const step = Math.max(0, Number.isNaN(dtS) ? 0 : dtS) / fadeS;
   return target ? Math.min(1, progress + step) : Math.max(0, progress - step);
 }
 

@@ -19,6 +19,7 @@ const rows=[];
 for(let i=0;i<24;i++){
  const family=MORPHOLOGY_FAMILIES[i%MORPHOLOGY_FAMILIES.length],genome=realisticIndividualCreatureGenome(generateCreatureGenome(`renderer-profile/${i}`,['browser','runner','low-slung','long-neck'][i%4]),`individual/${i}`,i%4,i%3?'adult':'juvenile',family),definition=kit.planetComposerDefinition(genome,{individualId:`id/${i}`,speciesId:`species/${family}`}),source=kit.buildPlanetComposerSource(definition),skin=composerRenderSkin(source.skin);
  const texture=new THREE.DataTexture(new Float32Array(160*16),640,1),arena=new FaunaComposerMergedBatch({storage:'packed-1',maxActors:1,maxVertices:skin.positions.length/3,maxIndices:skin.index.length,maxBytes:16e6,bones:{value:texture}});
+ let operationFailed=false;
  try{arena.register('a',skin,0);const packed=arena.residentSkin('a',skin),proof=validatePackedComposerSkin(skin,packed),graph=source.graph,writer=new FaunaComposerPaletteWriter(graph),palette=new Float32Array(graph.bones.length*16);
   const soleVertices=new Map();
   for(const limb of graph.limbs.filter(l=>l.kind==='leg')){const bone=graph.bones[limb.bones.at(-1)],inverse=new THREE.Matrix4().compose(new THREE.Vector3().fromArray(bone.restPosition),new THREE.Quaternion().fromArray(bone.restQuaternion),new THREE.Vector3(1,1,1)).invert(),vertices=[];let minY=Infinity;
@@ -31,7 +32,12 @@ for(let i=0;i<24;i++){
   }
   assert.ok(stanceSoleSamples>0,`actual sole vertices ${family}`);assert.ok(swingContacts>0);assert.ok(maxDisplacementM<.0002);assert.ok(maxFootHeightChangeM<.00005);assert.ok(maxPackedStanceGapM<=maxBaselineStanceGapM+.00005);
   rows.push({id:`id/${i}`,family,bones:graph.bones.length,triangles:skin.index.length/3,stanceSoleSamples,swingContacts,maxDisplacementM,maxFootHeightChangeM,maxBaselineStanceGapM,maxPackedStanceGapM,proof});
- }finally{arena.dispose();texture.dispose();}
+ }catch(error){operationFailed=true;throw error;}finally{
+  let cleanupFailed=false,cleanupError;
+  try{arena.dispose();}catch(error){cleanupFailed=true;cleanupError=error;}
+  try{texture.dispose();}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+  if(!operationFailed&&cleanupFailed)throw cleanupError;
+ }
 }
 const report={sourceVersion:kit.PLANET_COMPOSER_SOURCE_VERSION,poseVersion:kit.PLANET_COMPOSER_POSE_VERSION,storage:'composer-arena-packed-1',rows,maxDisplacementM:Math.max(...rows.map(r=>r.maxDisplacementM)),maxFootHeightChangeM:Math.max(...rows.map(r=>r.maxFootHeightChangeM)),maxStanceGapM:Math.max(...rows.map(r=>r.maxPackedStanceGapM)),stanceSoleSamples:rows.reduce((n,r)=>n+r.stanceSoleSamples,0)};
 await mkdir(output,{recursive:true});await writeFile(output+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify({...report,rows:rows.length},null,2));

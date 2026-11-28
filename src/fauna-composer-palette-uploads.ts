@@ -13,6 +13,7 @@ export class ComposerPaletteUploads {
   private partial:boolean;
   private queued=0;
   private changedSinceFlush=false;
+  private disposed=false;
   uploadedBytes=0;
   uploadCount=0;
   readonly capacity:number;
@@ -24,12 +25,13 @@ export class ComposerPaletteUploads {
   private readonly onUploaded=()=>{
     this.uploadedBytes+=this.queued;this.uploadCount++;
     this.pending.fill(0);this.fullPending=false;this.queued=0;this.changedSinceFlush=false;
-    if(this.texture)this.priorUpdate?.(this.texture);
+    if(this.texture)this.priorUpdate?.call(this.texture,this.texture);
   };
   attach(texture:DataTexture):void{
-    this.detach();
+    if(this.disposed)throw new Error('Composer palette uploads are disposed');
     const image=texture.image as {width:number;height:number;data:Float32Array};
-    if(image.height!==this.capacity||image.data.length!==image.width*image.height*4)throw new Error('Invalid palette texture layout');
+    if(!Number.isSafeInteger(image.width)||image.width<=0||!(image.data instanceof Float32Array)||image.height!==this.capacity||image.data.length!==image.width*image.height*4)throw new Error('Invalid palette texture layout');
+    this.detach();
     this.texture=texture;this.rowStride=image.width*4;this.priorUpdate=texture.onUpdate;
     texture.onUpdate=this.onUploaded;texture.clearUpdateRanges();
     this.pending.fill(0);this.fullPending=true;this.queued=image.data.byteLength;this.changedSinceFlush=false;
@@ -67,5 +69,5 @@ export class ComposerPaletteUploads {
     if(this.texture){this.texture.clearUpdateRanges();if(this.texture.onUpdate===this.onUploaded)this.texture.onUpdate=this.priorUpdate;}
     this.texture=null;this.priorUpdate=null;this.pending.fill(0);this.queued=0;this.changedSinceFlush=false;
   }
-  dispose():void{this.detach();this.pending=new Uint8Array(0);this.ranges.length=0;}
+  dispose():void{if(this.disposed)return;this.disposed=true;this.detach();this.pending=new Uint8Array(0);this.ranges.length=0;}
 }

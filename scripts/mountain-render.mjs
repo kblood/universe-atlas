@@ -1,5 +1,5 @@
 // Node-only M1 integration. Run: node scripts/mountain-render.mjs layout
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync,rmSync,writeFileSync} from 'node:fs';
 import {performance} from 'node:perf_hooks';
 import {galaxies,sector,system,hash64,noise} from '../src/catalog.ts';
 import {RELIEF_CALIBRATION,reliefLayersSampler} from '../src/terrain.ts';
@@ -8,7 +8,8 @@ import {waterWorlds,fib} from '../tests/terrain-climate-fixtures.mjs';
 import {layoutMap,layoutCoherence,layoutDistanceAccuracy,layoutCurvature,coastSafety,judgeLayout,LAYOUT_THRESHOLDS} from '../tests/helpers/mountain-layout-metrics.mjs';
 import {writePng} from '../tests/helpers/mountain-metrics.mjs';
 
-if(process.argv[2]!=='layout')throw new Error('Usage: node scripts/mountain-render.mjs layout');
+if(!(process.argv.length===3&&process.argv[2]==='layout'))throw new Error('Usage: node scripts/mountain-render.mjs layout');
+const dir='test-results/mountains/M1';mkdirSync(dir,{recursive:true});rmSync(`${dir}/report.json`,{force:true});
 const start=performance.now(),worlds=waterWorlds(),refs=[];
 for(const g of galaxies('LETHRA-GOLDEN-001').slice(0,3))
   for(const c of [[266,0,0],[0,0,0],[-2,-1,-2],[12,-4,7]])refs.push(...sector(g,c).refs);
@@ -18,7 +19,6 @@ for(const type of [...new Set(all.map(b=>b.type))])pick.push(...all.filter(b=>b.
 const corpus=pick.filter(b=>!worlds.some(w=>w.id===b.id)).slice(0,60);
 if(corpus.length!==60)throw new Error('Corpus selection did not produce 60 bodies');
 const bodies=[...worlds,...corpus];
-const dir='test-results/mountains/M1';mkdirSync(dir,{recursive:true});
 const rows=[];
 let distanceAccuracy;
 console.log('World | R km | land % | belt % | >=.5 % | main % | large | min aspect | coherence | coast | build ms | result');

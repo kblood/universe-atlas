@@ -3,7 +3,7 @@
 // test-results/mountains/M3-r5/F/.
 //   node scripts/mountain-carving-f.mjs            acceptance + renders (exit 1 if a row fails)
 //   node scripts/mountain-carving-f.mjs --bench    cold / second-pass / resident-warm cost
-import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+import {mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {measureSites,judgeM3,hillshade,writePng,rasterFromArray,flowAccumulationD8,localMap,frame,q} from '../tests/helpers/mountain-metrics.mjs';
 import {R,SEED_BASE,SITES,rampArgs,rampSampler,candidateMetrics,coast,retention} from './mountain-render-carving.mjs';
@@ -33,15 +33,17 @@ function renderStrip(name,seed){
   writePng(new URL(name+'-strip-192km-hillshade.png',OUT),width,height,rgb);
 }
 async function acceptance(){
-  const t0=performance.now();
+  rmSync(new URL('report.json',OUT),{force:true});
+  const source=sourceSha(),t0=performance.now();
   console.log('F pooled');const pooled=candidateMetrics(carvingFM,'F',{renders:false}),perSeed=[];
   for(let i=0;i<SITES.length;i++){const r=candidateMetrics(carvingFM,'F-seed'+i,{sites:[SITES[i]],renders:false});
     perSeed.push({seed:SEED_BASE+i,site:i,rows:rows(r),coreSlopeP50:r.coreSlopeP50});console.log('F seed',SEED_BASE+i,JSON.stringify(rows(r)));}
   const safety=coast(carvingFM),proxy=retention(rampSampler(carvingFM)),envelopeRetention=retention(rampSampler(()=>0));
   for(const k of [0,3,6])renderSquare('F-seed'+k,SEED_BASE+k);
   renderStrip('F-seed0',SEED_BASE);renderStrip('F-seed5',SEED_BASE+5);
+  if(source!==sourceSha())throw new Error('Source changed during acceptance');
   const pass=pooled.rows.every(r=>r.pass)&&perSeed.every(s=>Object.values(s.rows).every(r=>r.pass))&&!safety.violations&&!safety.zeroOutsideViolations&&!safety.positiveCarving;
-  const result={class:'CONTRACT',version:MOUNTAIN_CARVING_VERSION,constants:MOUNTAIN_CARVING,sourceSha256:sourceSha(),
+  const result={class:'CONTRACT',version:MOUNTAIN_CARVING_VERSION,constants:MOUNTAIN_CARVING,sourceSha256:source,
     pooled:{rows:rows(pooled),coreSlopeP50:pooled.coreSlopeP50,wholeRasterOver30:pooled.wholeRasterOver30},perSeed,coast:safety,
     retention:{class:'INFO',note:'Point-sampled proxy omits production peak correction.',F:proxy,envelope:envelopeRetention},
     builds:carvingBuildStats.count,seconds:(performance.now()-t0)/1000,pass};
@@ -49,6 +51,7 @@ async function acceptance(){
   console.log('ACCEPTANCE '+(pass?'PASS':'BLOCKED'));if(!pass)process.exitCode=1;
 }
 async function bench(){
+  rmSync(new URL('benchmark.json',OUT),{force:true});
   const args=[],source=sourceSha();
   for(const {d} of SITES){const map=localMap(d,frame(d),R);for(let j=0;j<385;j++)for(let i=0;i<385;i++)args.push(rampArgs(map((i-192)*125,(j-192)*125)));}
   let checksum=0;

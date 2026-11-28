@@ -3,7 +3,8 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-const evidence = {node: process.version, baseline: 'f2f2c62', rounds: []};
+import {BASE} from './baseline.mjs';
+const evidence = {node: process.version, baseline: BASE, rounds: []};
 for (let round = 1; round <= 3; round++) {
   for (const tree of round % 2 ? ['base', 'wt'] : ['wt', 'base']) {
     for (const harness of ['h2-eco-class.mjs', 'h-niche.mjs', 'h-flora.mjs']) {

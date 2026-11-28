@@ -16,6 +16,7 @@ gltf.scene.updateMatrixWorld(true);
 const report={ok:false,source:path.resolve(directory),sourceSha256:createHash('sha256').update(bytes).digest('hex'),
   scope:'Final GLB four-influence L/R total hind-limb weights across every unique exported triangle edge, all skinned parts; bind geometry in metres.',
   limits:{hindOwnershipGradientPerM:5,floatTolerancePerM:.0001},edges:0,maximumNormalizationError:0,sides:Object.fromEntries(['L','R'].map(side=>[side,{maximumGradientPerM:0,maximumStifleGradientPerM:0,worst:null}]))};
+let operationFailed=false,operationError;
 try{
   gltf.scene.traverse(mesh=>{
     if(!mesh.isSkinnedMesh)return;
@@ -39,8 +40,15 @@ try{
     }
   });
   report.ok=report.edges>0&&report.maximumNormalizationError<1e-5&&Object.values(report.sides).every(s=>s.maximumGradientPerM<=report.limits.hindOwnershipGradientPerM+report.limits.floatTolerancePerM);
+}catch(error){operationFailed=true;operationError=error;report.ok=false;
 }finally{
-  const resources=new Set();gltf.scene.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of(Array.isArray(o.material)?o.material:o.material?[o.material]:[])){resources.add(m);for(const value of Object.values(m))if(value?.isTexture)resources.add(value);}});for(const value of resources)value.dispose();
-  await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
+  let finalizationFailed=false,finalizationError;
+  const finalize=async action=>{try{await action();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}};
+  const resources=new Set();
+  await finalize(()=>gltf.scene.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of(Array.isArray(o.material)?o.material:o.material?[o.material]:[])){resources.add(m);for(const value of Object.values(m))if(value?.isTexture)resources.add(value);}}));
+  for(const value of resources)await finalize(()=>value.dispose());
+  await finalize(async()=>{await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');});
+  if(operationFailed)throw operationError;
+  if(finalizationFailed)throw finalizationError;
 }
 console.log(JSON.stringify(report));assert.ok(report.ok,`Final exported ownership exceeds declared 5/m bound; see ${reportPath}`);

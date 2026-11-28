@@ -7,11 +7,13 @@ import {buildComposerSource, type ComposerSourceOptions} from './fauna-composer-
 import {createComposerCreature} from './fauna-composer.ts';
 import type {ComposerPoseOptions} from './fauna-composer-rig.ts';
 import {FAUNA_JUVENILE_COAT_VERSION} from './fauna-coat-juvenile.ts';
+import {parseUniqueJson} from './unique-json.ts';
 
 export {COMPOSER_BUILD_PHENOTYPE_VERSION, type ComposerBuildPhenotype} from './fauna-composer-phenotype.ts';
 export {measurePlanetComposerSource} from './planet-composer-measure.ts';
 export {PLANET_COMPOSER_IDENTITY_VERSION,planetComposerSourceIdentity,assertPlanetComposerSourceIdentity,type PlanetComposerSourceIdentity,type PlanetComposerSourceIdentityOptions} from './planet-composer-identity.ts';
 export const PLANET_COMPOSER_DEFINITION_VERSION = 'planet-composer-definition-1';
+export const PLANET_COMPOSER_DEFINITION_MAX_BYTES = 1024 * 1024;
 export const PLANET_COMPOSER_SOURCE_VERSION = 'planet-composer-source-2';
 export interface PlanetComposerIdentity {individualId?: string; speciesId?: string}
 export interface PlanetComposerDefinition {
@@ -106,18 +108,32 @@ export function planetComposerDefinition(input: CreatureGenome, identity: Planet
 /** Validate imported/edited definitions without losing source provenance or
  * rounding their phenotype to the authoring recipe's slider increments. */
 export function parsePlanetComposerDefinition(input: unknown): PlanetComposerDefinition {
-  const value = typeof input === 'string' ? JSON.parse(input) as PlanetComposerDefinition : input as PlanetComposerDefinition;
+  if (typeof input === 'string' && (input.length > PLANET_COMPOSER_DEFINITION_MAX_BYTES
+    || new TextEncoder().encode(input).byteLength > PLANET_COMPOSER_DEFINITION_MAX_BYTES)) {
+    throw new Error(`Planet Composer definition must be no larger than ${PLANET_COMPOSER_DEFINITION_MAX_BYTES} bytes`);
+  }
+  const value = typeof input === 'string' ? parseUniqueJson(input) as PlanetComposerDefinition : input as PlanetComposerDefinition;
   if (!value || value.schema !== PLANET_COMPOSER_DEFINITION_VERSION || value.kind !== 'planet-composer') throw new Error('Unsupported planet Composer definition');
   const genome = validGenome(value.genome), phenotype = cloneComposerBuildPhenotype(value.phenotype), normalized = normalizeComposerRecipe(value.recipe);
   if (!value.recipe || value.recipe.version !== 4 || COMPOSER_RECIPE_KEYS.some(k => normalized.recipe[k] !== value.recipe[k])) throw new Error('Planet Composer recipe is not canonical v4; normalize edits explicitly');
   assertComposerResolvedRecipe(normalized.recipe);
-  if (!value.ledger || value.ledger.growth !== 'already-resolved-no-additional-growth' || !Array.isArray(value.ledger.mappings)) throw new Error('Planet Composer definition is missing its mapping ledger');
+  const ledger=value.ledger,expectedLedger=planetComposerDefinition(genome).ledger;
+  if (!ledger||ledger.units!=='metres; radians for neckElevation; linear RGB for coat'||
+    ledger.sourceGenomeVersion!==genome.version||ledger.sourceAppearanceVersion!==(genome.appearance?.version??null)||
+    ledger.sourceMorphologyVersion!==(genome.morphology?.version??null)||ledger.family!==inheritedFaunaFamily(genome)||
+    ledger.growth!=='already-resolved-no-additional-growth'||
+    ledger.coat!==(genome.appearance?.version===FAUNA_APPEARANCE_VERSION?'resolved-coat-exact':'legacy-colours-mapped')||
+    !Array.isArray(ledger.mappings)||ledger.mappings.length===0||ledger.mappings.some(row=>typeof row!=='string'||!row.trim())||
+    JSON.stringify(ledger.mappings)!==JSON.stringify(expectedLedger.mappings)||
+    !Array.isArray(ledger.recipeControlAdjustments)||ledger.recipeControlAdjustments.some(row=>typeof row!=='string'||!row.trim())||
+    JSON.stringify(ledger.recipeControlAdjustments)!==JSON.stringify(expectedLedger.recipeControlAdjustments))
+    throw new Error('Planet Composer definition has a missing or inconsistent source mapping ledger');
   return frozen({...structuredClone(value), genome, phenotype, recipe: normalized.recipe});
 }
 const canonicalCache=new WeakMap<PlanetComposerDefinition,string>();
 function sortedJson(value:unknown):string{
   if(value===null||typeof value!=='object')return JSON.stringify(value);
-  if(Array.isArray(value))return '['+value.map(v=>sortedJson(v===undefined?null:v)).join(',')+']';
+  if(Array.isArray(value))return '['+Array.from(value,v=>sortedJson(v===undefined?null:v)).join(',')+']';
   return '{'+Object.keys(value).sort().filter(k=>(value as Record<string,unknown>)[k]!==undefined).map(k=>JSON.stringify(k)+':'+sortedJson((value as Record<string,unknown>)[k])).join(',')+'}';
 }
 const deeplyFrozen=(value:unknown):boolean=>!value||typeof value!=='object'||Object.isFrozen(value)&&Object.values(value).every(deeplyFrozen);

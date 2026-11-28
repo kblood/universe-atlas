@@ -43,9 +43,10 @@ type CaptureAttributes={position:THREE.BufferAttribute|THREE.InterleavedBufferAt
 export function forestFarAtlasSphere(geometries:readonly THREE.BufferGeometry[],variants:readonly ForestStructuralVariant[],
   cardScale:number,marginM=.05):ForestFarAtlasSphere{
   if(!(cardScale>=1)||!Number.isFinite(cardScale))throw new Error('Invalid capture card scale');
+  if(!Number.isFinite(marginM)||marginM<0)throw new Error('Invalid capture sphere margin');
   const H=L.referenceHeightM,members:(ForestStructuralVariant|null)[]=variants.length?[...variants]:[null];
   const sources:CaptureAttributes[]=geometries.map(g=>({position:g.getAttribute('position'),pivot:g.getAttribute('_leaf_pivot'),level:g.getAttribute('_branch_level')}));
-  const points:number[]=[];const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+  const points:number[]=[];let minY=Infinity,maxY=-Infinity;
   for(const variant of members)for(const s of sources){
     if(!s.position)throw new Error('Capture geometry has no positions');
     for(let i=0;i<s.position.count;i++){
@@ -59,13 +60,13 @@ export function forestFarAtlasSphere(geometries:readonly THREE.BufferGeometry[],
           r=[pivot[0]+(c*o[0]!+sn*o[2]!)*cardScale,pivot[1]+o[1]!*cardScale,pivot[2]+(-sn*o[0]!+c*o[2]!)*cardScale];
         }
       }else r=forestVariantPoint(variant,p,H);
-      points.push(...r);for(let k=0;k<3;k++){min[k]=Math.min(min[k]!,r[k]!);max[k]=Math.max(max[k]!,r[k]!);}
+      points.push(...r);minY=Math.min(minY,r[1]);maxY=Math.max(maxY,r[1]);
     }
   }
   if(!points.length)throw new Error('Capture geometry is empty');
   // Crowns are drawn around a vertical axis: keep the centre on the trunk so
   // yaw about the root never moves the capture centre.
-  const centerM:[number,number,number]=[0,(min[1]!+max[1]!)/2,0];let radiusM=0;
+  const centerM:[number,number,number]=[0,(minY+maxY)/2,0];let radiusM=0;
   for(let i=0;i<points.length;i+=3)radiusM=Math.max(radiusM,Math.hypot(points[i]!,points[i+1]!-centerM[1],points[i+2]!));
   return {centerM,radiusM:radiusM+marginM};
 }
@@ -182,7 +183,7 @@ export class ForestFarAtlas{
     const previousXr=renderer.xr.enabled,previousShadow=renderer.shadowMap.autoUpdate;
     try{
       renderer.xr.enabled=false;renderer.shadowMap.autoUpdate=false;renderer.autoClear=false;renderer.setClearColor(0x000000,0);
-      for(let n=0;n<maxViews&&this.nextView<this.views.length;n++)this.bakeView(renderer,this.views[this.nextView++]!);
+      for(let n=0;n<maxViews&&this.nextView<this.views.length;n++){this.bakeView(renderer,this.views[this.nextView]!);this.nextView++;}
       if(this.nextView>=this.views.length){this.state='ready';this.releaseBakeResources();}
     }catch(error){this.state='failed';this.error=String(error);this.releaseBakeResources();}
     finally{

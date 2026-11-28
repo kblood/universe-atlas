@@ -97,7 +97,12 @@ const LN2 = 0.6931471805599453;
  * every step is +, -, *, / and Math.floor.
  */
 export function detExp(x: number): number {
+  if (!Number.isFinite(x)) return x === -Infinity ? 0 : x;
   const k = Math.floor(x / LN2 + 0.5);
+  // Beyond these scale counts the result is certainly outside the useful
+  // Float64 range; avoid iterating an effectively unbounded number of times.
+  if (k > 2048) return Infinity;
+  if (k < -2048) return 0;
   const r = x - k * LN2;
   let term = 1,
     sum = 1;

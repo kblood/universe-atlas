@@ -15,10 +15,20 @@ import {writeFileSync,mkdirSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {dirname,resolve,join} from 'node:path';
 const argv=process.argv.slice(2);
-const arg=(k,def)=>{const i=argv.indexOf('--'+k);return i<0?def:argv[i+1];};
+const optionNames=new Set(['root','k','out']),options=new Map();
+for(let i=0;i<argv.length;i++){
+  const flag=argv[i];if(!flag.startsWith('--'))throw new Error(`Unexpected argument: ${flag}`);
+  const name=flag.slice(2);if(!optionNames.has(name))throw new Error(`Unknown option: ${flag}`);
+  if(options.has(name))throw new Error(`Duplicate option: ${flag}`);
+  const value=argv[i+1];if(value===undefined||value===''||value.startsWith('--'))throw new Error(`${flag} requires a value; prefix flag-like paths with ./`);
+  options.set(name,value);i++;
+}
+const arg=(k,def)=>options.has(k)?options.get(k):def;
 const here=dirname(fileURLToPath(import.meta.url));
 const ROOT=resolve(arg('root',join(here,'..')));
 const K=Number(arg('k',4));
+if(!Number.isSafeInteger(K)||K<1)throw new Error('--k must be a positive safe integer');
+const OUT=arg('out',null);
 const rep=await import(pathToFileURL(join(here,'lod-consistency-report.mjs')).href);
 const m=await rep.loadCheckout(ROOT);
 const q=(a,p)=>{const s=Float64Array.from(a).sort();return s[Math.floor(p*(s.length-1))];};
@@ -36,9 +46,10 @@ function classGrid(ts,cls,t,n,mode){const g=[];for(let y=0;y<=n;y++)for(let x=0;
   if(mode==='point'){g.push(at(x/n,y/n));continue;}
   const a={land:0,snow:0,forest:0};for(let j=0;j<K;j++)for(let i=0;i<K;i++){const o=at((x+(i+.5)/K-.5)/n,(y+(j+.5)/K-.5)/n);a.land+=o.land;a.snow+=o.snow;a.forest+=o.forest;}
   g.push({land:a.land/(K*K),snow:a.snow/(K*K),forest:a.forest/(K*K)});}return g;}
-const out={root:ROOT,k:K,worlds:{}};
+const out={root:ROOT,k:K,worlds:{},directionSelection:{}};
 for(const body of m.waterWorlds().filter(b=>b.name==='Maithea'||b.name==='Lethuris')){
   const ts=m.terrainSampler(body),cls=m.biomeClassifier(body),picks=rep.stratifiedEdgeDirections(ts,cls),dirs=Object.values(picks).flat();
+  out.directionSelection[body.name]=Object.fromEntries(Object.entries(picks).map(([className,directions])=>[className,{count:directions.length,directions:directions.map(direction=>[...direction])}]));
   out.worlds[body.name]={};
   for(const L of [6,8]){const row={};
     for(const mode of ['point','footprint']){const rgb=[];let land=0,snow=0,forest=0;
@@ -54,5 +65,5 @@ for(const body of m.waterWorlds().filter(b=>b.name==='Maithea'||b.name==='Lethur
           if((bilinear(pg,n,u,v,o=>o.forest)>.5)!==(c.forest>.5))forest++;}}
       row[mode]={rgbP50:r2(q(rgb,.5)),rgbP99:r2(q(rgb,.99)),snow:r2(100*snow/land),forest:r2(100*forest/land)};}
     out.worlds[body.name][`L${L}`]=row;console.error(body.name,L,JSON.stringify(row));}}
-const json=JSON.stringify(out,null,1);const o=arg('out',null);
+const json=JSON.stringify(out,null,1);const o=OUT;
 if(o){mkdirSync(dirname(resolve(o)),{recursive:true});writeFileSync(o,json);}else console.log(json);

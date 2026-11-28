@@ -23,10 +23,15 @@ function clipped(text: string, limit: number): string {
   if (text.length <= limit) return text;
   // Copy code units: sliced/concatenated strings may otherwise keep the entire
   // original (possibly definition-sized) source key alive in the JS engine.
-  const codes = new Uint16Array(limit), half = limit / 2;
-  for (let i = 0; i < half; i++) codes[i] = text.charCodeAt(i);
-  codes[half] = 0x2026;
-  for (let i = half + 1; i < limit; i++) codes[i] = text.charCodeAt(text.length - limit + i);
+  let prefixEnd = Math.floor(limit / 2), suffixStart = text.length - Math.floor((limit - 1) / 2);
+  const prefixLast = text.charCodeAt(prefixEnd - 1), prefixNext = text.charCodeAt(prefixEnd);
+  if (prefixLast >= 0xd800 && prefixLast <= 0xdbff && prefixNext >= 0xdc00 && prefixNext <= 0xdfff) prefixEnd--;
+  const suffixFirst = text.charCodeAt(suffixStart), suffixPrevious = text.charCodeAt(suffixStart - 1);
+  if (suffixFirst >= 0xdc00 && suffixFirst <= 0xdfff && suffixPrevious >= 0xd800 && suffixPrevious <= 0xdbff) suffixStart++;
+  const codes = new Uint16Array(prefixEnd + 1 + text.length - suffixStart);
+  for (let i = 0; i < prefixEnd; i++) codes[i] = text.charCodeAt(i);
+  codes[prefixEnd] = 0x2026;
+  for (let i = suffixStart; i < text.length; i++) codes[prefixEnd + 1 + i - suffixStart] = text.charCodeAt(i);
   return String.fromCharCode(...codes);
 }
 export class ComposerWorkerDiagnostics {
@@ -43,8 +48,10 @@ export class ComposerWorkerDiagnostics {
       this.jobs.push(job);
     }
     if (event.error !== undefined) job.error = clipped(event.error, limits.errorCharacters);
-    if (event.retry) job.retry = {...event.retry};
-    const {key: _key, jobId: _id, error: _error, retry: _retry, ...stage} = event;
+    if (event.retry) job.retry = {failedFrame: event.retry.failedFrame, currentFrame: event.retry.currentFrame};
+    const stage: Stage = {phase: event.phase, elapsedMs: event.elapsedMs,
+      ...(event.workerElapsedMs === undefined ? {} : {workerElapsedMs: event.workerElapsedMs}),
+      ...(event.failedPhase === undefined ? {} : {failedPhase: event.failedPhase})};
     if (job.stages.length === limits.stages) {
       job.droppedStages++;
       // Keep the initial phase and the latest/terminal observation on overflow.
@@ -60,7 +67,7 @@ export class ComposerWorkerDiagnostics {
       retainedTextBytes: textBytes, retainedJobs: this.jobs.length, retainedStages: stages,
       retainedFieldEstimateBytes: this.disposed ? 0 : 256 + textBytes + this.jobs.length * 512 + stages * 128,
       accounting: 'UTF-16 text and conservative record allowances; not measured JS heap', droppedJobs: this.droppedJobs,
-      jobs: this.jobs.map(j => ({...j, retry: j.retry ? {...j.retry} : undefined, stages: j.stages.map(s => ({...s}))}))};
+      jobs: this.jobs.map(j => ({...j, ...(j.retry ? {retry: {...j.retry}} : {}), stages: j.stages.map(s => ({...s}))}))};
   }
   dispose(): void {this.jobs.length = 0; this.disposed = true;}
 }

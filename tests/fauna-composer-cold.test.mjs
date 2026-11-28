@@ -34,7 +34,7 @@ test('rotating near/middle priorities retain each canonical far allocation and d
   provider:{build(job,signal){calls.push([job.key,job.tiers[0]]);if(job.key==='cold')return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{aborted=true;reject(new Error('cancelled'));},{once:true}));return Promise.resolve(result(job));}},pose:g=>poseComposer(g,'idle',0)});
  const candidates=Array.from({length:12},(_,i)=>candidate(`animal-${i}`));
  try{
-  await settle(r,candidates);const baseline=r.ownedBytes,original=new Map(candidates.map(c=>[c.id,{far:r.entries.get(c.id).levels.far,definition:r.entries.get(c.id).definition,pose:r.poseOf(c.id),positions:r.snapshotOf(c.id).skin.positions}]));
+  await settle(r,candidates);const sourceKeyBytes=()=>((r.frameSourceKeys.size+r.priorSourceKeys.size)*64),baseline=r.ownedBytes-sourceKeyBytes(),original=new Map(candidates.map(c=>[c.id,{far:r.entries.get(c.id).levels.far,definition:r.entries.get(c.id).definition,pose:r.poseOf(c.id),positions:r.snapshotOf(c.id).skin.positions}]));
   for(let round=0;round<4;round++){
    const ordered=candidates.map((_,i)=>candidates[(i+round*3)%12]).map((c,i)=>({...c,distanceM:i<2?5:i<4?70:300}));await settle(r,ordered);
    const d=r.diagnostics();assert.equal(d.actors.filter(a=>a.tier==='near').length,2);assert.equal(d.mergedTiers.middle.actors,2);assert.equal(d.mergedTiers.far.actors,8);assert.equal(d.mergedTiers.far.records,12);
@@ -44,10 +44,42 @@ test('rotating near/middle priorities retain each canonical far allocation and d
    if(round===3){r.update([...ordered,candidate('cold')]);assert.equal(r.diagnostics().running,'cold');}
    r.update(list);assert.equal(r.diagnostics().active,12);assert.ok(r.diagnostics().actors.every(a=>a.tier==='far'));assert.equal(r.diagnostics().mergedTiers.middle.records,0);
    for(const c of candidates){const before=original.get(c.id),e=r.entries.get(c.id);assert.equal(e.levels.far,before.far);assert.equal(e.definition,before.definition);assert.equal(r.poseOf(c.id),before.pose);assert.equal(e.batches.near,undefined);assert.deepEqual(r.snapshotOf(c.id).skin.positions,before.positions);}
-   assert.equal(r.ownedBytes,baseline,'demotion releases all nearer ownership');assert.equal(calls.filter(([key,tier])=>tier==='far'&&key!=='cold').length,12);
+   assert.equal(r.ownedBytes-sourceKeyBytes(),baseline,'demotion releases all nearer ownership after separating live current/prior source-key bookkeeping');assert.equal(calls.filter(([key,tier])=>tier==='far'&&key!=='cold').length,12);
   }
   r.setContext('other');await tick();assert.ok(aborted);assert.equal(r.entries.size,0);assert.equal(r.mergedBindings.size,0);assert.equal(r.levelOwners.size,0);assert.ok(Object.values(r.diagnostics().mergedTiers).every(t=>!t.records&&!t.copying));
  }finally{r.dispose();}assert.equal(gl.inspect().buffers,0);
+});
+
+test('background suspension aborts a pending Planet Composer build and retries without dropping completed sources',async()=>{
+ const calls=[],signals=[],cachedCandidate=candidate('cached'),pendingCandidate=candidate('pending');
+ let pendingAttempt=0;
+ const provider={build(job,signal){
+  calls.push(job.key);signals.push(signal);
+  if(job.key==='pending'&&pendingAttempt++===0)return new Promise((resolve,reject)=>
+   signal.addEventListener('abort',()=>reject(new Error('suspended')), {once:true}));
+  return Promise.resolve(result(job));
+ }};
+ const r=new FaunaComposerRenderer({provider,pose:g=>poseComposer(g,'idle',0),capacity:2,maxSources:2,maxBytes:40e6});
+ const candidates=[cachedCandidate,pendingCandidate];
+ try{
+  for(let i=0;i<100&&!calls.includes('pending');i++){r.update(candidates);await tick();}
+  assert.deepEqual(calls,['cached','pending'],'the second source is pending after the first is retained');
+  const cachedEntry=r.entries.get('cached');assert.ok(cachedEntry,'the first source is fully resident before suspension');
+  r.setSuspended(true);
+  assert.equal(r.diagnostics().suspended,true,'the renderer reports its suspended lifecycle state');
+  assert.equal(signals[1].aborted,true,'hiding the page cancels the active worker request');
+  await tick();
+  for(let i=0;i<4;i++){r.update(candidates);await tick();}
+  assert.deepEqual(calls,['cached','pending'],'suspended updates do not start replacement worker jobs');
+  assert.equal(r.entries.get('cached'),cachedEntry,'suspension retains completed resident source data');
+  r.setSuspended(false);
+  assert.equal(r.diagnostics().suspended,false,'resuming restores worker admission');
+  for(let i=0;i<100&&calls.filter(key=>key==='pending').length<2;i++){r.update(candidates);await tick();}
+  await settle(r,candidates);
+  assert.deepEqual(calls,['cached','pending','pending'],'resuming retries only the unfinished source');
+  assert.equal(r.entries.get('cached'),cachedEntry,'retry reuses the retained source instead of rebuilding it');
+  assert.equal(r.entries.has('pending'),true,'the fresh worker can finish the suspended request');
+ }finally{r.dispose();}
 });
 
 test('a full middle arena cannot evict an unrelated out-of-view far source',async()=>{
@@ -225,6 +257,78 @@ test('persistent worker performs strict checks once per job, reuses startup, and
     assert.equal(created,2);assert.equal(terminated,2,'default retires each completed worker');
   }finally{recycled.dispose();}
   assert.throws(()=>createFaunaComposerWorkerProvider(()=>new FakeWorker(),30000,{maxJobsPerWorker:0}),/reuse cap/);
+});
+
+test('a cancelled planet-composer worker cannot publish late progress or contaminate the fresh job',async()=>{
+ const workers=[],trace=new ComposerWorkerDiagnostics();
+ class FakeWorker{
+  constructor(){
+   this.scope={onmessage:null,postMessage:message=>queueMicrotask(()=>this.onmessage?.({data:structuredClone(message)}))};
+   installFaunaComposerSourceWorker(this.scope,()=>structuredClone(source));
+  }
+  postMessage({job}){
+   this.job=job;
+   if(workers.indexOf(this)>0)queueMicrotask(()=>this.scope.onmessage({data:{job}}));
+  }
+  terminate(){this.terminated=true;}
+ }
+ const provider=createFaunaComposerWorkerProvider(()=>{const worker=new FakeWorker();workers.push(worker);return worker;},30000,
+  {maxJobsPerWorker:4,onProgress:trace.record});
+ try{
+  const preCancelled=new AbortController();preCancelled.abort();
+  await assert.rejects(provider.build({key:'never-started',definition:{id:'never-started'},tiers:['far']},preCancelled.signal),/cancelled/);
+  assert.equal(workers.length,0,'an already-aborted date request never creates its worker');
+
+  const controller=new AbortController(),stale=provider.build(
+   {key:'old-date',definition:{id:'old-date'},tiers:['far']},controller.signal);
+  const oldWorker=workers[0],lateHandler=oldWorker.onmessage;
+  assert.equal(oldWorker.job.key,'old-date');
+  controller.abort();
+  await assert.rejects(stale,/cancelled/);
+  assert.equal(oldWorker.terminated,true,'date cancellation retires the worker with its old source request');
+  const oldTrace=()=>trace.snapshot().jobs.find(job=>job.key==='old-date');
+  const cancelledStages=oldTrace().stages.map(stage=>stage.phase);
+  assert.deepEqual(cancelledStages,['startup','cancelled']);
+  await lateHandler({data:{type:'progress',key:'old-date',phase:'built',elapsedMs:5}});
+  assert.deepEqual(oldTrace().stages.map(stage=>stage.phase),cancelledStages,
+   'a queued callback from the old worker cannot append progress after cancellation');
+
+  const fresh=await provider.build({key:'new-date',definition:{id:'new-date'},tiers:['near'],loadedSource:source},new AbortController().signal);
+  assert.equal(fresh.key,'new-date');
+  assert.equal(isVerifiedComposerBuild(fresh),true,'the fresh date receives its independently verified result');
+  assert.equal(workers.length,2,'the next date uses a fresh worker after cancellation');
+  assert.ok(trace.snapshot().jobs.find(job=>job.key==='new-date').stages.some(stage=>stage.phase==='complete'));
+ }finally{provider.dispose();}
+ assert.equal(workers[0].terminated,true);
+ assert.equal(workers[1].terminated,true);
+});
+
+test('throwing diagnostic observers cannot strand worker failure or cancellation outcomes',async()=>{
+ const workers=[];
+ class FakeWorker{
+  postMessage(){}
+  terminate(){this.terminated=true;}
+ }
+ const provider=createFaunaComposerWorkerProvider(()=>{const worker=new FakeWorker();workers.push(worker);return worker;},30000,
+  {onProgress:progress=>{if(progress.phase==='failure'||progress.phase==='cancelled')throw new Error('diagnostic observer failed');}});
+ try{
+  const failed=provider.build({key:'bad-result'},new AbortController().signal).then(
+   value=>({ok:true,value}),error=>({ok:false,error}));
+  const failureWorker=workers[0];assert.equal(typeof failureWorker.onmessage,'function');
+  await failureWorker.onmessage({data:{key:'bad-result',error:'fixture worker failure'}});
+  const failure=await failed;
+  assert.equal(failure.ok,false);assert.match(failure.error.message,/fixture worker failure/);
+  assert.equal(failureWorker.terminated,true,'the failed worker is still retired when diagnostics throw');
+
+  const controller=new AbortController();
+  const cancelled=provider.build({key:'cancelled-job'},controller.signal).then(
+   value=>({ok:true,value}),error=>({ok:false,error}));
+  const cancelledWorker=workers[1];assert.equal(typeof cancelledWorker.onmessage,'function');
+  controller.abort();
+  const cancellation=await cancelled;
+  assert.equal(cancellation.ok,false);assert.match(cancellation.error.message,/cancelled/);
+  assert.equal(cancelledWorker.terminated,true,'the cancelled worker is still retired when diagnostics throw');
+ }finally{provider.dispose();}
 });
 
 test('the unchanged 30s deadline reports the exact last worker phase and renderer-supplied retry frames', async t => {

@@ -5,7 +5,10 @@ import type {BufferAttribute} from 'three';
 export class InstanceUpdateRanges {
   private ranges:{start:number;end:number}[]=[];
   include(index:number,components:number){
-    this.merge(index*components,(index+1)*components);
+    if(!Number.isSafeInteger(index)||index<0||!Number.isSafeInteger(components)||components<=0)throw new Error('Invalid instance update range');
+    const start=index*components,end=(index+1)*components;
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end))throw new Error('Invalid instance update range');
+    this.merge(start,end);
   }
   private merge(start:number,end:number){
     for(let i=this.ranges.length-1;i>=0;i--){

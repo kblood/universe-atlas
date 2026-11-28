@@ -31,23 +31,27 @@ export function renderQualityMode(value:string|null|undefined):RenderQualityMode
 }
 
 /** Opt-in automatic profile (`quality=auto`): an exponential moving average
- * of frame intervals, with hysteresis. Drops to `floor` after the average has
- * stayed above 95% of the frame budget for `holdMs`, and returns to `high`
- * after it has stayed below 65% for `holdMs` (the floor frame is cheaper, so
- * the lower threshold keeps it from oscillating). Long stalls (loading,
- * tab switches) are ignored rather than averaged in. */
+ * of animation-loop frame intervals, with hysteresis. These intervals expose
+ * missed display cadence, not spare GPU time: a healthy 60 Hz loop still
+ * reports about 16.67 ms. Drops to `floor` after the average has stayed above
+ * 110% of the frame budget for `holdMs`, and retries `high` after it has stayed
+ * at or below 105% for `holdMs`. Recovery is a high-quality trial; sustained
+ * missed cadence returns it to `floor`. Long stalls (loading, tab switches)
+ * are ignored rather than averaged in. */
 export class AdaptiveRenderQuality{
   current:RenderQualityName='high';
   averageMs=0;
   switches=0;
   private overSince=-1;private underSince=-1;private samples=0;
-  constructor(readonly budgetMs=1000/60,readonly holdMs=1000,readonly alpha=.1,readonly stallMs=250){}
+  constructor(readonly budgetMs=1000/60,readonly holdMs=1000,readonly alpha=.1,readonly stallMs=250){
+    if(!Number.isFinite(alpha)||alpha<0||alpha>1)throw new Error('Render quality alpha must be finite and within [0, 1]');
+  }
   /** Feed one frame interval; returns the profile to use. */
   sample(frameMs:number,nowMs:number):RenderQualityName{
-    if(!Number.isFinite(frameMs)||frameMs<=0||frameMs>this.stallMs){this.overSince=this.underSince=-1;return this.current;}
+    if(!Number.isFinite(frameMs)||frameMs<=0||frameMs>this.stallMs||!Number.isFinite(nowMs)){this.overSince=this.underSince=-1;return this.current;}
     this.averageMs=this.samples++?this.averageMs+(frameMs-this.averageMs)*this.alpha:frameMs;
     if(this.samples<30)return this.current;
-    const over=this.averageMs>this.budgetMs*.95,under=this.averageMs<this.budgetMs*.65;
+    const over=this.averageMs>this.budgetMs*1.1,under=this.averageMs<=this.budgetMs*1.05;
     this.overSince=over?(this.overSince<0?nowMs:this.overSince):-1;
     this.underSince=under?(this.underSince<0?nowMs:this.underSince):-1;
     const next:RenderQualityName=this.current==='high'&&this.overSince>=0&&nowMs-this.overSince>=this.holdMs?'floor':

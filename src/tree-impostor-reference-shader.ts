@@ -3,7 +3,7 @@ export type ReferenceShader = {vertexShader:string;fragmentShader:string};
 
 // Keep offsets and newlines so a match in live GLSL can be replaced in the original.
 export function liveGlsl(source:string):string {
-  return source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, comment=>comment.replace(/[^\r\n]/g,' '));
+  return source.replace(/\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\r\n]*/g, comment=>comment.replace(/[^\r\n]/g,' '));
 }
 
 export function auditImpostorShader(shader:ReferenceShader) {

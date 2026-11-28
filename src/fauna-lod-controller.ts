@@ -103,6 +103,7 @@ export class FaunaLodController {
   /** Only presentation/source-version context belongs here. Ordinary changing
    * worldNs poses do not invalidate an immutable member's body construction. */
   setContext(context:FaunaLodContext):void{
+    if(this.disposed)return;
     const key=JSON.stringify([context.planetId,context.lifeSignature,context.dateVersion,context.appearanceVersion]);
     if(key===this.contextKey)return;
     this.priorContextIds.clear();for(const id of this.cache.keys())this.priorContextIds.add(id);this.recentJobIds.clear();
@@ -207,7 +208,7 @@ export class FaunaLodController {
   fallbackCoverage(id:string,nearCoverage=0):number{return this.fallback.get(id)??Math.max(0,1-nearCoverage);}
   presentationTrace(){return this.adapter.trace?.()??[];}
   get idle(){return !this.pending&&!this.fading;}
-  diagnostics(){return {version:FAUNA_LOD_CONTROLLER_VERSION,adapter:this.adapter.diagnostics?.(),context:this.context,desired:this.desired.size,prepared:this.cache.size,submitted:this.submitted.size,
+  diagnostics(){return {version:FAUNA_LOD_CONTROLLER_VERSION,adapter:this.adapter.diagnostics?.(),context:this.context?{...this.context}:null,desired:this.desired.size,prepared:this.cache.size,submitted:this.submitted.size,
     coldJobCauses:{...this.coldJobCauses},coldReasonHistoryIds:this.recentJobIds.size,priorContextHistoryIds:this.priorContextIds.size,
     coldJobs:this.running?1:0,pendingResults:this.pending?1:0,pendingResultBytes:this.pending?.result.byteLength??0,readyRevision:this.readyRevision,rejected:this.rejected,cancelled:this.cancelled,
     adapterOwnedBytes:this.adapter.ownedBytes,adapterTransientBytes:this.adapter.transientBytes,workerReservedBytes:this.running?this.adapter.workerReserveBytes:0,

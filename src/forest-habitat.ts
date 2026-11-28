@@ -24,9 +24,9 @@ export function forestHabitat(sample:ReturnType<typeof terrainSampler>,classify:
   const d=new Vector3(),right=new Vector3(),a=new Vector3(),b=new Vector3();
   const up=new Vector3(0,1,0),pole=new Vector3(1,0,0),ad:V3=[0,0,0],bd:V3=[0,0,0];
   return (cell:PopulationCell)=>{
-    const s=sample(cell.direction);
-    if(strict&&!Number.isFinite(s.groundHeightM))throw new Error('Non-finite forest habitat height');
-    const biome=classify(cell.direction,s.groundHeightM);
+    const s=sample(cell.direction),groundHeightM=s.groundHeightM;
+    if(strict&&!Number.isFinite(groundHeightM))throw new Error('Non-finite forest habitat height');
+    const biome=classify(cell.direction,groundHeightM);
     let present=!s.wet&&biome.forestPotential&&cell.roll<TREE_FULL_COVER*biome.forestSuitability01;
     if(present){
       d.set(...cell.direction);right.crossVectors(Math.abs(d.y)>.9?pole:up,d).normalize();
@@ -37,6 +37,6 @@ export function forestHabitat(sample:ReturnType<typeof terrainSampler>,classify:
       const slope=Math.abs(ah-bh)/10;
       present=slope<.55;
     }
-    return {present,groundHeightM:s.groundHeightM,climateCode:biome.climateCode};
+    return {present,groundHeightM,climateCode:biome.climateCode};
   };
 }

@@ -25,7 +25,7 @@ export function erodeRaster(input) {
 }
 
 export function centralCrop(r,n=ERODED_CONTROL.cropN){
-  if(n>r.n||(r.n-n)%2)throw new RangeError('Expected centred integer crop');
+  if(!Number.isSafeInteger(n)||n<2||n>r.n||(r.n-n)%2)throw new RangeError('Expected centred integer crop');
   const o=(r.n-n)/2,h=new Float64Array(n*n);
   for(let y=0;y<n;y++)h.set(r.h.subarray((y+o)*r.n+o,(y+o)*r.n+o+n),y*n);
   return rasterFromArray(h,n,r.step);

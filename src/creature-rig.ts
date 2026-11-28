@@ -60,7 +60,8 @@ function orientY(object: THREE.Object3D, direction: THREE.Vector3) {
 
 export function createCreatureRig(genome: CreatureGenome): CreatureRig {
   if (!genome || !Number.isFinite(genome.legLength) || !Number.isFinite(genome.torsoLength)) throw new Error('Invalid creature genome');
-  const g = genome, group = new THREE.Group(); group.name = `Creature rig: ${g.archetype}`;
+  // Geometry and animation share the same construction-time scalar values.
+  const g = { ...genome }, group = new THREE.Group(); group.name = `Creature rig: ${g.archetype}`;
   const root = new THREE.Group(); root.name = 'animated root'; group.add(root);
   const coat = coatTexture(g), bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, map: coat, roughness: .78, metalness: 0 }), accentMaterial = material(g.accentColor), neutralMaterial = material('#b9b5a9');
   const ownedGeometries: THREE.BufferGeometry[] = [], ownedMaterials: THREE.Material[] = [bodyMaterial, accentMaterial, neutralMaterial];

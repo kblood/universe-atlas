@@ -57,8 +57,8 @@ export function defaultSharedSlotOn(env = process.env) {
 }
 /** The slot class for a named run class: always exclusive while the flag is off. */
 export function slotClass(name, env = process.env) {
+  if (!Object.hasOwn(RUN_CLASSES, name)) throw new Error(`unknown run class ${name}`);
   const c = RUN_CLASSES[name];
-  if (!c) throw new Error(`unknown run class ${name}`);
   return sharedSlotEnabled(env) ? {...c} : {mode: 'exclusive'};
 }
 export const sharedDir = dir => `${dir}.shared`;
@@ -513,7 +513,10 @@ async function acquireShared({owner, dir, retryMs, timeoutMs, heartbeatMs, token
  * from another async path while this acquisition is still pending. */
 export async function withTestSlot(options, work) {
   const lock = await acquireTestSlot(options);
-  try { return await work(lock); } finally { lock.release(); }
+  let workFailed = false;
+  try { return await work(lock); }
+  catch (error) { workFailed = true; throw error; }
+  finally { try { lock.release(); } catch (error) { if (!workFailed) throw error; } }
 }
 export function runCommand(command, args, options = {}) {
   return new Promise(resolve => {
@@ -532,7 +535,7 @@ export function runCommand(command, args, options = {}) {
 }
 /** True for a node executable: `node`, `node.exe`, any path whose basename is node[.exe], or this process's execPath. */
 export function isNodeCommand(command) {
-  return /^node(\.exe)?$/i.test(String(command).split(/[\/]/).pop()) || command === process.execPath;
+  return /^node(\.exe)?$/i.test(String(command).split(/[\\/]/).pop()) || command === process.execPath;
 }
 /** Shared `node --test` children get an explicit --test-concurrency (inserted after --test). Node uses the LAST
  * occurrence, so that one must be in 1..tokens; an occurrence without a value is refused. */

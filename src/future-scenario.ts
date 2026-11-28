@@ -4,12 +4,15 @@ import { CATALOGUE_EPOCH_NS, UNIVERSE_END_NS, YEAR_NS, tenToThe, type Ns } from 
 
 export const FUTURE_SCENARIO_VERSION='atlas-future-constant-lambda-1';
 export type FutureStage='stellar-decline'|'degenerate'|'black-hole'|'ceiling'|null;
+const BLACK_HOLE_NS=tenToThe(40)*YEAR_NS;
+const DEGENERATE_NS=tenToThe(15)*YEAR_NS;
+const STELLAR_DECLINE_NS=tenToThe(14)*YEAR_NS;
 
 export function futureStageAt(t:Ns):FutureStage {
   if(t>=UNIVERSE_END_NS)return 'ceiling';
-  if(t>=tenToThe(40)*YEAR_NS)return 'black-hole';
-  if(t>=tenToThe(15)*YEAR_NS)return 'degenerate';
-  if(t>=tenToThe(14)*YEAR_NS)return 'stellar-decline';
+  if(t>=BLACK_HOLE_NS)return 'black-hole';
+  if(t>=DEGENERATE_NS)return 'degenerate';
+  if(t>=STELLAR_DECLINE_NS)return 'stellar-decline';
   return null;
 }
 

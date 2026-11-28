@@ -7,7 +7,7 @@ const out=process.env.ATLAS_RESULTS||'test-results/animal-world-finder-browser';
 await mkdir(out,{recursive:true});
 const server=process.env.ATLAS_URL?null:await startDistPreview({dist:process.env.ATLAS_DIST||'dist'});
 const base=process.env.ATLAS_URL||server.base;
-let lock,browser,page;
+let lock,browser,page,operationFailed=false;
 const errors=[],requests=[];
 const report={ok:false,base,errors,requests,steps:[]};
 const snapshot=()=>page.evaluate(()=>{
@@ -28,9 +28,33 @@ try{
   browser=await chromium.launch({headless:true,args:process.platform==='win32'?['--use-angle=d3d11','--enable-gpu']:['--enable-gpu']});
   page=await browser.newPage({viewport:{width:1440,height:1000}});
   page.on('pageerror',e=>errors.push(e.message));page.on('requestfailed',r=>requests.push(r.url()));
+  await page.addInitScript(()=>{
+    const NativeWorker=window.Worker;
+    window.Worker=class extends NativeWorker{
+      postMessage(message,...transfer){
+        const fixture=message?.kind==='animal-worlds'&&window.__animalWorldSearchFixture;
+        if(!fixture)return super.postMessage(message,...transfer);
+        window.__animalWorldSearchFixture=null;
+        const data=fixture==='error'?{id:message.id,error:'Controlled Animal World Finder worker failure'}:{id:message.id,result:{
+          galaxyId:message.args.galaxy.id,dateNs:message.args.dateNs,worlds:[],scannedSystems:1,totalSystems:1,nextIndex:1,exhausted:true,limitedBy:'exhausted'}};
+        queueMicrotask(()=>this.dispatchEvent(new MessageEvent('message',{data})));
+      }
+    };
+  });
   report.buildInfo=await fetch(new URL('build-info.json',base)).then(r=>r.json());
   await page.goto(base+'?seed=LETHRA-001&g=G001');
   await page.waitForFunction(()=>window.__atlas?.ready&&window.__atlas.state.level==='galaxy',undefined,{timeout:90000});
+  await page.evaluate(()=>{window.__animalWorldSearchFixture='empty';});
+  await page.locator('#find-animal-worlds').click();
+  await page.waitForFunction(()=>document.querySelector('#animal-world-finder [role="status"]')?.textContent.startsWith('0 planets found at'));
+  assert.equal(await page.locator('[data-animal-world]').count(),0);
+  assert.match(await page.locator('#animal-world-finder').textContent(),/No animal worlds found among the searched stars at this date\./);
+  assert.equal(await page.locator('#more-animal-worlds').count(),0,'an exhausted empty result has no continuation button');
+  await page.evaluate(()=>{window.__animalWorldSearchFixture='error';});
+  await page.locator('#find-animal-worlds').click();
+  await page.waitForFunction(()=>document.querySelector('#animal-world-finder [role="status"]')?.textContent.startsWith('Search failed at '));
+  assert.equal(await page.locator('#find-animal-worlds').isEnabled(),true,'a failed initial search can be retried');
+  await page.evaluate(()=>{window.__animalWorldSearchFixture=null;});
   await page.locator('#find-animal-worlds').click();
   await page.waitForFunction(()=>document.querySelectorAll('[data-animal-world]').length>0,undefined,{timeout:60000});
   const initial=await page.locator('[data-animal-world]').evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.animalWorld,text:n.textContent})));
@@ -38,6 +62,12 @@ try{
   assert.equal(initial.length,5);
   for(const row of initial){assert.ok(row.id.startsWith('G001/'));assert.ok(row.id.includes('/planet/'));assert.ok(!row.id.includes('/moon/'));assert.match(row.text,/[1-9]\d* animal species/);}
   await page.screenshot({path:out+'/01-planets-with-animals.png'});
+  await page.evaluate(()=>{window.__animalWorldSearchFixture='error';});
+  await page.locator('#more-animal-worlds').click();
+  await page.waitForFunction(()=>document.querySelector('#animal-world-finder [role="status"]')?.textContent.startsWith('Search failed. The previous 5 results from '));
+  assert.deepEqual(await page.locator('[data-animal-world]').evaluateAll(nodes=>nodes.map(n=>n.dataset.animalWorld)),initial.map(row=>row.id),
+    'failed continuation keeps the earlier batch visible');
+  assert.match(await page.locator('#animal-world-finder [role="status"]').textContent(),/remain visible; retry Search more stars\./);
   await page.locator('#more-animal-worlds').click();
   await page.waitForFunction(previous=>{const rows=[...document.querySelectorAll('[data-animal-world]')];return rows.length>0&&rows[0].dataset.animalWorld!==previous;},initial[0].id,{timeout:60000});
   const more=await page.locator('[data-animal-world]').evaluateAll(nodes=>nodes.map(n=>n.dataset.animalWorld));
@@ -94,5 +124,19 @@ try{
   Object.assign(report,{ok:true,more,replay,visited:initial[0].id,habitat});
   await writeFile(out+'/report.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify({ok:true,worlds:initial.length,visited:initial[0].id}));
-}catch(error){await page?.screenshot({path:out+'/failure.png'}).catch(()=>{});Object.assign(report,{error:String(error),failureState:page?await snapshot().catch(()=>null):null});await writeFile(out+'/failure.json',JSON.stringify(report,null,2));throw error;}
-finally{await browser?.close().catch(()=>{});await lock?.release();if(server)await stopServer(server.child);}
+}catch(error){
+  operationFailed=true;
+  try{await page?.screenshot({path:out+'/failure.png'});}catch{}
+  let failureState=null;
+  try{if(page)failureState=await snapshot();}catch{}
+  let errorText='[unprintable error]';
+  try{errorText=String(error);}catch{}
+  try{Object.assign(report,{error:errorText,failureState});await writeFile(out+'/failure.json',JSON.stringify(report,null,2));}catch{}
+  throw error;
+}finally{
+  try{await browser?.close();}catch{}
+  let cleanupFailed=false,cleanupError;
+  try{await lock?.release();}catch(error){cleanupFailed=true;cleanupError=error;}
+  try{if(server)await stopServer(server.child);}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+  if(!operationFailed&&cleanupFailed)throw cleanupError;
+}

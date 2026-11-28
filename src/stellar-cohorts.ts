@@ -31,9 +31,10 @@ function isRoot(a:GalaxyAddress):boolean{return a.clusterCell.every(v=>v===0n)&&
 function galaxyIdForAddress(address:GalaxyAddress):string {
   return `G${String(address.galaxyOrdinal+1).padStart(3,'0')}`;
 }
-function primordialChemicalEnrichmentAt(seed:string,g:Galaxy,t:Ns,address:GalaxyAddress):number {
+function primordialChemicalEnrichmentAt(seed:string,g:Galaxy,t:Ns,address:GalaxyAddress,ancestors?:ReturnType<typeof primordialStars>):number {
   let metalFreeGas=1;
-  for(const s of primordialStars(seed,address).filter(s=>!isRoot(address)||s.descendantGalaxyId===g.id))if(s.deathNs<=t)
+  const population=ancestors??primordialStars(seed,address).filter(s=>!isRoot(address)||s.descendantGalaxyId===g.id);
+  for(const s of population)if(s.deathNs<=t)
     metalFreeGas*=1-(.002+.018*rng(`${s.id}/metal-yield`)());
   return 1-metalFreeGas;
 }
@@ -78,7 +79,7 @@ export function historicalStarsForGalaxy(seed:string,g:Galaxy,address?:GalaxyAdd
     const height=(draw()-.5)*g.radiusLy*.08;
     result.push({id:`${key}/star`,hostGalaxyId:g.id,ancestryStarId:ancestor?.id??'unresolved',birthNs,deathNs,
       positionLy:[Math.cos(angle)*radius,height,Math.sin(angle)*radius],
-      color:draw()<.72?'#bbd8ff':'#f6d3aa',chemicalEnrichment:primordialChemicalEnrichmentAt(seed,g,birthNs,canonical)});
+      color:draw()<.72?'#bbd8ff':'#f6d3aa',chemicalEnrichment:primordialChemicalEnrichmentAt(seed,g,birthNs,canonical,ancestors)});
   }
   return remember(historicalCache,keyForCache,result);
 }

@@ -40,7 +40,7 @@ export class ShadowProgramWarmup{
     for(const family of fresh)this.families.add(family);
     const casting=this.light.castShadow;this.light.castShadow=true;
     // A failed warm-up only means the variant compiles on first use, as before.
-    try{for(const object of pending){try{void this.renderer.compileAsync(object,camera,scene).catch(()=>{});}catch{this.stats.failures++;}}}
+    try{for(const object of pending){try{void this.renderer.compileAsync(object,camera,scene).catch(()=>{this.stats.failures++;});}catch{this.stats.failures++;}}}
     finally{this.light.castShadow=casting;}
     this.stats.compiles++;this.stats.objects+=pending.length;this.stats.families=this.families.size;
     return pending.length;

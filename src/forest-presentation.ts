@@ -16,7 +16,8 @@ export function forestPresentationFamily(dimensions:{representation:'family'|'le
  * Every encoded integer is below 2^21 and exact in f32. Code zero retains the
  * legacy shape/roll tint. No identity or date is encoded. */
 export function packForestPresentation(kind:ForestTreeKind,bark:number,foliage:number,variant=0){
-  if(!['branching','spire'].includes(kind)||![bark,foliage].every(x=>Number.isFinite(x)&&x>=LOW&&x<=LOW+RANGE)||
+  if(kind!=='branching'&&kind!=='spire'||!Number.isFinite(bark)||bark<LOW||bark>LOW+RANGE||
+    !Number.isFinite(foliage)||foliage<LOW||foliage>LOW+RANGE||
     !Number.isInteger(variant)||variant<0||variant>=VARIANTS)
     throw new Error('Invalid forest family presentation');
   const quantize=(x:number)=>Math.round((x-LOW)*255/RANGE);

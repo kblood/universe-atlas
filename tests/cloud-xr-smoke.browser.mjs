@@ -7,11 +7,13 @@ const base = process.env.ATLAS_URL || 'http://127.0.0.1:5186/';
 const out = process.env.ATLAS_RESULTS || 'test-results/cloud-xr-smoke';
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ headless: true, args: browserArgs });
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+let page;
+let failed = false;
 const errors = [];
-page.on('pageerror', e => errors.push(e.message));
-page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('[vite] failed to connect to websocket.')) errors.push(m.text()); });
 try {
+  page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('[vite] failed to connect to websocket.')) errors.push(m.text()); });
   const iwer = await readFile('node_modules/iwer/build/iwer.min.js', 'utf8');
   await page.addInitScript({ content: iwer + ';window.xrDevice=new IWER.XRDevice(IWER.metaQuest3);window.xrDevice.installRuntime({forceInstall:true});window.xrDevice.stereoEnabled=true;' });
   if (typeof page.routeWebSocket === 'function') await page.routeWebSocket('**/*', ws => ws.close());
@@ -41,7 +43,20 @@ try {
   await writeFile(`${out}/report.json`,JSON.stringify({ok:true,emulator:'IWER Meta Quest 3 stereo (emulated; not device validation)',...result,errors},null,2));
   console.log(JSON.stringify({ok:true,emulator:'IWER Meta Quest 3 stereo (emulated; not device validation)',...result,errors},null,2));
 } catch(error) {
-  console.log(JSON.stringify(await page.evaluate(()=>({presenting:window.__cloudLab?.renderer.xr.isPresenting,diagnostics:window.__cloudLab?.volume.diagnostics(),status:window.__cloudLab?.status.textContent})).catch(()=>null),null,2));
-  await page.screenshot({path:`${out}/failure.png`});
+  failed = true;
+  if (page) {
+    try {
+      console.log(JSON.stringify(await page.evaluate(()=>({presenting:window.__cloudLab?.renderer.xr.isPresenting,diagnostics:window.__cloudLab?.volume.diagnostics(),status:window.__cloudLab?.status.textContent})).catch(()=>null),null,2));
+    } catch { /* Diagnostics must not replace the primary failure. */ }
+    try {
+      await page.screenshot({path:`${out}/failure.png`});
+    } catch { /* Failure captures are best effort. */ }
+  }
   throw error;
-} finally { await browser.close(); }
+} finally {
+  try {
+    await browser.close();
+  } catch(error) {
+    if (!failed) throw error;
+  }
+}

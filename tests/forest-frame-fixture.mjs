@@ -236,7 +236,14 @@ export async function createForestScene(m,{censusRangeM=1600,families=true}={}){
     return maxFrames;
   }
   return {forest,step,settle,frame,stats,batches:fam.batches,world:w,get frames(){return frames;},
-    dispose(){forest.dispose();globalThis.Worker=savedWorker;performance.now=savedNow;}};
+    dispose(){
+      let cleanupFailed=false,cleanupError;
+      const cleanup=action=>{try{action();}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}};
+      cleanup(()=>forest.dispose());
+      cleanup(()=>{globalThis.Worker=savedWorker;});
+      cleanup(()=>{performance.now=savedNow;});
+      if(cleanupFailed)throw cleanupError;
+    }};
 }
 
 // ---- Digest -----------------------------------------------------------------

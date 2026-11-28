@@ -9,7 +9,7 @@ export function residentTerrainFrontier(leaves:readonly Tile[],resident:Readonly
  const coarsen=(tile:Tile)=>{
   let parent=tile;while(parent.level>0&&!resident.has(tileKey(parent)))parent=terrainParent(parent);
   if(!resident.has(tileKey(parent)))return false; // roots still loading
-  if([...cut.values()].some(t=>t.level<parent.level&&contains(t,parent)))return false;
+  for(const t of cut.values())if(t.level<parent.level&&contains(t,parent))return false;
   let changed=false;for(const [key,t]of cut)if(contains(parent,t)){if(key!==tileKey(parent))changed=true;cut.delete(key);}
   cut.set(tileKey(parent),parent);return changed;
  };
@@ -44,7 +44,7 @@ export function stepResidentTerrainFrontier(previous:readonly Tile[],target:read
  const needed=new Set<string>();for(const tile of target)if(required(tile)){let p=tile;while(true){needed.add(tileKey(p));if(!p.level)break;p=terrainParent(p);}}
  if(!cut.size)return {tiles:[...target],reversing,merged,split,needed,requests:[...requests.values()]};
  const refine=(tile:Tile)=>needed.has(tileKey(tile))&&!desired.has(tileKey(tile));
- const finerBeside=(parent:Tile)=>[...cut.values()].some(t=>t.level>parent.level+1&&needed.has(tileKey(parent))&&needed.has(tileKey(t))&&[0,1,2,3].some(e=>contains(tileNeighbour(parent,e),t)));
+ const finerBeside=(parent:Tile)=>{const neighbours=new Array<Tile|undefined>(4);return [...cut.values()].some(t=>t.level>parent.level+1&&needed.has(tileKey(parent))&&needed.has(tileKey(t))&&[0,1,2,3].some(e=>contains(neighbours[e]??=(tileNeighbour(parent,e)),t)));};
  const parents=new Map(previous.filter(t=>t.level).map(t=>{const p=terrainParent(t);return [tileKey(p),p];}));
  for(const [key,parent]of parents){
   if(refine(parent)||!resident.has(key)||finerBeside(parent))continue;

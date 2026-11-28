@@ -3,7 +3,10 @@
 import {measureSites,judgeM3,hillshade,writePng,raster,flowAccumulationD8} from '../tests/helpers/mountain-metrics.mjs';
 const arg=(k,d)=>{const i=process.argv.indexOf('--'+k);return i>0?process.argv[i+1]:d;};
 const R=5194907,W=30000,s=+arg('step',125),L=384000,nx=Math.round(L/s),ny=2*Math.round(31000/s)+1,N=nx*ny;
-const seed=+arg('seed',1),tilt=+arg('tilt',1),noiseAmp=+arg('noise',400),Sc=+arg('sc',0.75),m=+arg('m',0.5),reroute=+arg('reroute',0),conn=+arg('conn',8);
+const seed=+arg('seed',1),tilt=+arg('tilt',1),noiseAmp=+arg('noise',400),Sc=+arg('sc',0.75),m=+arg('m',0.5),reroute=+arg('reroute',0),conn=+arg('conn',8),pfit=+arg('pfit',.9);
+if(!Number.isSafeInteger(reroute)||reroute<0)throw new Error('--reroute must be a nonnegative safe integer');
+if(conn!==4&&conn!==8)throw new Error('--conn must be 4 or 8');
+if(!Number.isFinite(pfit)||pfit<0||pfit>1)throw new Error('--pfit must be a finite number in [0, 1]');
 const OFFX=+arg('offx',0),OFFY=+arg('offy',0);const WAND=+arg('wander',0);const FOOT=+arg('foot',0);const scAt=k=>FOOT>0?Sc*Math.min(1,3000*e0[k]/FOOT):Sc;const ANI=+arg('aniso',1);const yOf=j=>(j-(ny-1)/2)*s;
 function hash(i,j,k){let h=Math.imul(i,0x9e3779b1)^Math.imul(j,0x85ebca77)^Math.imul(k,0xc2b2ae3d)^Math.imul(seed,0x27d4eb2d);h=Math.imul(h^(h>>>16),0x85ebca6b);h=Math.imul(h^(h>>>13),0xc2b2ae35);return ((h^(h>>>16))>>>0)/4294967295;}
 // periodic value noise (smoothstep) on lattice spacing lam (lam divides L)
@@ -39,7 +42,7 @@ function hillslopes(){if(!(Ac>0))return;hn=0;for(let k=0;k<N;k++){if(fixed[k]||a
 let h=new Float64Array(N);
 function heights(K){for(let q=0;q<N;q++){const c=order[q];if(fixed[c]){h[c]=0;continue;}h[c]=h[rcv[c]]+rd[c]*Math.min(scAt(c),K/Math.pow(acc[c]*s*s,m));}}
 // choose K so that p99 of h/e0 over the core ~ 1 (sim relief matches the envelope), by bisection
-function fitK(){const H=()=>{};let lo=1e-3,hi2=1e6;for(let it=0;it<22;it++){const K=Math.sqrt(lo*hi2);heights(K);hillslopes();const r=[];for(let k=0;k<N;k+=7)if(e0[k]>.35)r.push(h[k]/(3000*e0[k]));r.sort((a,b)=>a-b);const p=r[Math.floor(+arg('pfit',.9)*(r.length-1))];if(p>1)hi2=K;else lo=K;}return Math.sqrt(lo*hi2);}
+function fitK(){const H=()=>{};let lo=1e-3,hi2=1e6;for(let it=0;it<22;it++){const K=Math.sqrt(lo*hi2);heights(K);hillslopes();const r=[];for(let k=0;k<N;k+=7)if(e0[k]>.35)r.push(h[k]/(3000*e0[k]));r.sort((a,b)=>a-b);const p=r[Math.floor(pfit*(r.length-1))];if(p>1)hi2=K;else lo=K;}return Math.sqrt(lo*hi2);}
 tree(init);let K=fitK();heights(K);hillslopes();
 for(let r=0;r<reroute;r++){tree(h.slice());K=fitK();heights(K);hillslopes();}
 const fin=new Float64Array(N);let clipped=0,core=0;for(let k=0;k<N;k++){fin[k]=Math.min(h[k],3000*e0[k]);if(e0[k]>.35){core++;clipped+=h[k]>=3000*e0[k];}}
@@ -50,7 +53,7 @@ function ts(d){let c=R*Math.asin(d[1]);let a=R*Math.atan2(d[2],d[0]);if(Math.abs
 const SITES=Array.from({length:8},(_,k)=>({d:[Math.cos(k*1e6/R),0,Math.sin(k*1e6/R)]}));
 let first=null;const met=measureSites(ts,SITES,R,{onRaster:(r,reg,si)=>{if(si===0)first=r;}});
 const rows=Object.fromEntries(judgeM3(met).map(r=>[r.id,[r.actual,r.pass?'P':'F']]));
-console.log(JSON.stringify({seed,tilt,noiseAmp,Sc,m,reroute,conn,K:+K.toPrecision(4),clippedCoreShare:+(clipped/core).toFixed(3),rows}));
+console.log(JSON.stringify({seed,tilt,noiseAmp,Sc,m,reroute,conn,K:+K.toPrecision(4),clippedCoreShare:+(clipped/core).toFixed(3),rows,sampling:{constructionStepM:s,alongOffsetM:OFFX,acrossOffsetM:OFFY},effectiveParameters:{scope:'Partial effective parameters; not full provenance',pfit,wander:WAND,foot:FOOT,aniso:ANI,channelAreaThresholdM2:Ac}}));
 const out=arg('png',null);if(out){writePng(out+'-site0.png',first.n,first.n,hillshade(first,5000));
   const w=Math.min(nx,Math.round(96000/s)),y0=0,rgb=Buffer.alloc(w*ny*3),lx=Math.cos(35*Math.PI/180)*Math.sin(315*Math.PI/180),ly=Math.cos(35*Math.PI/180)*Math.cos(315*Math.PI/180),lz=Math.sin(35*Math.PI/180);
   for(let j=0;j<ny;j++)for(let i=0;i<w;i++){const k=j*nx+i;const gx=(fin[j*nx+(i+1)%nx]-fin[j*nx+(i-1+nx)%nx])/(2*s),gy=(fin[Math.min(ny-1,j+1)*nx+i]-fin[Math.max(0,j-1)*nx+i])/(2*s);

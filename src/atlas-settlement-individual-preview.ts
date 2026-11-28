@@ -121,8 +121,8 @@ function reviewSuppliedIndividualPreview(proposal:AtlasSettlementIndividualPrevi
   need(same(proposal.sources.glb,{sha256:artifact.sha256,byteLength:artifact.byteLength})&&glbBytes&&glbBytes.length===artifact.byteLength,'exact declared package GLB artifact required');
   // Detach declarations so later mutations of the caller's review objects do
   // not rewrite this result. Byte evidence remains owned by the caller.
-  return freezeAtlasSettlementData({status:'consistent-with-supplied-reviews-only',proposal,bodyFixedBasis:copyAtlasSettlementJson(presentation.mapping),
-    planMappingSha256:mapping.originalSha256,instance:copyAtlasSettlementJson(instance),individual:copyAtlasSettlementJson(individual),
+  return freezeAtlasSettlementData({status:'consistent-with-supplied-reviews-only',proposal,bodyFixedBasis:structuredClone(mapping.presentation.mapping),
+    planMappingSha256:mapping.originalSha256,instance:structuredClone(instance),individual:copyAtlasSettlementJson(individual),
     species:copyAtlasSettlementJson(species),representation:copyAtlasSettlementJson(representation),glbPath:artifact.path,
     claims:ATLAS_INDIVIDUAL_PREVIEW_CLAIMS}) as AtlasSettlementIndividualPreviewReview;
 }

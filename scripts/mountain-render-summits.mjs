@@ -1,5 +1,5 @@
 // Offline M4 acceptance + INFO studies. No network, browser, GPU or visual judge.
-import {mkdirSync,writeFileSync,appendFileSync} from 'node:fs';
+import {mkdirSync,rmSync,writeFileSync,appendFileSync} from 'node:fs';
 import {performance} from 'node:perf_hooks';
 import {SUMMIT_FIXTURE,SUMMIT_THRESHOLDS,summitRaster,measureSummits,poolSummits,judgeM4} from '../tests/helpers/mountain-summits.mjs';
 import {raster,syntheticSampler,prominence,hillshade,writePng} from '../tests/helpers/mountain-metrics.mjs';
@@ -10,10 +10,10 @@ import {tectonicReliefOf,bodyHeightBoundM} from '../src/terrain.ts';
 import {orogenLayout} from '../src/mountain-layout.ts';
 import {maxEnvelopeM} from '../src/mountain-envelope.ts';
 
-const dir='test-results/mountains/M4',start=performance.now();mkdirSync(dir,{recursive:true});
+const dir='test-results/mountains/M4',start=performance.now();mkdirSync(dir,{recursive:true});rmSync(`${dir}/report.json`,{force:true});
 writeFileSync(`${dir}/run.log`,'');
 const log=s=>{console.log(s);appendFileSync(`${dir}/run.log`,s+'\n');};
-const report={fixture:SUMMIT_FIXTURE,thresholds:SUMMIT_THRESHOLDS,method:{class:'CONTRACT',row:'R4',implementation:'unchanged harness prominence()',pin:'tests/mountain-metrics.test.mjs: HARD: exact two-peak prominence and border censoring',border:'component reaching border before key saddle dropped; saddle must be interior; highest never counted'},renders:[],sweeps:[],realPairs:[],controls:[]};
+const report={complete:false,fixture:SUMMIT_FIXTURE,thresholds:SUMMIT_THRESHOLDS,method:{class:'CONTRACT',row:'R4',implementation:'unchanged harness prominence()',pin:'tests/mountain-metrics.test.mjs: HARD: exact two-peak prominence and border censoring',border:'component reaching border before key saddle dropped; saddle must be interior; highest never counted'},renders:[],sweeps:[],realPairs:[],controls:[]};
 const save=()=>writeFileSync(`${dir}/report.json`,JSON.stringify(report,null,2)+'\n');
 function render(name,r){
   const rgb=hillshade(r,5000);writePng(`${dir}/${name}-plain.png`,r.n,r.n,rgb);
@@ -97,4 +97,5 @@ for(const {name,off,...options} of variants){
 }
 report.seconds=(performance.now()-start)/1000;
 report.exitCode=report.acceptance.rows.every(r=>r.pass)?0:1;
+report.complete=true;
 save();log(`Acceptance exit ${report.exitCode}; wall ${report.seconds.toFixed(3)} s`);process.exitCode=report.exitCode;

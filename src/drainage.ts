@@ -90,7 +90,8 @@ export function routeDrainage(grid:SphereGrid,height:Float64Array,wet:Uint8Array
       // Chord length feeds the steepest-descent slope comparison just below —
       // a branch-affecting flow-routing decision — so it uses the
       // deterministic hypot rather than native Math.hypot.
-      const chord=hypotDet(...[0,1,2].map(c=>grid.directions[i*3+c]-grid.directions[j*3+c]));
+      const a=i*3,b=j*3;
+      const chord=hypotDet(grid.directions[a]-grid.directions[b],grid.directions[a+1]-grid.directions[b+1],grid.directions[a+2]-grid.directions[b+2]);
       const s=(filled[i]-filled[j])/chord;
       if(s>slope||(s===slope&&s>0&&j<best)){slope=s;best=j;}
     }

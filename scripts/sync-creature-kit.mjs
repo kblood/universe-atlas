@@ -12,12 +12,13 @@
 // node_modules is never touched. sha256 is taken over LF-normalised text, so CRLF and LF checkouts hash the same; a
 // written file keeps the line-ending style of the Atlas file it replaces.
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {prepareKitPackage,applyKitUpdate,kitPackageDrift} from './creature-kit-package.mjs';
 import {prepareKitLab,kitLabDrift} from './creature-kit-lab.mjs';
+import {parseUniqueJson} from './unique-json.mjs';
 
 export const VENDOR_SCHEMA = 'creature-kit-vendor-1';
 const REPO = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -118,9 +119,26 @@ export const VENDORED_PATHS = Object.freeze([
   'tests/fixtures/planet-core-f96a8c1.json',
 ]);
 
-export const lfText = path => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+export const lfText = path => readFileSync(path, 'utf8').replace(/\r+\n/g, '\n');
 export const lfSha256 = path => createHash('sha256').update(lfText(path)).digest('hex');
-export const readVendor = (repo = REPO) => JSON.parse(readFileSync(join(repo, VENDOR_JSON), 'utf8'));
+export function readVendor(repo = REPO) {
+  const vendor = parseUniqueJson(readFileSync(join(repo, VENDOR_JSON), 'utf8'));
+  if (!vendor || typeof vendor !== 'object' || Array.isArray(vendor) || vendor.schema !== VENDOR_SCHEMA) {
+    throw new Error(`${VENDOR_JSON}: unsupported or malformed vendor receipt`);
+  }
+  if (!Array.isArray(vendor.files)) throw new Error(`${VENDOR_JSON}: files must be an array`);
+  const paths = new Set();
+  for (const row of vendor.files) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)
+      || typeof row.path !== 'string' || !VENDORED_PATHS.includes(row.path)
+      || typeof row.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.sha256)) {
+      throw new Error(`${VENDOR_JSON}: invalid file receipt row`);
+    }
+    if (paths.has(row.path)) throw new Error(`${VENDOR_JSON}: duplicate file receipt path ${row.path}`);
+    paths.add(row.path);
+  }
+  return vendor;
+}
 
 /** Drift rows between VENDOR.json, the Atlas files and (optional) a kit checkout. Empty = in sync. */
 export function vendorDrift(repo = REPO, kitDir = null) {
@@ -143,6 +161,23 @@ export function vendorDrift(repo = REPO, kitDir = null) {
   return rows;
 }
 
+/** Compare the committed Atlas baseline with the current VENDOR receipt, independent of dirty working files. */
+export function vendorHeadStatus(repo = REPO) {
+  let head;
+  try { head=execFileSync('git',['-C',repo,'rev-parse','--verify','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim(); }
+  catch { return null; }
+  const vendor=readVendor(repo),mismatches=[],unavailable=[];
+  for(const row of vendor.files){
+    try{
+      const committed=execFileSync('git',['-C',repo,'show',`HEAD:${row.path}`],{
+        encoding:'utf8',maxBuffer:64*1024*1024,
+      }).replace(/\r+\n/g,'\n');
+      if(createHash('sha256').update(committed).digest('hex')!==row.sha256)mismatches.push(row.path);
+    }catch{unavailable.push(row.path);}
+  }
+  return {head,checked:vendor.files.length,mismatches,unavailable};
+}
+
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], {encoding: 'utf8'}).trim();
 
 export function writeVendor(repo, kitDir) {
@@ -153,7 +188,20 @@ export function writeVendor(repo, kitDir) {
   // Preflight every legacy source as well as the complete built package before
   // changing Atlas. Missing inputs or dirty/failed builds preserve the old pin.
   const prepared=[];
-  for(const p of VENDORED_PATHS){const src=join(kitDir,p);if(!existsSync(src))throw new Error(`${p}: missing in the kit at ${kitDir}`);prepared.push({path:p,text:lfText(src)});}
+  for(const p of VENDORED_PATHS){
+    const src=join(kitDir,p);
+    if(!existsSync(src))throw new Error(`${p}: missing in the kit at ${kitDir}`);
+    const text=lfText(src);
+    let committed;
+    try{
+      // Do not use git(): its trim() would discard significant file bytes.
+      committed=execFileSync('git',['-C',kitDir,'show',`${commit}:${p}`],{
+        encoding:'utf8',maxBuffer:Math.max(1024*1024,Buffer.byteLength(text,'utf8')*2+1024),
+      }).replace(/\r+\n/g,'\n');
+    }catch(cause){throw new Error(`${p}: cannot read committed blob at ${commit}`,{cause});}
+    if(text!==committed)throw new Error(`${p}: working bytes differ from captured creature-kit commit ${commit}`);
+    prepared.push({path:p,text});
+  }
   const packageUpdate=prepareKitPackage(repo,kitDir),builtPackage=packageUpdate.manifest;
   const labUpdate=prepareKitLab(repo,kitDir,builtPackage);
   if(commit!==builtPackage.kit.commit)throw new Error('kit commit changed during update');
@@ -179,17 +227,47 @@ export function writeVendor(repo, kitDir) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const argv = process.argv.slice(2), i = argv.indexOf('--kit');
-  const kitDir = resolve(i >= 0 ? argv[i + 1] : process.env.CREATURE_KIT_DIR || join(REPO, '..', 'creature-kit'));
   try {
-    if (argv.includes('--write')) {
+    const argv=process.argv.slice(2);let kitPath,hasKit=false,write=false;
+    for(let i=0;i<argv.length;i++){
+      const arg=argv[i];
+      if(arg==='--write'){
+        if(write)throw Object.assign(new Error('duplicate --write'),{exitCode:64});
+        write=true;
+      }else if(arg==='--kit'){
+        if(hasKit)throw Object.assign(new Error('duplicate --kit'),{exitCode:64});
+        const value=argv[++i];
+        if(!value||value.startsWith('-'))throw Object.assign(new Error('--kit needs a directory path'),{exitCode:64});
+        kitPath=value;hasKit=true;
+      }else throw Object.assign(new Error(`unknown or positional argument ${arg}`),{exitCode:64});
+    }
+    const envKit=process.env.CREATURE_KIT_DIR;
+    const selection=hasKit?'--kit':envKit?'CREATURE_KIT_DIR':null;
+    const kitDir = resolve(kitPath ?? (envKit || join(REPO, '..', 'creature-kit')));
+    // An explicitly selected checkout is required; only the absent default
+    // sibling may fall back to checking Atlas' pinned files offline.
+    if(selection){
+      const info=statSync(kitDir,{throwIfNoEntry:false});
+      if(!info)throw new Error(`${selection} directory does not exist: ${kitDir}`);
+      if(!info.isDirectory())throw new Error(`${selection} path is not a directory: ${kitDir}`);
+    }
+    if (write) {
       const v = writeVendor(REPO, kitDir);
       console.log(`synced ${v.files.length} files from creature-kit ${v.kit.version} @ ${v.kit.commit.slice(0, 12)}`);
     }
     const kit = existsSync(kitDir) ? kitDir : null;
     const rows = vendorDrift(REPO, kit);
     const v = readVendor(REPO);
-    if (rows.length) { console.error(`creature-kit vendor drift (${rows.length}):\n  ${rows.join('\n  ')}`); process.exitCode = 1; }
+    if (rows.length) {
+      console.error(`creature-kit vendor drift (${rows.length}):\n  ${rows.join('\n  ')}`);
+      if(!kit)console.error(`Kit source checkout unavailable at ${kitDir}; source comparison was skipped`);
+      const baseline=vendorHeadStatus(REPO);
+      if(baseline){
+        const matched=baseline.checked-baseline.mismatches.length-baseline.unavailable.length;
+        console.error(`committed HEAD ${baseline.head.slice(0,12)}: ${matched}/${baseline.checked} VENDOR files match; ${baseline.mismatches.length} pinned mismatches, ${baseline.unavailable.length} unavailable`);
+      }
+      process.exitCode = 1;
+    }
     else console.log(`creature-kit vendor: ${v.files.length} files match VENDOR.json (kit ${v.kit.version} @ ${v.kit.commit.slice(0, 12)})${kit ? `; kit checkout ${kit} matches too` : '; no kit checkout to compare'}`);
-  } catch (error) { console.error(`sync-creature-kit: ${error.message}`); process.exitCode = 1; }
+  } catch (error) { console.error(`sync-creature-kit: ${error.message}`); process.exitCode = error.exitCode ?? 1; }
 }

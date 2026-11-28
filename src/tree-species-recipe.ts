@@ -46,18 +46,23 @@ export function treeSpeciesRecipe(species:Species):TreeSpeciesRecipe {
     if(!Number.isFinite(t[key]))throw new Error(`Non-finite tree trait ${key}`);
   if(t.heightM<=0||t.widthRatio<=0||t.leafLength<=0||t.leafWidth<=0||t.branchCount<1||t.leafDensity<0||t.leafDensity>1)throw new Error('Invalid tree physical envelope');
   if(!/^#[0-9a-f]{6}$/i.test(t.color)||!/^#[0-9a-f]{6}$/i.test(t.woodColor))throw new Error('Tree colours must be sRGB hex');
+  const crownWidthM=t.heightM*t.widthRatio;
+  if(!Number.isFinite(crownWidthM)||crownWidthM<=0)throw new Error('Invalid tree physical envelope');
   const source=[species.id,species.lineageId,species.family,t.heightM,t.widthRatio,t.branchCount,t.branchAngle,t.curvature,t.leafLength,t.leafWidth,t.leafDensity,t.color,t.woodColor];
   return Object.freeze({version:TREE_RECIPE_VERSION,speciesId:species.id,lineageId:species.lineageId,family:species.family,
     sourceFingerprint:hash(JSON.stringify(source)).toString(16).padStart(8,'0'),
-    heightM:t.heightM,crownWidthM:t.heightM*t.widthRatio,
+    heightM:t.heightM,crownWidthM,
     trunkDiameterM:t.heightM*(species.family==='spire'?.026:.034),
     branchCount:Math.round(t.branchCount),branchAngleRad:t.branchAngle,curvature:t.curvature,
     leafLengthM:t.leafLength,leafWidthM:t.leafWidth,leafDensity:t.leafDensity,
     barkSRGB:t.woodColor,foliageSRGB:t.color});
 }
 
-export function treeStructuralVariant(recipe:TreeSpeciesRecipe,variant:number){
+function validateTreeVariant(variant:number){
   if(!Number.isInteger(variant)||variant<0||variant>=TREE_VARIANT_COUNT)throw new Error('Tree variant is outside the bounded pool');
+}
+export function treeStructuralVariant(recipe:TreeSpeciesRecipe,variant:number){
+  validateTreeVariant(variant);
   const u=(channel:string)=>unit(recipe.version,recipe.speciesId,recipe.sourceFingerprint,variant,channel);
   const heightScale=.94+.12*u('height'),crownScale=.93+.14*u('crown');
   return Object.freeze({variant,branchSeed:hash(JSON.stringify([recipe.version,recipe.speciesId,variant,'branches'])),
@@ -83,6 +88,6 @@ export function treeInstanceAppearance(recipe:TreeSpeciesRecipe,cellId:string){
 
 export function treeGeometryCacheKey(recipe:TreeSpeciesRecipe,variant:number,lod:0|1|2,assetVersion=TREE_ASSET_VERSION){
   if(![0,1,2].includes(lod)||!assetVersion)throw new Error('Tree asset version and valid LOD are required');
-  treeStructuralVariant(recipe,variant);
+  validateTreeVariant(variant);
   return JSON.stringify([recipe.version,assetVersion,recipe.speciesId,recipe.sourceFingerprint,variant,lod]);
 }

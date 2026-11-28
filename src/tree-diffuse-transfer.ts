@@ -84,12 +84,13 @@ export function evaluateTreeDiffuseTransfer(values:ArrayLike<number>,light:reado
   if(Math.abs(lightLength-1)>UNIT_TOLERANCE)throw new RangeError('light direction must be normalized');
   const x=lx/lightLength,y=ly/lightLength,z=lz/lightLength;
   const a=3/32+15/32*z*z,linear=[x/2,y/2,z/2],q=15/32;
+  const qxx=q*(x*x-z*z),qyy=q*(y*y-z*z),qxy=2*q*x*y,qxz=2*q*x*z,qyz=2*q*y*z;
   const result:[number,number,number]=[0,0,0];
   for(let channel=0;channel<3;channel++){
     const A=values[offset+channel],Nx=values[offset+3+channel],Ny=values[offset+6+channel],Nz=values[offset+9+channel];
     const Qxx=values[offset+12+channel],Qyy=values[offset+15+channel],Qxy=values[offset+18+channel],Qxz=values[offset+21+channel],Qyz=values[offset+24+channel];
     const irradiance=a*A+linear[0]*Nx+linear[1]*Ny+linear[2]*Nz+
-      q*(x*x-z*z)*Qxx+q*(y*y-z*z)*Qyy+2*q*x*y*Qxy+2*q*x*z*Qxz+2*q*y*z*Qyz;
+      qxx*Qxx+qyy*Qyy+qxy*Qxy+qxz*Qxz+qyz*Qyz;
     if(!Number.isFinite(irradiance))throw new RangeError(`transfer evaluation is not finite for channel ${channel}`);
     result[channel]=Math.max(0,irradiance);
   }

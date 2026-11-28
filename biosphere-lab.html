@@ -5,44 +5,137 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#07120f" />
     <title>Biosphere Lab · Universe Atlas</title>
-    <style>.mode-select{display:grid;gap:4px;color:#819589;font-size:9px;letter-spacing:.12em;margin:12px 0}.mode-select select{height:34px;border:1px solid #355443;background:#0b1b13;color:#dcebdc;border-radius:4px;padding:6px 8px}#lineage-main-panel{position:fixed;z-index:2;top:96px;left:28px;width:min(760px,calc(100vw - 410px));max-height:calc(100dvh - 250px);overflow:auto;padding:16px;background:#07110e;border:1px solid #34503c;border-radius:8px;box-shadow:0 18px 50px #0008}#lineage-main-panel[hidden]{display:none}@media(max-width:850px){#lineage-main-panel{left:12px;right:12px;top:118px;width:auto;max-height:35dvh}}@media(max-width:560px){#lineage-main-panel{top:112px;max-height:31dvh;padding:10px}}</style>
-  </head>
+    <style>.mode-select{display:grid;gap:4px;color:#819589;font-size:9px;letter-spacing:.12em;margin:12px 0}.mode-select select{height:34px;border:1px solid #355443;background:#0b1b13;color:#dcebdc;border-radius:4px;padding:6px 8px}#lineage-main-panel{position:fixed;z-index:2;top:96px;left:28px;width:min(760px,calc(100vw - 410px));max-height:calc(100dvh - 250px);overflow:auto;padding:16px;background:#07110e;border:1px solid #34503c;border-radius:8px;box-shadow:0 18px 50px #0008}#lineage-main-panel[hidden]{display:none}@media(max-width:850px){#lineage-main-panel{left:12px;right:309px;top:118px;width:auto;max-height:35dvh}}@media(max-width:560px){#lineage-main-panel{right:12px;top:112px;max-height:31dvh;padding:10px}#lineage-main-panel>.caption{position:static;inset:auto;width:auto;min-width:0;margin:10px 0;padding:10px 0}}</style>
+  <style>@media(max-width:560px){.mode-select select{height:44px;min-height:44px}}</style></head>
   <body>
     <main id="viewport" aria-label="Inspectable procedural biosphere laboratory"></main>
     <header class="topbar">
       <a class="brand" href="./index.html" aria-label="Return to Universe Atlas"><span>◒</span> UNIVERSE ATLAS <em>BIOSPHERE LAB</em></a><a href="./lab-center.html" style="color:#8ce5da;padding:10px">Lab Center</a>
-      <nav aria-label="Related views"><a href="./creature-lab.html">Creature lab</a><a href="./biome-lab.html">Biome lab</a><a href="./index.html">Atlas</a></nav>
+      <nav aria-label="Related views"><a href="./creature-lab.html">Archived Creature Lab</a><a href="./biome-lab.html">Biome lab</a><a href="./index.html">Atlas</a></nav>
       <div class="control-row">
-        <label>Planet seed <input id="biosphere-seed" maxlength="80" value="LETHRA-BIOSPHERE-01" /></label>
+        <label>Planet seed <input id="biosphere-seed" maxlength="80" value="LETHRA-BIOSPHERE-01" /><small id="seed-draft-notice" class="subtle" role="status" aria-live="polite" hidden></small></label>
         <label>Profile <select id="planet-profile"><option value="temperate">Temperate</option><option value="arid">Arid</option><option value="cold">Cold</option><option value="airless">Airless</option></select></label>
         <button id="regenerate" class="primary">Regenerate</button>
       </div>
     </header>
     <aside class="side-panel">
       <div class="panel-heading"><span class="eyebrow">PROCEDURAL BIOSPHERE TEST BED</span><h1 id="lab-title">Nursery specimens</h1><p id="lab-description"></p></div>
+      <small id="biosphere-camera-help" class="subtle">Focus the preview: arrows pan, Ctrl/Shift/Meta + arrows orbit, PageUp / PageDown zoom. Drag to orbit, right drag to pan, wheel/pinch to zoom.</small>
       <label class="mode-select">Lab mode <select id="lab-mode"><option value="nursery">Nursery</option><option value="community">Community</option><option value="lineage">Lineage</option></select></label>
       <div class="controls-stack">
-        <label>Global Myr date <input id="date-myr" type="number" min="-20000" max="20000" step="1" value="0" /></label>
-        <div class="era-row" aria-label="Date presets"><button data-era="formation">Formation</button><button data-era="microbial">Microbial</button><button data-era="present">Reference</button></div>
+        <button id="discard-seed-draft" type="button" aria-describedby="seed-discard-help" disabled>Discard seed draft</button>
+        <small id="seed-discard-help" class="subtle">Restore the last generated seed without regenerating.</small>
+        <small id="seed-discard-status" class="subtle" role="status" aria-live="polite" aria-atomic="true"></small>
+        <label>Scenario date (Myr) <input id="date-myr" type="number" min="-20000" max="20000" step="1" value="0" aria-describedby="date-help date-error retained-date-hint" /></label>
+        <small id="date-help" class="subtle">Integer offset in millions of years (Myr) from the catalogue reference date: 0 = reference, negative = earlier, positive = later. This standalone lab timeline is not connected to the Universe Atlas clock or a catalogue planet's age; dates are generated scenario offsets, not elapsed planet age.</small>
+        <p id="date-error" class="subtle" hidden></p>
+        <button id="reapply-retained-date" type="button" aria-describedby="retained-date-hint" disabled>Reapply retained date</button>
+        <small id="retained-date-hint" class="subtle">Generate a valid current biosphere before reapplying a retained date.</small>
+        <div class="era-row" aria-label="Date presets"><button data-era="formation">Formation</button><button data-era="microbial" aria-describedby="microbial-era-hint">Microbial</button><button data-era="present">Reference</button></div>
+        <small id="microbial-era-hint" class="subtle" hidden></small>
+        <button id="first-complex-life" aria-describedby="first-complex-life-hint" disabled>First complex life</button>
+        <small id="first-complex-life-hint" class="subtle">Generate a valid biosphere before choosing a species milestone.</small>
+        <label>History event type <select id="history-event-kind" aria-describedby="history-event-hint history-event-filter-help" disabled><option value="">All types</option></select></label>
+        <small id="history-event-filter-help" class="subtle">Filters the event list. Type labels count records across the full generated timeline, independently of applied date, species, habitat and lineage scope. Simultaneous records count separately; these are not unique-date counts. All types includes every generated record, including a zero total. Enable the date navigation preference below to use this type for Previous/Next dates too.</small>
+        <label>Planet history event <select id="history-event-select" aria-describedby="history-event-hint"><option value="">Choose a generated event</option></select></label>
+        <button id="go-to-history-event" disabled>Go to event</button>
+        <small id="history-event-hint" class="subtle">Events use the generated scenario timeline; species are selected when an event names one.</small>
+        <label class="check"><input id="filter-event-date-navigation" type="checkbox" aria-describedby="event-date-navigation-hint event-date-filter-help" disabled />Use selected type for date navigation</label>
+        <small id="event-date-filter-help" class="subtle">Off by default. All types visits every generated event date. This preference stays in this tab and is not included in replay links.</small>
+        <div class="era-row" aria-label="Navigate generated event dates">
+          <button id="previous-event-date" type="button" aria-describedby="event-date-navigation-hint event-date-navigation-help" disabled>Previous event date</button>
+          <button id="next-event-date" type="button" aria-describedby="event-date-navigation-hint event-date-navigation-help" disabled>Next event date</button>
+        </div>
+        <small id="event-date-navigation-hint" class="subtle" role="status" aria-live="polite" aria-atomic="true">Generate a valid biosphere before navigating event dates.</small>
+        <small id="event-date-navigation-help" class="subtle">Pointer activation steps from the applied date, replaces date drafts and preserves the chosen event and species. Enter or leaving the date field applies its draft.</small>
+        <section aria-labelledby="events-at-applied-date-title">
+          <h2 id="events-at-applied-date-title">Events at applied date</h2>
+          <p id="events-at-applied-date-status" class="subtle" role="status" aria-live="polite" aria-atomic="true">Generate a valid biosphere and apply a date to read its events.</p>
+          <div id="events-at-applied-date"></div>
+        </section>
         <label>Habitat <select id="habitat-select"></select></label>
-        <label>Species / archive <select id="species-select"></select></label>
-        <label>Growth stage <select id="growth-stage"><option value="adult">Adult</option><option value="juvenile">Juvenile</option></select></label>
+        <label for="species-search">Search species <input id="species-search" type="search" aria-describedby="species-search-help species-search-count" disabled /></label>
+        <button id="clear-species-search" type="button" aria-describedby="species-search-help species-search-count" disabled>Clear species search</button>
+        <small id="species-search-help" class="subtle">Searches generated species names or IDs by case-insensitive substring, ignoring surrounding spaces. Changes dropdown choices only. A selected species outside the search stays available as a separate labelled option, excluded from the matching count. Search survives date changes and direct species inspection, resets when regeneration starts, and is not saved in replay links.</small>
+        <small id="species-search-count" class="subtle" role="status" aria-live="polite">0 matching / 0 total generated species · Generate a valid biosphere.</small>
+        <label>Species / archive <select id="species-select" aria-describedby="species-search-help species-search-count"></select></label>
+        <button id="go-to-species-origin" type="button" aria-describedby="species-origin-hint" disabled>Go to selected species origin</button>
+        <small id="species-origin-hint" class="subtle">Generate a valid biosphere and select a species to choose its origin.</small>
+        <button id="go-to-species-extinction" type="button" aria-describedby="species-extinction-hint" disabled>Go to selected species extinction</button>
+        <small id="species-extinction-hint" class="subtle" role="status" aria-live="polite">Generate a valid biosphere and select a species to choose its modeled extinction date.</small>
+        <label>Growth stage <select id="growth-stage" aria-describedby="growth-stage-notice"><option value="adult">Adult</option><option value="juvenile">Juvenile</option></select></label>
+        <p id="growth-stage-notice" class="subtle" hidden>Community is adult-only. Your growth-stage choice is kept for Nursery and Lineage.</p>
         <label class="check"><input id="neutral-material" type="checkbox" /> Neutral material <small>Show shape without colour</small></label>
       </div>
       <div class="metric-grid" id="summary-metrics"></div>
+      <div id="renderer-status" class="notice" role="status" aria-live="polite" aria-atomic="true"></div>
+      <p id="replay-notice" class="notice" role="status" aria-live="polite" aria-atomic="true" hidden></p>
       <section id="notice" class="notice" hidden></section>
-      <section><h2>Selected specimen</h2><div id="species-detail" class="detail-list"></div></section>
-      <a id="creature-inspect" class="wide" href="./creature-lab.html" hidden>Inspect anatomy, ancestry and movement →</a>
-      <section><h2>Habitat range</h2><div id="membership-list" class="detail-list"></div></section>
+      <section id="community-composition" hidden aria-labelledby="community-composition-title">
+        <h2 id="community-composition-title">Community composition</h2>
+        <p class="subtle" id="community-composition-help">Exact generated representation counts in the current deterministic placement set for the applied date and habitat. These are placement records, not population estimates or GPU draw counts. Inspect selects and focuses a species in this community.</p>
+        <p id="community-composition-status" class="subtle" role="status" aria-live="polite">Apply a valid community view to read its composition.</p>
+        <div class="community-composition-scroll"><table id="community-composition-table" aria-describedby="community-composition-help community-composition-status" hidden><thead><tr><th scope="col">Species</th><th scope="col">Representations</th><th scope="col">Inspect</th></tr></thead><tbody id="community-composition-rows"></tbody></table></div>
+        <p id="community-representation-help" class="subtle">Browse the selected species' current placement records in generated order. Each action focuses one representation; Focus species returns to the current one. Rebuilding the view starts at the first representation.</p>
+        <div class="view-actions"><button id="previous-community-representation" type="button" aria-describedby="community-representation-help community-representation-status" disabled>Previous representation</button><button id="next-community-representation" type="button" aria-describedby="community-representation-help community-representation-status" disabled>Next representation</button></div>
+        <p id="community-representation-status" class="subtle" role="status" aria-live="polite" aria-atomic="true">Apply a valid community view to browse representations.</p>
+        <div id="community-representation-details" hidden aria-labelledby="community-representation-details-title" aria-describedby="community-representation-details-help">
+          <h2 id="community-representation-details-title">Selected representation placement</h2>
+          <p id="community-representation-details-help" class="subtle">Parameters from the applied Community placement record. Morphology variant is zero-based (0–3); x/z are local plot positions in metres; scale is a unitless multiplier. These are not organism dimensions, geographic coordinates, population estimates or proof of rendered pixels.</p>
+          <div class="detail-list">
+            <div class="detail-row"><b style="flex-shrink:0">Placement ID</b><span id="community-placement-id" style="min-width:0;overflow-wrap:anywhere"></span></div>
+            <div class="detail-row"><b>Morphology variant (zero-based)</b><span id="community-placement-variant"></span></div>
+            <div class="detail-row"><b>Plot-local x (m)</b><span id="community-placement-x"></span></div>
+            <div class="detail-row"><b>Plot-local z (m)</b><span id="community-placement-z"></span></div>
+            <div class="detail-row"><b>Scale multiplier</b><span id="community-placement-scale"></span></div>
+          </div>
+        </div>
+      </section>
+      <section><h2>Selected species</h2><div id="species-detail" class="detail-list"></div>
+        <button id="inspect-parent-species" type="button" aria-describedby="parent-species-hint" disabled>Inspect parent species</button>
+        <small id="parent-species-hint" class="subtle">Generate a valid biosphere and select a species to inspect its parent.</small>
+        <label for="child-species">Direct child species</label>
+        <select id="child-species" aria-describedby="child-species-hint" disabled><option value="">No direct child selected</option></select>
+        <button id="inspect-child-species" type="button" aria-describedby="child-species-hint" disabled>Inspect child species</button>
+        <small id="child-species-hint" class="subtle">Generate a valid biosphere and select a species to inspect its direct children.</small>
+      </section>
+      <a id="creature-inspect" class="wide" href="./creature-lab.html" aria-describedby="creature-inspect-notice" hidden>Open archived Creature Lab →</a>
+      <p id="creature-inspect-notice" class="subtle" hidden>This is a separate historical experiment. It does not preserve selected specimen identity, date or growth stage. Use <a href="./animal-lab/">Animal Lab</a> for current Composer animals.</p>
+      <section><h2>Habitat range</h2><p id="habitat-membership-help" class="subtle">Modelled habitat eligibility uses this fixture's applied date, reachability, niche and resource rules. It describes placement eligibility only, not observed presence, population abundance or real-world extinction.</p><div id="membership-list" class="detail-list" aria-describedby="habitat-membership-help"></div></section>
       <section class="digest"><span>WORLD DIGEST</span><code id="world-digest"></code></section>
-      <button id="export-json" class="wide">Export complete lab JSON</button>
+      <button id="copy-world-date-link" class="wide" type="button" disabled>Copy world/date link</button>
+      <input id="world-date-link" class="wide" type="text" aria-label="World and date replay link" readonly hidden />
+      <small id="world-date-link-status" class="subtle" role="status" aria-live="polite">Generate a valid biosphere to copy its world/date link.</small>
+      <small class="subtle">This link restores seed, profile and applied Myr date. Camera, selected species, presentation settings and the lineage scope are not included.</small>
+      <button id="copy-inspection-link" class="wide" type="button" aria-describedby="inspection-link-help inspection-link-status" disabled>Copy inspection link</button>
+      <input id="inspection-link" class="wide" type="text" aria-label="Biosphere inspection replay link" aria-describedby="inspection-link-help" readonly hidden />
+      <small id="inspection-link-status" class="subtle" role="status" aria-live="polite" aria-atomic="true">Generate a valid biosphere to copy its inspection link.</small>
+      <small id="inspection-link-help" class="subtle">Restores the applied world/date, selected species, habitat, mode, preferred growth stage and neutral material. Species and habitat identities require a matching biosphere version. Community renders adults and keeps your preferred growth stage. Camera and the lineage scope are not included.</small>
+      <button id="export-json" class="wide" type="button" aria-describedby="export-json-help export-json-status">Export complete lab JSON</button>
+      <small id="export-json-help" class="subtle">Includes the complete world, current lineage-view metadata, current CPU camera pose and projection values, and selected species' community representation count, zero-based selection index and placement ID when a community view is applied. Uses the applied world/date and current inspection state; seed and date drafts are excluded. Representation metadata describes placement records. Camera metadata does not capture rendered pixels or restore the camera. A previous download remains identified separately while a new biosphere is generated; a failed generation leaves export unavailable until a valid biosphere is generated. Download requested means the browser was asked to save a file.</small>
+      <small id="export-json-status" class="subtle" role="status" aria-live="polite" aria-atomic="true">Export feedback appears here; a valid applied biosphere is required.</small>
     </aside>
-    <section id="lineage-main-panel" hidden><span class="eyebrow">ACTUAL DATED LINEAGE</span><h2>Dated branching timeline</h2><div id="lineage-graph" class="lineage-graph"></div></section>
+    <section id="lineage-main-panel" hidden><span class="eyebrow">ACTUAL DATED LINEAGE</span><h2>Dated branching timeline</h2><p id="lineage-date-status" class="subtle" role="status" aria-live="polite" hidden></p>
+      <label for="lineage-scope">Lineage scope</label>
+      <select id="lineage-scope" aria-describedby="lineage-scope-help lineage-scope-status" disabled>
+        <option value="all-species" selected>All species</option>
+        <option value="selected-ancestry">Selected species + ancestors</option>
+        <option value="selected-descendants">Selected species + descendants</option>
+      </select>
+      <button id="reveal-selected-lineage-row" type="button" aria-controls="lineage-scroll" aria-describedby="reveal-selected-lineage-row-help" disabled>Reveal selected lineage row</button>
+      <p id="reveal-selected-lineage-row-help" class="subtle">Scroll the lineage panel to the selected species and focus its row. The applied date, scope and camera stay as they are.</p>
+      <p id="lineage-scope-help" class="subtle">All species by default. Ancestor and descendant scopes include the selected species and extinct and unborn archive relatives on the full world date axis. Status counts describe only the shown modeled species records at the applied Myr date, not organisms or global biodiversity. Descendants follow only recorded parent links. Missing ancestor records and interrupted cycles are disclosed. This view preference stays in this tab; replay links do not store it. JSON export retains the complete world.</p>
+      <p id="lineage-scope-status" class="subtle" role="status" aria-live="polite" aria-atomic="true">Generate a valid biosphere and select a species to choose its lineage scope.</p>
+      <button id="save-lineage-svg" type="button" aria-describedby="lineage-svg-help lineage-svg-status" disabled>Save lineage SVG</button>
+      <p id="lineage-svg-help" class="subtle">Saves the displayed chart with its all-species, selected-ancestry or selected-descendants scope, visible species IDs and total world species count, selected species, applied-date marker and range disclosure, with world/version metadata. Apply date edits before saving. Seed drafts are excluded. Download requested means the browser was asked to save a file.</p>
+      <p id="lineage-svg-status" class="subtle" role="status" aria-live="polite" aria-atomic="true">Generate a valid biosphere with species to save its lineage chart.</p>
+      <div id="lineage-graph" class="lineage-graph"><div id="lineage-scroll" style="overflow-x:auto"></div></div></section>
     <section class="caption">
       <span class="eyebrow">64 × 64 METRES · FLAT REFERENCE BED</span>
       <h2 id="caption-name">Biosphere nursery</h2>
       <p id="caption-copy">Four deterministic morphology variants at a fixed metre scale. Static fauna are morphology prototypes, not animated population simulations.</p>
       <div class="view-actions"><button id="ground-view">Ground inspection</button><button id="overhead-view">Overhead</button><button id="focus-view">Focus species</button></div>
+      <small id="focus-species-hint" class="subtle" hidden></small>
     </section>
     <footer><span id="status" role="status">Preparing laboratory…</span><span><b>Orbit</b> drag · <b>Pan</b> right drag · <b>Zoom</b> wheel/pinch · scale grid: 8 m</span></footer>
     <script type="module" src="/src/biosphere-lab.ts"></script>

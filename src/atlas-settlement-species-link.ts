@@ -241,11 +241,13 @@ export async function reviewAtlasSettlementSpeciesLink(value:unknown,context:Atl
 export async function createAtlasSettlementSpeciesLink(input:AtlasSettlementSpeciesLinkAuthoring,context:AtlasSettlementSpeciesLinkContext):Promise<AtlasSettlementSpeciesLink> {
   const choice=closed(copyAtlasSettlementJson(input),['decision','species'],'authoring input');decision(choice.decision);speciesRef(choice.species);
   const p=await prepare(context);
-  if(!p.parentsCurrent||!p.adoption||!p.cohort||!p.resident)fail('a current bound cohort and exact active parents are required');
+  if(!p.parentsCurrent)fail('a current bound cohort and exact active parents are required');
+  const resident=p.resident,cohort=p.cohort,adoption=p.adoption;
+  if(!resident||!cohort||!adoption)throw new TypeError('Atlas settlement Species link: a current bound cohort and exact active parents are required');
   const link=validateAtlasSettlementSpeciesLink({version:ATLAS_SETTLEMENT_SPECIES_LINK_VERSION,scope:'authored-scenario',admission:'not-integrated',
     meaning:ATLAS_SETTLEMENT_SPECIES_LINK_MEANING,decision:choice.decision,species:choice.species,sources:p.sources,
-    parents:{residentAllocationRecordSha256:p.resident.record.recordSha256,cohortAllocationRecordSha256:p.cohort.record.recordSha256,
-      speciesCompositionRecordSha256:p.adoption.recordSha256},observation:p.binding.observation,destination:p.binding.destination,
+    parents:{residentAllocationRecordSha256:resident.record.recordSha256,cohortAllocationRecordSha256:cohort.record.recordSha256,
+      speciesCompositionRecordSha256:adoption.recordSha256},observation:p.binding.observation,destination:p.binding.destination,
     atlas:bindingAtlas(p.binding),claims:ATLAS_SETTLEMENT_SPECIES_LINK_CLAIMS});
   const review=await reviewPrepared(link,p);
   if(review.status!=='current-supplied-context-only')fail(`not current: ${atlasSettlementCanonicalJson(review.checks)}`);

@@ -45,10 +45,11 @@ export class NavigationMarkers {
     this.points.name='Unresolved navigation beacons';
   }
   update(height: number,pixelRatio: number) {
-    this.entries.forEach((e,i)=>{this.positions.set(e.object.position.toArray(),i*3);this.radii[i]=e.radius();this.visibility[i]=e.object.visible?(e.visibility?.()??1):0;});
-    this.points.geometry.attributes.position.needsUpdate=true;
-    this.points.geometry.attributes.radius.needsUpdate=true;
-    this.points.geometry.attributes.visibility.needsUpdate=true;
+    let positionsChanged=false,radiiChanged=false,visibilityChanged=false;
+    this.entries.forEach((e,i)=>{const offset=i*3,previousX=this.positions[offset],previousY=this.positions[offset+1],previousZ=this.positions[offset+2];e.object.position.toArray(this.positions,offset);if(this.positions[offset]!==previousX||this.positions[offset+1]!==previousY||this.positions[offset+2]!==previousZ)positionsChanged=true;const previousRadius=this.radii[i],previousVisibility=this.visibility[i];this.radii[i]=e.radius();this.visibility[i]=e.object.visible?(e.visibility?.()??1):0;if(this.radii[i]!==previousRadius)radiiChanged=true;if(this.visibility[i]!==previousVisibility)visibilityChanged=true;});
+    if(positionsChanged)this.points.geometry.attributes.position.needsUpdate=true;
+    if(radiiChanged)this.points.geometry.attributes.radius.needsUpdate=true;
+    if(visibilityChanged)this.points.geometry.attributes.visibility.needsUpdate=true;
     const u=(this.points.material as THREE.ShaderMaterial).uniforms;
     u.screenHeight.value=height;u.pixelRatio.value=pixelRatio;
   }

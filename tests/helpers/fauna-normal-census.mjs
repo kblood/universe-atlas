@@ -2,8 +2,10 @@
  * so pixel comparisons measure the WebGL image, including pixels behind panels. */
 export async function captureRenderCanvas(page,path){
  await page.evaluate(()=>{const style=document.createElement('style');style.id='test-render-canvas-only';style.textContent='body > :not(#viewport) { visibility: hidden !important; }';document.head.append(style);});
+ let operationFailed=false;
  try{await page.locator('canvas').first().screenshot({path});}
- finally{await page.evaluate(()=>document.querySelector('#test-render-canvas-only')?.remove());}
+ catch(error){operationFailed=true;throw error;}
+ finally{try{await page.evaluate(()=>document.querySelector('#test-render-canvas-only')?.remove());}catch(error){if(!operationFailed)throw error;}}
 }
 /** Inspect only indexed vertices belonging to uploaded active root rows. */
 export async function captureFaunaNormalAndCensus(page,path){
@@ -33,7 +35,9 @@ export async function captureFaunaNormalAndCensus(page,path){
   await new Promise(resolve=>{let n=8;const tick=()=>--n?requestAnimationFrame(tick):resolve();requestAnimationFrame(tick);});
   return rows;
  });
+ let operationFailed=false;
  try{await captureRenderCanvas(page,path);}
- finally{await page.evaluate(async()=>{for(const {material,hook,key} of window.__faunaNormalMaterials){material.onBeforeCompile=hook;material.customProgramCacheKey=key;material.needsUpdate=true;}delete window.__faunaNormalMaterials;await new Promise(resolve=>{let n=8;const tick=()=>--n?requestAnimationFrame(tick):resolve();requestAnimationFrame(tick);});});}
+ catch(error){operationFailed=true;throw error;}
+ finally{try{await page.evaluate(async()=>{for(const {material,hook,key} of window.__faunaNormalMaterials){material.onBeforeCompile=hook;material.customProgramCacheKey=key;material.needsUpdate=true;}delete window.__faunaNormalMaterials;await new Promise(resolve=>{let n=8;const tick=()=>--n?requestAnimationFrame(tick):resolve();requestAnimationFrame(tick);});});}catch(error){if(!operationFailed)throw error;}}
  return census;
 }

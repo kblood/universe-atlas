@@ -7,7 +7,31 @@ import {deerIndividualMorphs} from '../../src/fauna-template-phenotype.ts';
 import {fitFaunaReviewShadow, FAUNA_REVIEW_SHADOWS} from '../../src/fauna-review-lighting.ts';
 
 const check = (condition, message) => { if (!condition) throw new Error(message); };
-const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+const FRAME_WAIT_TIMEOUT_MS = 30_000;
+const nextFrame = () => new Promise((resolve, reject) => {
+  let settled = false, scheduling = true, outcome, deadline, frame;
+  const finish = (succeeded, value) => {
+    if (settled) return;
+    // Wait for synchronous scheduling shims to return their handles before cleanup.
+    if (scheduling) { outcome ??= {succeeded, value}; return; }
+    settled = true;
+    let cleanupFailed = false, cleanupError;
+    const cleanup = action => { try { action(); } catch (error) { if (!cleanupFailed) { cleanupFailed = true; cleanupError = error; } } };
+    cleanup(() => { if (deadline !== undefined) clearTimeout(deadline); });
+    cleanup(() => { if (frame !== undefined) cancelAnimationFrame(frame); });
+    deadline = undefined; frame = undefined;
+    if (!succeeded) reject(value); else if (cleanupFailed) reject(cleanupError); else resolve(value);
+  };
+  try {
+    deadline = setTimeout(() => finish(false, new Error(`Fauna performance fixture animation frame wait timed out after ${FRAME_WAIT_TIMEOUT_MS} ms`)), FRAME_WAIT_TIMEOUT_MS);
+    if (!outcome) frame = requestAnimationFrame(timestamp => finish(true, timestamp));
+  } catch (error) {
+    outcome = {succeeded: false, value: error};
+  } finally {
+    scheduling = false;
+    if (outcome) finish(outcome.succeeded, outcome.value);
+  }
+});
 function stats(samples) {
   check(samples.length && samples.every(Number.isFinite), 'Nonfinite performance samples');
   const ordered = [...samples].sort((a, b) => a - b), rank = q => ordered[Math.max(0, Math.ceil(q * ordered.length) - 1)];
@@ -291,13 +315,41 @@ export async function createFaunaPerformanceScene({glbUrl, sidecarUrl, expectedH
   }
   function dispose() {
     if (disposed) return {alreadyDisposed: true};
-    disposed = true; clearActors(); template?.dispose(); coatReviewBaselines.clear();
-    const ownership = disposalSummary(), invalid = [...tracked.values()].filter(row => row.count !== 1);
-    scene.remove(floor); floor.geometry.dispose(); floor.material.dispose(); renderer.shadowMap.enabled = false;
-    light.shadow.map?.dispose(); light.shadow.mapPass?.dispose(); light.shadow.map = null; light.shadow.mapPass = null;
-    renderer.renderLists.dispose(); renderer.info.reset(); renderer.render(scene, camera);
-    const finalMemory = memory(); renderer.dispose(); renderer.domElement.remove();
-    check(invalid.length === 0, 'Asset resources must be disposed exactly once at final teardown');
+    disposed = true;
+    let cleanupFailed = false, cleanupError, ownership, invalid, finalMemory;
+    const cleanup = action => { try { action(); } catch (error) { if (!cleanupFailed) { cleanupFailed = true; cleanupError = error; } } };
+    for (const actor of actors.slice()) {
+      cleanup(() => scene.remove(actor.wrapper));
+      cleanup(() => actor.instance.dispose());
+      cleanup(() => actor.instance.dispose());
+      for (const key of ['materials', 'skeletons']) for (const object of actor.resources[key]) {
+        cleanup(() => check(tracked.get(object).count === 1, `${key} must dispose exactly once`));
+      }
+    }
+    cleanup(() => { actors.length = 0; });
+    for (const row of tracked.values()) if (row.owner === 'template') {
+      cleanup(() => check(row.count === 0, 'An instance disposed shared asset resources'));
+    }
+    cleanup(() => template?.dispose());
+    cleanup(() => coatReviewBaselines.clear());
+    cleanup(() => { ownership = disposalSummary(); });
+    cleanup(() => { invalid = [...tracked.values()].filter(row => row.count !== 1); });
+    cleanup(() => scene.remove(floor));
+    cleanup(() => floor.geometry.dispose());
+    cleanup(() => floor.material.dispose());
+    cleanup(() => { renderer.shadowMap.enabled = false; });
+    cleanup(() => light.shadow.map?.dispose());
+    cleanup(() => light.shadow.mapPass?.dispose());
+    cleanup(() => { light.shadow.map = null; });
+    cleanup(() => { light.shadow.mapPass = null; });
+    cleanup(() => renderer.renderLists.dispose());
+    cleanup(() => renderer.info.reset());
+    cleanup(() => renderer.render(scene, camera));
+    cleanup(() => { finalMemory = memory(); });
+    cleanup(() => renderer.dispose());
+    cleanup(() => renderer.domElement.remove());
+    cleanup(() => { if (invalid) check(invalid.length === 0, 'Asset resources must be disposed exactly once at final teardown'); });
+    if (cleanupFailed) throw cleanupError;
     return {ownership, rendererMemoryAfterAssetAndFloorDisposal: finalMemory};
   }
   try {
@@ -324,5 +376,5 @@ export async function createFaunaPerformanceScene({glbUrl, sidecarUrl, expectedH
           animation: 'idle/walk with actual hoof diagnostics; inPlace inspection', morphology: 'deer-individual-1 adult/juvenile mix', frustumCulling: false}},
       measure, churn, reviewCoat, reviewBrowse, dispose,
     };
-  } catch (error) { dispose(); throw error; }
+  } catch (error) { try { dispose(); } catch { /* Preserve the exact factory failure if teardown also fails. */ } throw error; }
 }

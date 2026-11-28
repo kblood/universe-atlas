@@ -40,7 +40,10 @@ function constraints(source:QuadrupedBodyData){
     for(let c=0;c<3;c++)d+=Math.abs(source.colors[a*3+c]!-source.colors[b*3+c]!)/255;
     vertexImportance[a]=Math.max(vertexImportance[a]!,1+d*.5);vertexImportance[b]=Math.max(vertexImportance[b]!,1+d*.5);
   }
-  return {protectedVertices,vertexImportance,anchors:Uint32Array.from(Array.from(protectedVertices).flatMap((v,i)=>v?[i]:[]))};
+  let anchorCount=0;for(const value of protectedVertices)if(value)anchorCount++;
+  const anchors=new Uint32Array(anchorCount);let anchorIndex=0;
+  for(let i=0;i<protectedVertices.length;i++)if(protectedVertices[i])anchors[anchorIndex++]=i;
+  return {protectedVertices,vertexImportance,anchors};
 }
 const lowerBound=(a:Uint32Array,x:number)=>{let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>>1;if(a[m]!<x)lo=m+1;else hi=m;}return lo;};
 function gather<T extends Float32Array|Uint8Array>(a:T,ids:Uint32Array,lanes:number):T{
@@ -125,7 +128,7 @@ function cluster(source:QuadrupedBodyData,target:number,mask:Uint8Array):FaunaBo
 }
 export function buildFaunaBodyLodCandidates(source:QuadrupedBodyData,options:FaunaLodCandidateOptions={}){
   const targets=options.targets??[1500,750,500],methods=options.methods??METHODS;
-  if(!methods.length||new Set(methods).size!==methods.length||methods.some(m=>!METHODS.includes(m)))throw new Error('fauna lod candidates: unknown or duplicate method');
+  if(!methods.length||new Set(methods).size!==methods.length||[...methods].some(m=>!METHODS.includes(m)))throw new Error('fauna lod candidates: unknown or duplicate method');
   // Existing adapter validates source and targets; baseline is also a useful
   // same-source control and its digest records all original attribute bytes.
   const baseline=buildFaunaBodyLodChain(source,{targets}),c=constraints(source),optionsText=JSON.stringify({targets,footThreshold:96,footImportance:2,coatEdgeImportance:.5,colour:.03,skin:.1,clusterCoatBits:2,clusterPasses:18,mask:digest(c.protectedVertices),importance:digest(new Uint8Array(c.vertexImportance.buffer))});

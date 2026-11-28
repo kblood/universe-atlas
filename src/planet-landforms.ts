@@ -26,7 +26,8 @@ export function planetLandforms(body:Body){
     if(body.kind==='star'||body.type==='Gas giant')return 0;
     const land=body.water?smooth(300,1700,gateHeightM):1;
     if(!land)return 0;
-    const ridge=(length:number,channel:number)=>1-Math.abs(2*noise(d[0]*r/length+31,d[1]*r/length+17,d[2]*r/length+53,seed+channel)-1);
+    const x=d[0]*r,y=d[1]*r,z=d[2]*r;
+    const ridge=(length:number,channel:number)=>1-Math.abs(2*noise(x/length+31,y/length+17,z/length+53,seed+channel)-1);
     const range=ridge(14000,1),spur=ridge(2300,2),rock=ridge(310,3);
     const height=land*Math.min(1,r/2e6)*(range*range*range*range*1650+spur*spur*spur*230+rock*rock*28);
     return Math.max(0,Math.min(height,ceilingM-baseHeightM));

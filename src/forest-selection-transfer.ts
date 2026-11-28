@@ -23,9 +23,14 @@ export function packForestSelection(cells:PopulationCell[]):ForestSelectionTrans
   if(cells.length>FOREST_TRANSFER_MAX_CELLS)throw new Error('Forest transfer cell limit exceeded');
   const a=new Float64Array(cells.length*STRIDE);
   for(let i=0;i<cells.length;i++){
-    const c=cells[i],parts=c.id.split('/').map(Number),k=i*STRIDE;
-    if(parts.length!==4||parts.join('/')!==c.id||c.direction.length!==3)throw new Error('Invalid forest transfer address');
-    a.set([...parts,...c.direction,c.roll,c.heightM,c.yaw,c.distanceM,c.canopyRepresentative===undefined?-1:Number(c.canopyRepresentative)],k);
+    const c=cells[i],parts=c.id.split('/').map(Number),direction=c.direction,k=i*STRIDE;
+    const representative=c.canopyRepresentative;
+    if(representative!==undefined&&typeof representative!=='boolean')throw new Error('Invalid forest transfer record');
+    if(parts.length!==4||parts.join('/')!==c.id||direction.length!==3)throw new Error('Invalid forest transfer address');
+    a[k]=parts[0]!;a[k+1]=parts[1]!;a[k+2]=parts[2]!;a[k+3]=parts[3]!;
+    a[k+4]=direction[0]!;a[k+5]=direction[1]!;a[k+6]=direction[2]!;
+    a[k+7]=c.roll;a[k+8]=c.heightM;a[k+9]=c.yaw;a[k+10]=c.distanceM;
+    a[k+11]=representative===undefined?-1:Number(representative);
     if(!validRecord(a,k))throw new Error('Invalid forest transfer record');
   }
   return {version:FOREST_TRANSFER_VERSION,count:cells.length,buffer:a.buffer};

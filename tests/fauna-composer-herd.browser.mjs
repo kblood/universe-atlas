@@ -19,10 +19,14 @@ import {composerPreset, encodeComposerRecipe} from '../src/fauna-composer-recipe
 const run = promisify(execFile);
 const base = new URL('.', process.env.ATLAS_URL || 'http://127.0.0.1:5205/');
 const output = resolve(process.env.ATLAS_RESULTS || 'test-results/fauna-round-2026-10-02/WP5/herd-001');
+const RMSE_MIN = Number(process.env.HERD_RMSE_MIN || .04);
+if (!Number.isFinite(RMSE_MIN) || RMSE_MIN < 0 || RMSE_MIN > 1) {
+  throw new Error('HERD_RMSE_MIN must be a finite number between 0 and 1 inclusive.');
+}
 await mkdir(output, {recursive: false});
 const MAGICK = process.env.MAGICK || ['C:/LLM/IWSDK/tools/bin/imagemagick/magick.exe'].find(existsSync) || 'magick';
 const SPECIES = (process.env.HERD_SPECIES || 'giraffe,rhinoceros,dinosaur,bird,ostrich').split(',');
-const HERD = 12, RMSE_MIN = Number(process.env.HERD_RMSE_MIN || .04), CROP = {width: 640, height: 480};
+const HERD = 12, CROP = {width: 640, height: 480};
 const errors = [], failures = [], report = {ok: false, url: base.href, herd: HERD, species: {}, errors, failures, magick: MAGICK,
   scope: 'Desktop preview at true metre scale. Herd variety RMSE compares isolated renders of each individual (no perspective or occlusion); it measures difference, not realism.'};
 const check = (name, ok, detail) => { if (!ok) failures.push({name, detail}); return ok; };
@@ -77,6 +81,7 @@ try {
   await withGpuLock({owner: 'fauna-composer-herd', timeoutMs: 900000, staleMs: Infinity}, async () => {
     const lockStart = Date.now();
     const browser = await chromium.launch({headless: true, args: browserArgs});
+    let operationFailed = false;
     try {
       const context = await browser.newContext({viewport: {width: 1440, height: 1000}, deviceScaleFactor: 1});
       const page = await context.newPage();
@@ -124,7 +129,18 @@ try {
         const sheet = join(output, `contact-sheet-${view}.png`); await review.screenshot({path: sheet, fullPage: true}); report[`contactSheet_${view}`] = sheet;
       }
       check('no page or console errors', errors.length === 0, errors);
-    } finally { await browser.close(); report.gpuLockHeldMs = Date.now() - lockStart; }
+    } catch (error) {
+      operationFailed = true;
+      throw error;
+    } finally {
+      try {
+        await browser.close();
+      } catch (error) {
+        if (!operationFailed) throw error;
+      } finally {
+        report.gpuLockHeldMs = Date.now() - lockStart;
+      }
+    }
   });
   // Pairwise RMSE on the crops (CPU only, outside the GPU lock).
   const rmse = async (a, b) => {

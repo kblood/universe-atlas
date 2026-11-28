@@ -14,7 +14,7 @@ import {FAUNA_REVIEW_SHADOWS} from './fauna-review-lighting.ts';
  * No PMREM or environment map is created; every preset is three analytic lights. Colours
  * are given as sRGB hex and converted by THREE.Color (linear working space), exactly like
  * main.ts and surface-lighting.ts, so the ground bounce matches the planet to float precision. */
-export const FAUNA_REVIEW_PRESET_IDS = ['studio', 'planet-noon', 'planet-evening'] as const;
+export const FAUNA_REVIEW_PRESET_IDS = Object.freeze(['studio', 'planet-noon', 'planet-evening'] as const);
 export type FaunaReviewPresetId = typeof FAUNA_REVIEW_PRESET_IDS[number];
 
 export interface FaunaReviewPreset {
@@ -37,18 +37,22 @@ export interface FaunaReviewPreset {
 }
 
 /** Studio key position (creature-lab.ts before this module); planet suns keep its azimuth. */
-const STUDIO_KEY: readonly [number, number, number] = [-20, 38, 26];
+const STUDIO_KEY: readonly [number, number, number] = Object.freeze([-20, 38, 26] as const);
 const STUDIO_DISTANCE = Math.hypot(...STUDIO_KEY);
+const STUDIO_HORIZONTAL = Math.hypot(STUDIO_KEY[0], STUDIO_KEY[2]);
+const STUDIO_HORIZONTAL_X = STUDIO_KEY[0] / STUDIO_HORIZONTAL, STUDIO_HORIZONTAL_Z = STUDIO_KEY[2] / STUDIO_HORIZONTAL;
 /** A key at `elevationDeg` above the horizon, from the studio key's compass direction, at the studio distance. */
 export function faunaReviewSunPosition(elevationDeg: number): [number, number, number] {
-  const e = THREE.MathUtils.degToRad(elevationDeg), h = Math.hypot(STUDIO_KEY[0], STUDIO_KEY[2]);
+  if (!Number.isFinite(elevationDeg)) throw new Error('Review sun elevation must be finite');
+  const e = THREE.MathUtils.degToRad(elevationDeg);
   const horizontal = Math.cos(e) * STUDIO_DISTANCE;
-  return [STUDIO_KEY[0] / h * horizontal, Math.sin(e) * STUDIO_DISTANCE, STUDIO_KEY[2] / h * horizontal];
+  return [STUDIO_HORIZONTAL_X * horizontal, Math.sin(e) * STUDIO_DISTANCE, STUDIO_HORIZONTAL_Z * horizontal];
 }
 /** main.ts ambient ('#91b3cc', 0.22) after SurfaceLighting's full-daylight reduction (x 0.4). */
 const PLANET_AMBIENT = {color: '#91b3cc', intensity: 0.22 * 0.4} as const;
 const PLANET_SKY_HEX = `#${SURFACE_SKY_COLOR.getHexString()}`;
 const PLANET_GROUND_HEX = `#${SURFACE_GROUND_ALBEDO.getHexString()}`;
+const SURFACE_UP = new THREE.Vector3(0, 1, 0);
 
 export const FAUNA_REVIEW_PRESETS: Readonly<Record<FaunaReviewPresetId, FaunaReviewPreset>> = Object.freeze({
   studio: Object.freeze({
@@ -63,7 +67,7 @@ export const FAUNA_REVIEW_PRESETS: Readonly<Record<FaunaReviewPresetId, FaunaRev
     id: 'planet-noon', label: 'Planet surface, midday',
     description: 'In-game daylight: sun 55 degrees high, weak sky fill and ground bounce, with cast shadows.',
     background: '#a9c0d6', ground: PLANET_GROUND_HEX, exposure: 1.2,
-    key: Object.freeze({color: '#fff1dc', intensity: 3.0, position: faunaReviewSunPosition(55)}),
+    key: Object.freeze({color: '#fff1dc', intensity: 3.0, position: Object.freeze(faunaReviewSunPosition(55))}),
     hemisphere: Object.freeze({sky: PLANET_SKY_HEX, ground: 'surface', intensity: 0.7}),
     ambient: Object.freeze({...PLANET_AMBIENT}),
   }),
@@ -71,7 +75,7 @@ export const FAUNA_REVIEW_PRESETS: Readonly<Record<FaunaReviewPresetId, FaunaRev
     id: 'planet-evening', label: 'Planet surface, evening',
     description: 'Low warm sun 12 degrees high with long shadows; dim sky fill.',
     background: '#c9a385', ground: PLANET_GROUND_HEX, exposure: 1.2,
-    key: Object.freeze({color: '#ffb070', intensity: 1.6, position: faunaReviewSunPosition(12)}),
+    key: Object.freeze({color: '#ffb070', intensity: 1.6, position: Object.freeze(faunaReviewSunPosition(12))}),
     hemisphere: Object.freeze({sky: PLANET_SKY_HEX, ground: 'surface', intensity: 0.35}),
     ambient: Object.freeze({...PLANET_AMBIENT}),
   }),
@@ -84,9 +88,10 @@ export function isFaunaReviewPresetId(value: unknown): value is FaunaReviewPrese
  * ground bounce: albedo x (sun colour x direct irradiance per unit sky intensity + sky colour). */
 export function faunaReviewGroundColor(preset: FaunaReviewPreset): THREE.Color {
   if (preset.hemisphere.ground !== 'surface') return new THREE.Color(preset.hemisphere.ground);
-  const up = new THREE.Vector3(0, 1, 0), sun = new THREE.Vector3(...preset.key.position).normalize();
+  if (!Number.isFinite(preset.hemisphere.intensity) || preset.hemisphere.intensity <= 0) throw new RangeError('Surface ground bounce requires positive finite hemisphere intensity');
+  const sun = new THREE.Vector3(...preset.key.position).normalize();
   const sky = new THREE.Color(preset.hemisphere.sky), sunColor = new THREE.Color(preset.key.color);
-  const direct = Math.max(0, up.dot(sun)) * Math.max(0, preset.key.intensity) / preset.hemisphere.intensity;
+  const direct = Math.max(0, SURFACE_UP.dot(sun)) * Math.max(0, preset.key.intensity) / preset.hemisphere.intensity;
   return sunColor.multiplyScalar(direct).add(sky).multiply(SURFACE_GROUND_ALBEDO);
 }
 /** (hemisphere + ambient) / key intensity: how much the shadowed side is filled. */
@@ -101,14 +106,22 @@ export interface FaunaReviewLighting {
   readonly key: THREE.DirectionalLight;
   readonly hemisphere: THREE.HemisphereLight;
   readonly ambient: THREE.AmbientLight;
-  /** Removes the lights, frees the shadow map and restores the previous scene background. */
+  /** Removes the lights, frees the shadow map and restores the background if still owned and unchanged. */
   dispose(): void;
 }
 /** Adds a preset's lights to `scene` and sets its background. The key gets the review shadow map size;
  * shadow casting and frustum fitting stay with the caller (fitFaunaReviewShadow). */
 export function applyFaunaReviewLighting(scene: THREE.Scene, presetOrId: FaunaReviewPreset | FaunaReviewPresetId): FaunaReviewLighting {
-  const preset = typeof presetOrId === 'string' ? FAUNA_REVIEW_PRESETS[presetOrId] : presetOrId;
-  if (!preset || !isFaunaReviewPresetId(preset.id)) throw new Error(`Unknown fauna review lighting preset: ${String(presetOrId).slice(0, 40)}`);
+  const selectedPreset = typeof presetOrId === 'string' ? FAUNA_REVIEW_PRESETS[presetOrId] : presetOrId;
+  if (!selectedPreset || !isFaunaReviewPresetId(selectedPreset.id)) throw new Error(`Unknown fauna review lighting preset: ${String(presetOrId).slice(0, 40)}`);
+  const preset: FaunaReviewPreset = selectedPreset === FAUNA_REVIEW_PRESETS[selectedPreset.id] ? selectedPreset : Object.freeze({
+    id: selectedPreset.id, label: selectedPreset.label, description: selectedPreset.description,
+    background: selectedPreset.background, ground: selectedPreset.ground, exposure: selectedPreset.exposure,
+    key: Object.freeze({color: selectedPreset.key.color, intensity: selectedPreset.key.intensity,
+      position: Object.freeze([...selectedPreset.key.position] as const)}),
+    hemisphere: Object.freeze({sky: selectedPreset.hemisphere.sky, ground: selectedPreset.hemisphere.ground, intensity: selectedPreset.hemisphere.intensity}),
+    ambient: Object.freeze({color: selectedPreset.ambient.color, intensity: selectedPreset.ambient.intensity}),
+  });
   const hemisphere = new THREE.HemisphereLight(preset.hemisphere.sky, 0xffffff, preset.hemisphere.intensity);
   hemisphere.groundColor.copy(faunaReviewGroundColor(preset));
   hemisphere.name = `fauna-review-${preset.id}-sky`;
@@ -119,16 +132,17 @@ export function applyFaunaReviewLighting(scene: THREE.Scene, presetOrId: FaunaRe
   const ambient = new THREE.AmbientLight(preset.ambient.color, preset.ambient.intensity);
   ambient.name = `fauna-review-${preset.id}-ambient`;
   const previousBackground = scene.background;
+  const installedBackground = new THREE.Color(preset.background);
+  const initialBackground = installedBackground.clone();
   scene.add(hemisphere, key, ambient);
-  scene.background = new THREE.Color(preset.background);
+  scene.background = installedBackground;
   let disposed = false;
   return {
     preset, lights: [hemisphere, key, ambient], key, hemisphere, ambient,
     dispose() {
       if (disposed) return; disposed = true;
       scene.remove(hemisphere, key, ambient);
-      key.shadow.map?.dispose(); key.shadow.dispose();
-      if (scene.background instanceof THREE.Color && scene.background.equals(new THREE.Color(preset.background))) scene.background = previousBackground;
+      try{key.shadow.dispose();}finally{if (scene.background === installedBackground && installedBackground.equals(initialBackground)) scene.background = previousBackground;}
     },
   };
 }

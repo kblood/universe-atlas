@@ -60,7 +60,8 @@ export class FaunaComposerInstanceBatch {
   private shadowAllowed:boolean|undefined;private shadowActors=0;
   readonly skin: FaunaComposerRenderSkin;
   readonly capacity: number;
-  constructor(skin: FaunaComposerRenderSkin, palette: {value: THREE.DataTexture}, capacity: number, roughness = .82) {
+  constructor(skin: FaunaComposerRenderSkin, private readonly palette: {value: THREE.DataTexture}, capacity: number, roughness = .82) {
+    if(!Number.isSafeInteger(capacity)||capacity<0)throw new Error('Invalid Composer instance capacity');
     this.skin = skin; this.capacity = capacity;
     const geometry = faunaComposerGeometry(skin);
     this.actors = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
@@ -83,6 +84,7 @@ export class FaunaComposerInstanceBatch {
     const i = this.mesh.count;
     if (this.disposed || i >= this.capacity) throw new Error('Composer instance capacity exceeded');
     if(!Number.isFinite(shadowStrength)||shadowStrength<0||shadowStrength>1)throw new Error('Invalid Composer shadow strength');
+    if(!Number.isSafeInteger(paletteRow)||paletteRow<0||paletteRow>=this.palette.value.image.height)throw new Error('Invalid Composer palette row');
     this.mesh.setMatrixAt(i, matrix); this.actors.setX(i, paletteRow+(1-shadowStrength)*.25);if(shadowStrength>0)this.shadowActors++;this.mesh.count++; this.mesh.visible = true;
   }
   endFrame(): void {

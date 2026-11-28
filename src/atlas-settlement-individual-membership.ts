@@ -85,7 +85,8 @@ export async function reviewAtlasSettlementIndividualMembership(transportBytes:U
   reviewCompositionSpeciesBundle(sources.speciesBundle);
   const result=await reviewSettlementIndividualMembershipLedger({...sources,originalSourcePins:originalPins,...histories,parents:doc.parents,ledger:doc.ledger});current();
   const row=result.active.find(entry=>entry.record.recordSha256===selected);
-  if(!row||row.status!=='current-supplied-sources-only')fail('selected membership record is absent, replaced or stale');
+  if(!row)throw new TypeError('Atlas named cohort members: selected membership record is absent, replaced or stale');
+  if(row.status!=='current-supplied-sources-only')fail('selected membership record is absent, replaced or stale');
   const record=row.record,{species,...destination}=record.target;
   if(!same(destination,link.destination)||!same(species,link.species)||record.observationKey!==link.observation.observationKey||
     record.parents.cohortRecordSha256!==link.parents.cohortAllocationRecordSha256||record.cohortCount!==review.selectedCohortCount)fail('selected record does not name this exact linked cohort');

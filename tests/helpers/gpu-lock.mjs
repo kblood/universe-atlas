@@ -12,7 +12,7 @@
  * symbol; acquireGpuLock refuses while one is pending, because a slot holder may be waiting for this GPU lock. Take the
  * slot first and the GPU lock inside it (withTestSlot -> withGpuLock), or await/abort the pending slot wait first. */
 import {mkdir,writeFile,readFile,rm,rename,stat} from 'node:fs/promises';
-import {readFileSync,rmSync} from 'node:fs';
+import {readFileSync,rmSync,utimesSync} from 'node:fs';
 import {hostname,platform} from 'node:os';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -50,7 +50,11 @@ export const GPU_LOCK_STALE_MS=Number(process.env.ATLAS_GPU_LOCK_STALE_MS||20*60
 /** Chrome / headless-shell processes currently running (Windows: Get-Process). */
 export async function runningBrowsers(){
   if(platform()!=='win32'){
-    try{const {stdout}=await run('pgrep',['-l','-f','chrome|headless_shell'],{timeout:10000});return stdout.trim().split(/\n/).filter(Boolean);}catch{return [];}
+    try{const {stdout}=await run('pgrep',['-l','-f','chrome|headless_shell'],{timeout:10000});return stdout.trim().split(/\n/).filter(Boolean);}
+    catch(error){
+      if(error?.code===1&&error.killed===false&&error.signal===null&&error.stdout===''&&error.stderr==='')return [];
+      throw error;
+    }
   }
   const {stdout}=await run('powershell',['-NoProfile','-Command',
     "Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(chrome|chrome-headless-shell|headless_shell|chromium)$' } | ForEach-Object { '{0} {1}' -f $_.Id,$_.ProcessName }"],{timeout:20000});
@@ -110,7 +114,7 @@ async function acquire({owner,retryMs,timeoutMs,staleMs,listBrowsers,heartbeatMs
     const onSignal=()=>{onExit();process.exit(130);};
     process.on('exit',onExit);process.on('SIGINT',onSignal);process.on('SIGTERM',onSignal);
     // Heartbeat: keep owner.txt fresh while held so a long run is never judged stale.
-    const heartbeat=setInterval(()=>{if(!released&&ours())writeFile(`${GPU_LOCK_DIR}/owner.txt`,text+'\n').catch(()=>{});},heartbeatMs);heartbeat.unref?.();
+    const heartbeat=setInterval(()=>{if(!released&&ours()){const now=new Date();try{utimesSync(`${GPU_LOCK_DIR}/owner.txt`,now,now);}catch{}}},heartbeatMs);heartbeat.unref?.();
     const release=async()=>{
       if(released)return;released=true;clearInterval(heartbeat);unpublish();
       process.off('exit',onExit);process.off('SIGINT',onSignal);process.off('SIGTERM',onSignal);
@@ -125,5 +129,8 @@ async function acquire({owner,retryMs,timeoutMs,staleMs,listBrowsers,heartbeatMs
  * withTestSlot's work (never around it), and never while a slot acquisition of this process is still pending. */
 export async function withGpuLock(options,work){
   const lock=await acquireGpuLock(options);
-  try{return await work(lock);}finally{await lock.release();}
+  let workFailed=false;
+  try{return await work(lock);}
+  catch(error){workFailed=true;throw error;}
+  finally{try{await lock.release();}catch(error){if(!workFailed)throw error;}}
 }

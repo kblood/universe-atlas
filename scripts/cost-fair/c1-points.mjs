@@ -27,6 +27,7 @@ for (let i = 0; i < 20000 && sites.length < 8; i++) {
   if (sites.some(s => Math.acos(Math.min(1, s.d[0] * d[0] + s.d[1] * d[1] + s.d[2] * d[2])) * R < 300000)) continue;
   sites.push({d, axis: [...o.axis]});
 }
+if (sites.length !== 8) throw new Error(`C1 point selection for ${worldName}: expected 8 sites, found ${sites.length}`);
 const region = new Float64Array(sites.length * 385 * 385 * 3);
 let k = 0;
 for (const s of sites) {

@@ -41,8 +41,8 @@ export function padCapture(layer:CaptureLayer,steps=4):CaptureLayer {
     const next=valid.slice();
     for(let y=0;y<size;y++)for(let x=0;x<size;x++){
       const pixel=y*size+x;if(valid[pixel])continue;
-      const neighbors=[x>0?pixel-1:-1,x+1<size?pixel+1:-1,y>0?pixel-size:-1,y+1<size?pixel+size:-1];
-      const from=neighbors.find(i=>i>=0&&valid[i]);if(from===undefined)continue;
+      const from=x>0&&valid[pixel-1]?pixel-1:x+1<size&&valid[pixel+1]?pixel+1:y>0&&valid[pixel-size]?pixel-size:y+1<size&&valid[pixel+size]?pixel+size:-1;
+      if(from<0)continue;
       for(let j=0;j<3;j++)c[pixel*4+j]=c[from*4+j];
       for(let j=0;j<4;j++)d[pixel*4+j]=d[from*4+j];classification[pixel]=classification[from];next[pixel]=1;
     }
@@ -54,9 +54,12 @@ export function padCapture(layer:CaptureLayer,steps=4):CaptureLayer {
 export async function captureTree(lod0:ArrayBuffer,lod1:ArrayBuffer,
   options:{grid:number;size:number;supersample:number;heightM:number;lod?:0|1;diffuseTransfer?:boolean},
   receive:(view:number,mip:number,layer:CaptureLayer)=>Promise<void>,foliageMipSidecar?:TreeFoliageMipSidecar){
-  const {grid,size,supersample,heightM}=options,lod=options.lod??0,views=treeCaptureViews(grid);
+  // Keep capture decisions and provenance stable across asynchronous callbacks.
+  const captureOptions:typeof options={grid:options.grid,size:options.size,supersample:options.supersample,heightM:options.heightM,
+    ...('lod' in options?{lod:options.lod}:{}),...('diffuseTransfer' in options?{diffuseTransfer:options.diffuseTransfer}:{})};
+  const {grid,size,supersample,heightM}=captureOptions,lod=captureOptions.lod??0,views=treeCaptureViews(grid);
   if(![32,64,128].includes(size)||![1,2,4,8].includes(supersample)||![0,1].includes(lod)||!Number.isFinite(heightM)||heightM<10||heightM>22)throw new Error('Unsupported tree capture settings');
-  if(options.diffuseTransfer!==undefined&&typeof options.diffuseTransfer!=='boolean')throw new Error('Invalid diffuse transfer option');
+  if(captureOptions.diffuseTransfer!==undefined&&typeof captureOptions.diffuseTransfer!=='boolean')throw new Error('Invalid diffuse transfer option');
   const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance',alpha:true});
   renderer.setSize(size*supersample,size*supersample);renderer.setPixelRatio(1);
   renderer.toneMapping=THREE.NoToneMapping;renderer.outputColorSpace=THREE.LinearSRGBColorSpace;
@@ -65,6 +68,7 @@ export async function captureTree(lod0:ArrayBuffer,lod1:ArrayBuffer,
   let family:Awaited<ReturnType<typeof loadTreeAssetFamily>>|undefined;
   let batch:ReturnType<NonNullable<typeof family>['createBatch']>|undefined;
   let target:THREE.WebGLRenderTarget|undefined;
+  let captureFailed=false;
   try{
     if(!gl.getExtension('EXT_color_buffer_float'))throw new Error('Tree capture requires EXT_color_buffer_float');
     if(size*supersample>gl.getParameter(gl.MAX_TEXTURE_SIZE))throw new Error('Capture target exceeds device texture limit');
@@ -113,6 +117,12 @@ else gl_FragColor=vec4(.125,.25,.5,1.);`);
     target=new THREE.WebGLRenderTarget(captureSize,captureSize,{type:THREE.FloatType,format:THREE.RGBAFormat,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true,stencilBuffer:false});
     target.texture.colorSpace=THREE.NoColorSpace;renderer.setRenderTarget(target);
     const colour=new Float32Array(captureSize*captureSize*4),data=new Float32Array(colour.length),classification=new Float32Array(captureSize*captureSize);
+    const readCapturePixels=(buffer:Float32Array,location:string)=>{
+      buffer[0]=Number.NaN;
+      renderer.readRenderTargetPixels(target!,0,0,captureSize,captureSize,buffer);
+      if(gl.isContextLost())throw new Error(`Capture WebGL context lost at ${location}`);
+      if(!Number.isFinite(buffer[0]))throw new Error(`Capture readback did not produce a finite first component at ${location}`);
+    };
     let coveredSamples=0,coverageSum=0;const frameCoverage:number[]=[];
     for(const view of views){
       const toward=new THREE.Vector3(...view.towardCamera),right=new THREE.Vector3(...view.right),up=new THREE.Vector3(...view.up);
@@ -120,14 +130,14 @@ else gl_FragColor=vec4(.125,.25,.5,1.);`);
       camera.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,up,toward));camera.updateMatrixWorld(true);
       uniforms.viewToObject.value.setFromMatrix4(camera.matrixWorld);
       if(view.index===0){
-        uniforms.pass.value=2;renderer.clear();renderer.render(scene,camera);renderer.readRenderTargetPixels(target,0,0,captureSize,captureSize,data);
+        uniforms.pass.value=2;renderer.clear();renderer.render(scene,camera);readCapturePixels(data,'shader sentinel pass');
         let sentinel=false;for(let p=0;p<data.length;p+=4)if(data[p+3]>0){
           if(data[p]!==.125||data[p+1]!==.25||data[p+2]!==.5||data[p+3]!==1)throw new Error('Capture sentinel output mismatch');sentinel=true;
         }
         if(!sentinel)throw new Error('Capture shader sentinel found no covered samples');
       }
       for(const [pass,buffer] of [[0,colour],[1,data]] as const){
-        uniforms.pass.value=pass;renderer.clear();renderer.render(scene,camera);renderer.readRenderTargetPixels(target,0,0,captureSize,captureSize,buffer);
+        uniforms.pass.value=pass;renderer.clear();renderer.render(scene,camera);readCapturePixels(buffer,`view ${view.index}, pass ${pass}`);
         const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error(`Capture GL error ${error} at view ${view.index}, pass ${pass}`);
       }
       for(let p=0;p<colour.length;p+=4){
@@ -141,11 +151,14 @@ else gl_FragColor=vec4(.125,.25,.5,1.);`);
       }
       // Transfer coefficients keep albedo/normal correlation from the original
       // source samples. Never derive them from the normalized reduced normals.
-      let transfer=options.diffuseTransfer?reduceTreeDiffuseTransfer(captureSize,createTreeDiffuseTransfer(captureSize,colour,data),supersample):undefined;
+      let transfer=captureOptions.diffuseTransfer?reduceTreeDiffuseTransfer(captureSize,createTreeDiffuseTransfer(captureSize,colour,data),supersample):undefined;
       let layer=reduceCapture({size:captureSize,colour,data,classification},supersample),mip=0;
       const area=layer.colour.reduce((sum,value,index)=>sum+(index%4===3?value:0),0);coverageSum+=area;frameCoverage.push(area);
       while(true){
-        const padded=padCapture(layer);if(transfer)padded.diffuseTransfer=transfer;
+        const padded=padCapture(layer);
+        // The callback may retain, mutate or transfer its data; keep the source
+        // buffer owned here for deterministic reduction to the next mip.
+        if(transfer)padded.diffuseTransfer=transfer.slice();
         await receive(view.index,mip,padded);if(layer.size===1)break;
         if(transfer)transfer=reduceTreeDiffuseTransfer(layer.size,transfer,2);
         layer=reduceCapture(layer,2);mip++;
@@ -153,15 +166,26 @@ else gl_FragColor=vec4(.125,.25,.5,1.);`);
     }
     if(coveredSamples===0)throw new Error('Capture produced no tree coverage');
     const ext=gl.getExtension('WEBGL_debug_renderer_info');
-    return {version:TREE_CAPTURE_VERSION,viewVersion:TREE_VIEW_VERSION,options,views,center:center.toArray(),radius,distance,foliageSampling:foliageMipSidecar?'offline-sidecar':'original-mips',
+    return {version:TREE_CAPTURE_VERSION,viewVersion:TREE_VIEW_VERSION,options:captureOptions,views,center:center.toArray(),radius,distance,foliageSampling:foliageMipSidecar?'offline-sidecar':'original-mips',
       bounds:{min:bounds.min.toArray(),max:bounds.max.toArray(),windMargin},root:[0,0,0],
       rowOrder:'bottom-to-top',colour:'linear-unassociated-rgb-area-coverage',data:'object-normal-xyz-normalized-frontmost-depth',classification:'leaf-fraction',
-      ...(options.diffuseTransfer?{diffuseTransfer:'area-associated-linear-rgb-moments-1',diffuseTransferOrder:['A','Nx','Ny','Nz','Qxx','Qyy','Qxy','Qxz','Qyz']}:{}),
+      ...(captureOptions.diffuseTransfer?{diffuseTransfer:'area-associated-linear-rgb-moments-1',diffuseTransferOrder:['A','Nx','Ny','Nz','Qxx','Qyy','Qxy','Qxz','Qyz']}:{}),
       depth:'dot(surface-center,towardCamera)/radius; valid only where colour coverage > 0',
       coveredSamples,coverageSum,frameCoverage,bakedState:{date:'0',instancePhase:0,skeletonHeightM:heightM,neutralTint:true,wind:'sin(0)=0 under atlas-tree-physical-1'},adapter:{renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),maxArrayLayers:gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)},
       limitations:['Capture only: runtime impostor, parallax, handoff and game integration are pending','Mips preserve mean area coverage; they require coverage-aware runtime rendering, not a fixed MASK threshold','Depth is the frontmost covered subsample; normal/classification and colour average coverage and can mix disconnected surfaces','RGBA32F capture files are review data, not compressed shipping textures']};
+  }catch(error){
+    captureFailed=true;throw error;
   }finally{
-    batch?.dispose();family?.dispose();target?.dispose();renderer.dispose();renderer.forceContextLoss();
+    let cleanupFailed=false,cleanupError:unknown;
+    const release=(dispose:()=>void)=>{
+      try{dispose();}catch(error){
+        if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}
+      }
+    };
+    release(()=>batch?.dispose());release(()=>family?.dispose());release(()=>target?.dispose());
+    release(()=>renderer.dispose());release(()=>renderer.forceContextLoss());
+    // Flags preserve even falsy thrown values and let every release run.
+    if(!captureFailed&&cleanupFailed)throw cleanupError;
   }
 }
 

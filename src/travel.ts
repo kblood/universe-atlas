@@ -74,7 +74,7 @@ export function sweptTerrainStep(start: V3, direction: V3, requestedM: number,
   let safe = 0;
   for (let i = 1; i <= segments; i++) {
     const next = distance * i / segments;
-    if (gap(next) < 0) {
+    if (!(gap(next) >= 0)) {
       let blocked = next;
       for (let iteration = 0; iteration < 8; iteration++) {
         const middle = (safe + blocked) * .5;
@@ -86,24 +86,19 @@ export function sweptTerrainStep(start: V3, direction: V3, requestedM: number,
   }
   return { distanceM: distance, contact: false, samples: segments };
 }
-export function nearestBody(sys: StarSystem, p: V3, epoch: OrbitTime = 0, waterLevelForBody: (body: StarSystem['stars'][number]) => number = () => 0) {
-  let best: any = null;
+export function nearestBody(sys: StarSystem, p: V3, epoch: OrbitTime = 0,
+  waterLevelForBody: (body: StarSystem['stars'][number]) => number = () => 0,
+  eligible: (body: StarSystem['stars'][number]) => boolean = () => true) {
+  let best: {body:StarSystem['stars'][number];center:V3;distance:number;clearance:number;minimum:number;altitude:number;terrainElevation:number;terrainClearance:number}|null = null;
   for (const body of [...sys.stars, ...sys.planets, ...sys.moons]) {
+    if(!eligible(body))continue;
     const center = bodyPosition(body, sys, epoch),
-      distance = Math.hypot(...p.map((v, i) => v - center[i]));
-    const details = surfaceClearance(body, p.map((v,i) => v - center[i]) as V3,waterLevelForBody(body));
+      relative = p.map((v, i) => v - center[i]) as V3,
+      distance = Math.hypot(...relative);
+    const details = surfaceClearance(body, relative, waterLevelForBody(body));
     const clearance = details.clearance;
     if (!best || clearance < best.clearance)
       best = { body, center, distance, ...details };
   }
-  return best as {
-    body: StarSystem["stars"][number];
-    center: V3;
-    distance: number;
-    clearance: number;
-    minimum: number;
-    altitude: number;
-    terrainElevation: number;
-    terrainClearance: number;
-  };
+  return best;
 }

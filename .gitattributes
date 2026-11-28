@@ -45,6 +45,10 @@ public/assets/fauna/** -text whitespace=cr-at-eol
 # Byte-exact evidence copies; sha256 values in docs/evidence-index-2026-10-07.md refer to the original bytes.
 docs/evidence/2026-10-07/** -text
 
+# Preserve byte-hashed SpaceshipLab assets across Windows checkouts.
+assets/spaceship/** -text
+public/assets/spaceship/** -text
+
 # Preserve byte-hashed TARDIS sources and assets across Windows checkouts.
 assets/tardis/** -text
 public/assets/tardis/** -text

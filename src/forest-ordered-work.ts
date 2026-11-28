@@ -20,7 +20,8 @@ export class ForestOrderedWorkIndex {
 
   /** `patchKeys`, when given, is keyForCell(cells[i].id) for every cell. */
   setSelection(cells:readonly {id:string}[],patchKeys?:readonly string[]){
-    if(!Array.isArray(cells)||cells.some(cell=>!cell||typeof cell.id!=='string'))throw new Error('Invalid forest work selection');
+    if(!Array.isArray(cells))throw new Error('Invalid forest work selection');
+    for(let i=0;i<cells.length;i++){const cell=cells[i];if(!cell||typeof cell.id!=='string')throw new Error('Invalid forest work selection');}
     if(patchKeys!==undefined&&(!Array.isArray(patchKeys)||patchKeys.length!==cells.length))throw new Error('Invalid forest work patch keys');
     const groups=new Map<string,number[]>(),keys:string[]=[],indices:number[]=[];
     // Neighbouring cells usually share a patch: reuse the last group's list.

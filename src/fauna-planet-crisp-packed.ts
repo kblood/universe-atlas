@@ -6,9 +6,9 @@ export const FAUNA_PLANET_CRISP_PACKED_VERSION='planet-coat-crisp-packed-delta16
 export const FAUNA_PLANET_CRISP_RAW_PACKED_VERSION='planet-coat-crisp-raw-scaled-snorm16-1';
 export function packFaunaPlanetCrispData(data:ReturnType<typeof buildFaunaPlanetCrispData>){
   const raw=data.version===FAUNA_PLANET_CRISP_RAW_VERSION;let scale=1;
-  if(raw){for(let i=0;i<data.c0.length;i++)scale=Math.max(scale,Math.abs(data.c0[i]!),Math.abs(data.c1[i]!-data.c0[i]!),Math.abs(data.c2[i]!-data.c1[i]!));scale=Math.fround(scale);if(!Number.isFinite(scale))throw new Error('planet packed coat: non-finite coefficient scale');
+  if(raw){let needed=1;for(let i=0;i<data.c0.length;i++)needed=Math.max(needed,Math.abs(data.c0[i]!),Math.abs(data.c1[i]!-data.c0[i]!),Math.abs(data.c2[i]!-data.c1[i]!));scale=Math.fround(needed);if(!Number.isFinite(scale))throw new Error('planet packed coat: non-finite coefficient scale');
     // Round scale upward if Float32 rounding excluded a true source extreme.
-    let needed=1;for(let i=0;i<data.c0.length;i++)needed=Math.max(needed,Math.abs(data.c0[i]!),Math.abs(data.c1[i]!-data.c0[i]!),Math.abs(data.c2[i]!-data.c1[i]!));if(scale<needed){const bits=new Uint32Array(new Float32Array([scale]).buffer);bits[0]++;scale=new Float32Array(bits.buffer)[0];}}
+    if(scale<needed){const bits=new Uint32Array(new Float32Array([scale]).buffer);bits[0]++;scale=new Float32Array(bits.buffer)[0];if(!Number.isFinite(scale))throw new Error('planet packed coat: non-finite coefficient scale');}}
   const c0=raw?new Int16Array(data.c0.length):new Uint8Array(data.c0.length),c1=new Int16Array(data.c1.length),c2=new Int16Array(data.c2.length);let maxErrorBound=0;
   for(let i=0;i<c0.length;i++){
     const base=data.c0[i]!,d01=data.c1[i]!-base,d12=data.c2[i]!-data.c1[i]!;

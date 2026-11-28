@@ -100,7 +100,9 @@ export function faceDirection(face:Face,u:number,v:number):V3{
 export function parseCellId(cellId:string):{face:Face;ix:number;iy:number}{
   const [face,x,y]=cellId.split('/');
   if(!(FACES as readonly string[]).includes(face)||!/^\d+$/.test(x??'')||!/^\d+$/.test(y??''))throw new RangeError(`Invalid surface cell id: ${cellId}`);
-  return {face:face as Face,ix:Number(x),iy:Number(y)};
+  const ix=Number(x),iy=Number(y);
+  if(!Number.isSafeInteger(ix)||!Number.isSafeInteger(iy))throw new RangeError(`Invalid surface cell id: ${cellId}`);
+  return {face:face as Face,ix,iy};
 }
 /** Cube-cell count per face edge, identical to surface-cell.ts. */
 export function cellsPerFace(radiusM:number,cellSizeM:number){return Math.max(1,Math.ceil(2*radiusM/cellSizeM));}
@@ -264,6 +266,7 @@ export function canonicalCellsWithin(direction:V3,radiusM:number,rangeM:number,c
   if(!(radiusM>0)||!Number.isFinite(radiusM)||!(cellSizeM>0)||!Number.isFinite(cellSizeM)||rangeM<0||!Number.isFinite(rangeM))throw new RangeError('Invalid surface cell region');
   const length=Math.hypot(...direction);if(!length||!Number.isFinite(length))throw new RangeError('Invalid surface direction');
   const x=direction[0]/length,y=direction[1]/length,z=direction[2]/length,n=cellsPerFace(radiusM,cellSizeM);
+  if(!Number.isSafeInteger(n))throw new RangeError('Surface cell grid size exceeds safe integer range');
   const angular=Math.min(2,rangeM/radiusM),out:{cell:SurfaceCell;distance:number}[]=[];
   const faces=[{id:'x+',axis:x,u:z,v:y},{id:'x-',axis:-x,u:-z,v:y},{id:'y+',axis:y,u:x,v:z},{id:'y-',axis:-y,u:x,v:-z},{id:'z+',axis:z,u:x,v:y},{id:'z-',axis:-z,u:-x,v:y}] as const;
   for(const f of faces){

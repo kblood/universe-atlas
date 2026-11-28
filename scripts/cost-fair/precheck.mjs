@@ -31,16 +31,18 @@ export function classify({heavy, gpu = [], idleFrac, shared = [], basePids = new
   const active = [], quiet = [], gone = [];
   for (const p of newHeavy.filter(q => strongName(q.name))) {
     const c = cpu === null ? {state: 'unknown'} : cpu.get(p.pid) ?? {state: 'unknown'};
+    const measured = c.state === 'measured' && Number.isFinite(c.frac) && c.frac >= 0;
     if (c.state === 'gone') gone.push(p);
-    else if (c.state === 'measured' && !(c.frac > CPU_ACTIVE_FRAC)) quiet.push({...p, frac: c.frac});
-    else active.push({...p, frac: c.state === 'measured' ? c.frac : null});
+    else if (measured && c.frac <= CPU_ACTIVE_FRAC) quiet.push({...p, frac: c.frac});
+    else active.push({...p, frac: measured ? c.frac : null});
   }
   const newGpu = gpu.filter(p => p.pid && !baseGpuPids.has(p.pid));
   const reasons = [];
   if (shared.length) reasons.push(`shared holders ${shared.join(',')}`);
   if (active.length) reasons.push(`new strong contender active >${100 * CPU_ACTIVE_FRAC}% CPU: ${active.map(fmt).join(', ')}`);
   if (newGpu.some(p => p.class === 'contender')) reasons.push('new GPU contender');
-  if (idleFrac < IDLE_MIN) reasons.push(`host idle ${(100 * idleFrac).toFixed(1)}%`);
+  if (!Number.isFinite(idleFrac) || idleFrac < 0 || idleFrac > 1) reasons.push('host idle sample invalid: expected a finite fraction within [0,1]');
+  else if (idleFrac < IDLE_MIN) reasons.push(`host idle ${(100 * idleFrac).toFixed(1)}%`);
   return {reasons, newHeavy, active, quiet, gone, newGpu};
 }
 const fmt = p => `${p.pid} ${p.name} ${p.frac === null ? 'cpu unknown' : (100 * p.frac).toFixed(1) + '%'}`;

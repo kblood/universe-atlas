@@ -5,7 +5,7 @@ import {startDistPreview,stopServer} from './helpers/free-port.mjs';
 import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav.ts';
 const out=process.env.ATLAS_RESULTS||'test-results/forest-bark-sharing';await mkdir(out,{recursive:true});const world=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8')).worlds[1],pose=world.views[0];
-let server,lock,browser;const report={ok:false,errors:[],runs:[],scope:'same compiled build, identical dated Anitar pose; high render quality; candidate texture ownership only'};
+let server,lock,browser,operationFailed=false;const report={ok:false,errors:[],runs:[],scope:'same compiled build, identical dated Anitar pose; high render quality; candidate texture ownership only'};
 try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=server.build;lock=await acquireGpuLock({owner:'fixed Anitar bark sharing parity and lifetime',capture:true,retryMs:30000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
  for(const sharing of [false,true]){const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',e=>report.errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
   const params=new URLSearchParams({seed:'LETHRA-001',g:'G001',system:world.bodyId.split('/planet/')[0],body:world.bodyId,date:world.date,wv:encodeVersions(CURRENT_VERSIONS),mv:MODEL_MANIFEST_ID});params.set('forest-bark-sharing',sharing?'1':'0');
@@ -25,4 +25,11 @@ try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=se
   report.runs.push({sharing,before,disposed,revisited});await writeFile(out+'/report.json',JSON.stringify(report,null,2));await page.close();
  }const [off,on]=report.runs;assert.deepEqual(on.before.ids,off.before.ids);assert.deepEqual(on.before.trace,off.before.trace);assert.deepEqual(on.before.trees,off.before.trees);assert.deepEqual(on.before.calls,off.before.calls);
  const a=off.before.forest.memoryAccounting,b=on.before.forest.memoryAccounting;assert.equal(a.familyTextureCount,8);assert.equal(b.familyTextureCount,6);assert.equal(on.before.forest.barkTextures.entries,2);assert.equal(on.before.forest.barkTextures.leases,4);assert.deepEqual(on.revisited.forest.barkTextures,on.before.forest.barkTextures);report.resourceDelta={cpu:a.retainedCpuBytes-b.retainedCpuBytes,gpu:a.estimatedGpuBytes-b.estimatedGpuBytes};assert.equal(report.resourceDelta.cpu,8388608);assert.equal(report.resourceDelta.gpu,11184808);assert.deepEqual(report.errors,[]);report.ok=true;
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){operationFailed=true;report.ok=false;throw error;
+}finally{let finalizationFailed=false,finalizationError;const failed=error=>{report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}};
+ try{await browser?.close();}catch(error){failed(error);}
+ try{await lock?.release();}catch(error){failed(error);}
+ try{if(server)await stopServer(server.child);}catch(error){failed(error);}
+ try{await writeFile(out+'/report.json',JSON.stringify(report,null,2));}catch(error){failed(error);}
+ if(!operationFailed&&finalizationFailed)throw finalizationError;
+}

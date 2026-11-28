@@ -39,6 +39,10 @@ if (process.argv[2] === 'A') {
     {commit:'76bb72a', file:'src/fauna-composer-eye.ts', from:'Object.freeze({segments: 12, stations: 3, lens:', to:'Object.freeze({segments: 14, stations: 5, lens:'},
     {commit:'9032eb1', file:'src/view-heading.ts', from:'return forward.normalize();', to:'return forward.normalize().negate();'},
   ];
+  const allowedSelectors = cases.map(c => c.commit);
+  for (const selector of process.argv.slice(3)) {
+    if (!allowedSelectors.includes(selector)) throw new Error(`Unknown B selector ${JSON.stringify(selector)}; allowed: ${allowedSelectors.join(', ')}`);
+  }
   const known = JSON.parse(readFileSync('tests/known-failures.json')).failures;
   const summary = [];
   for (const c of cases) {

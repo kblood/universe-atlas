@@ -19,7 +19,7 @@ const summary={ok:report.ok,errors:report.errors,build:report.build,browser:repo
  resourceContext:{newLodOwnedEstimateBytes:14707462,separatelyValidatedBarkCpuGpuSavingBytes:19573416,barkSharingEnabledInThisMeasurement:false,wholeLife16MiBApproval:false},
  limitations:['180ms of simulation motion across180real frames; this is a steady diagnostic, not natural gameplay FPS.',
  'CPU work and GPU pass sums overlap in the pipeline and must not be added as a frame interval.',
- 'Opt-in CPU p95 9.990–10.480ms and GPU p95 6.783–6.838ms; observed frame interval p95 17.545–18.025ms, not a strict16.67ms frame guarantee.',
+ 'See rows for measured CPU/GPU/frame-interval p95 values and pairs for on/off differences; observed frame intervals do not establish a strict 16.67ms frame guarantee.',
  'External recorder runs after the native callback, has reported overhead and typed memory, and does not monkeypatch performance clocks.',
  'Default overflow geometry differs from connected skins; canonical identity/motion inputs match, representation quality intentionally differs.',
  'Whole-life accounting exceeds a16MiB reserve on Anitar; owned LOD pool fit is not aggregate approval.',

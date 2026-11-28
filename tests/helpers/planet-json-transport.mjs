@@ -1,6 +1,7 @@
 /** QA-only lossless JSON string bridge; numeric tags preserve values that JSON loses. */
 export function stringifyTransport(value){
  return JSON.stringify(value,(_key,v)=>{
+  if(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===1&&Object.hasOwn(v,'__planetQaNumber'))throw Error('Reserved QA numeric transport tag in input');
   if(typeof v==='number'){
    if(Object.is(v,-0))return {__planetQaNumber:'-0'};
    if(!Number.isFinite(v))return {__planetQaNumber:String(v)};

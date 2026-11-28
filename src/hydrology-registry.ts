@@ -150,11 +150,12 @@ export function ensureCanonicalHydrology(body: Body): Promise<void> {
   registry.set(body.id, entry);
   entry.promise = new Promise<void>(resolve => {
     let settled = false;
-    const finish = () => { if (settled) return; settled = true; entry.worker?.terminate(); entry.worker = null; resolve(); };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => { if (settled) return; settled = true; if(timer!==undefined)clearTimeout(timer); entry.worker?.terminate(); entry.worker = null; resolve(); };
     try {
       const worker = new Worker(new URL('./river-worker.ts', import.meta.url), {type: 'module'});
       entry.worker = worker;
-      const timer = setTimeout(() => { entry.status = 'error'; entry.error = 'Canonical hydrology build timed out.'; finish(); }, 60000);
+      timer = setTimeout(() => { entry.status = 'error'; entry.error = 'Canonical hydrology build timed out.'; finish(); }, 60000);
       entry.abort = () => { clearTimeout(timer); entry.status = 'error'; entry.error = 'Universe seed changed.'; finish(); };
       worker.onmessage = ({data}) => {
         if (settled) return;

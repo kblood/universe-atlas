@@ -49,7 +49,8 @@ function args(argv) {
     else throw new Error(`Unknown argument ${k}`);
   }
   if (!a.label || !/^[\w.-]+$/.test(a.label)) throw new Error('--label <before|after|wpN> is required (letters, digits, . _ -)');
-  if (!Number.isInteger(a.port) || a.port < 1024) throw new Error('--port must be an integer >= 1024');
+  if (a.only !== null && a.only.length === 0) throw new Error('--only needs at least one specimen or group');
+  if (!Number.isInteger(a.port) || a.port < 1024 || a.port > 65535) throw new Error('--port must be an integer from 1024 to 65535');
   return a;
 }
 
@@ -136,6 +137,7 @@ const run = {schema: 'fauna-face-closeups-run-1', label: opt.label, out, port: o
   commit: git('rev-parse', 'HEAD'), dirty: (git('status', '--porcelain') ?? '').length > 0, renderer: process.env.ATLAS_HARDWARE ? 'hardware' : 'swiftshader',
   livePresets: opt.livePresets, holdBudgetMs: opt.holdBudgetMs, holds: [], errors: [], perSpecimenMs: {}};
 const results = new Map();
+let failed = false;
 let failure = null;
 try {
   await vite.listen();
@@ -153,6 +155,7 @@ try {
     await withGpuLock({owner: `fauna-face-closeups-${opt.label}`, retryMs: 15000, timeoutMs: 45 * 60 * 1000}, async () => {
       const t0 = Date.now(), done = [];
       const browser = await chromium.launch({headless: true, args: browserArgs});
+      let batchFailed = false;
       try {
         const page = await browser.newPage({viewport: SHEET, deviceScaleFactor: 1});
         page.on('pageerror', e => run.errors.push(`pageerror: ${e.message}`));
@@ -169,24 +172,40 @@ try {
           lastPerSpecimen = Date.now() - s0; run.perSpecimenMs[spec.name] = lastPerSpecimen;
           console.log(`[closeups] ${spec.name} ${lastPerSpecimen} ms${result.eye ? ` er=${(result.eye.er * 1000).toFixed(1)}mm` : ' (no eyes)'}`);
         }
+      } catch (error) {
+        batchFailed = true;
+        throw error;
       } finally {
-        await browser.close();
-        const heldMs = Date.now() - t0;
-        run.holds.push({batch, heldMs, specimens: done.length});
-        console.log(`[closeups] batch ${batch}: ${done.length} specimens, GPU lock held ${heldMs} ms`);
+        try {
+          await browser.close();
+        } catch (error) {
+          if (!batchFailed) throw error;
+        } finally {
+          const heldMs = Date.now() - t0;
+          run.holds.push({batch, heldMs, specimens: done.length});
+          console.log(`[closeups] batch ${batch}: ${done.length} specimens, GPU lock held ${heldMs} ms`);
+        }
       }
     });
   }
 } catch (error) {
+  failed = true;
   failure = error;
 } finally {
-  await vite.close();
+  try {
+    await vite.close();
+  } catch (error) {
+    if (!failed) {
+      failed = true;
+      failure = error;
+    }
+  }
 }
 run.portFreeAfter = await portFree(opt.port);
 run.finishedAt = new Date().toISOString();
 run.maxHoldMs = Math.max(0, ...run.holds.map(h => h.heldMs));
 run.holdsWithinLimit = run.holds.every(h => h.heldMs <= HARD_HOLD_MS);
-if (!failure) {
+if (!failed) {
   const ordered = specimens.map(s => results.get(s.name));
   const report = {schema: 'fauna-face-closeups-report-1', label: opt.label, specimens: ordered.length,
     specimenFile: {schema: specFile.schema, capturedAt: specFile.capturedAt}, livePresets: opt.livePresets,
@@ -196,9 +215,9 @@ if (!failure) {
   writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n');
   run.contact = contactSheet(out, specimens.map(s => s.name));
 }
-run.failure = failure ? String(failure.stack ?? failure) : null;
+run.failure = failed ? String(failure?.stack ?? failure) : null;
 writeFileSync(join(out, 'run.json'), JSON.stringify(run, null, 1) + '\n');
 console.log(`[closeups] ${results.size}/${specimens.length} sheets -> ${out}; max hold ${run.maxHoldMs} ms; port ${opt.port} free after: ${run.portFreeAfter}; errors ${run.errors.length}`);
-if (failure) { console.error(failure); process.exit(1); }
+if (failed) { console.error(failure); process.exit(1); }
 if (run.errors.length || !run.holdsWithinLimit || !run.portFreeAfter) process.exit(1);
 process.exit(0);

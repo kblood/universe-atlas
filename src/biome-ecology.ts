@@ -99,7 +99,7 @@ export const ELEMENT_RECIPES: readonly ElementRecipe[] = Object.freeze(([
 
 export const BIOME_DEFINITIONS: readonly BiomeDefinition[] = Object.freeze(([
   {id: 'woodland', name: 'Temperate woodland', description: 'Broadleaf trees with an open grassy understory.', groundColor: '#536b38', elements: [{recipeId: 'oak', densityPerHa: 48}, {recipeId: 'birch', densityPerHa: 34}, {recipeId: 'hazel', densityPerHa: 100}, {recipeId: 'meadow-grass', densityPerHa: 145}, {recipeId: 'rounded-rock', densityPerHa: 18}], fauna: [{name: 'Canopy browser', role: 'foliage feeder', status: 'planned'}, {name: 'Ground forager', role: 'seed disperser', status: 'planned'}]},
-  {id: 'conifer', name: 'Conifer forest', description: 'Tall, dark conifers with sparse stones and understory.', groundColor: '#354f36', elements: [{recipeId: 'pine', densityPerHa: 52}, {recipeId: 'spruce', densityPerHa: 38}, {recipeId: 'hazel', densityPerHa: 40}, {recipeId: 'meadow-grass', densityPerHa: 75}, {recipeId: 'slab-rock', densityPerHa: 20}], fauna: [{name: 'Cone eater', role: 'seed feeder', status: 'planned'}, {name: 'Forest hunter', role: 'predator', status: 'planned'}]},
+  {id: 'conifer', name: 'Conifer forest', description: 'Tall, dark conifers with sparse stones and understory.', groundColor: '#354f36', elements: [{recipeId: 'pine', densityPerHa: 52}, {recipeId: 'spruce', densityPerHa: 38}, {recipeId: 'hazel', densityPerHa: 40}, {recipeId: 'meadow-grass', densityPerHa: 75}, {recipeId: 'slab-rock', densityPerHa: 20}], fauna: [{name: 'Moose-like browser', role: 'wetland browser', status: 'planned'}, {name: 'Forest hunter', role: 'predator', status: 'planned'}]},
   {id: 'grassland', name: 'Open grassland', description: 'Dense grass fixtures with scattered shrubs and fieldstones.', groundColor: '#8a9b48', elements: [{recipeId: 'meadow-grass', densityPerHa: 250}, {recipeId: 'hazel', densityPerHa: 40}, {recipeId: 'rounded-rock', densityPerHa: 24}], fauna: [{name: 'Grazing herd', role: 'grazer', status: 'planned'}, {name: 'Burrowing forager', role: 'soil engineer', status: 'planned'}]},
   {id: 'dry-scrub', name: 'Dry scrub', description: 'Low dry shrubs, bunch grass and exposed angular stone.', groundColor: '#a18c58', elements: [{recipeId: 'sage', densityPerHa: 145}, {recipeId: 'dry-grass', densityPerHa: 155}, {recipeId: 'angular-rock', densityPerHa: 42}], fauna: [{name: 'Drought browser', role: 'shrub feeder', status: 'planned'}, {name: 'Rock runner', role: 'insect eater', status: 'planned'}]},
   {id: 'wetland', name: 'Fresh wetland', description: 'Reeds and wet-tolerant trees along shallow ground.', groundColor: '#506f4a', elements: [{recipeId: 'reed', densityPerHa: 260}, {recipeId: 'willow', densityPerHa: 25}, {recipeId: 'meadow-grass', densityPerHa: 90}, {recipeId: 'rounded-rock', densityPerHa: 8}], fauna: [{name: 'Wading filter-feeder', role: 'water-edge feeder', status: 'planned'}, {name: 'Reed nester', role: 'insect eater', status: 'planned'}]},
@@ -130,7 +130,9 @@ const MAX_CANDIDATES = 100_000;
 const COVERAGE_SAMPLE_M = 2;
 const MAX_FOOTPRINT_M = 4;
 const MAX_ABSOLUTE_COORDINATE_M = 1_000_000;
-const MAX_BLEND_COORDINATE_M = MAX_ABSOLUTE_COORDINATE_M + MAX_SIZE_M + COMPETITION_HALO_M;
+// Candidate cells are inclusive at the halo edge; their seeded samples can
+// extend almost one full cell beyond the edge used to calculate the indices.
+const MAX_BLEND_COORDINATE_M = MAX_ABSOLUTE_COORDINATE_M + MAX_SIZE_M + COMPETITION_HALO_M + CELL_M;
 const recipeById = new Map(ELEMENT_RECIPES.map(recipe => [recipe.id, recipe]));
 const biomeById = new Map(BIOME_DEFINITIONS.map(biome => [biome.id, biome]));
 const kinds: readonly ElementKind[] = ['tree', 'shrub', 'grass', 'rock'];
@@ -156,8 +158,8 @@ function finiteNumber(value: number | undefined, fallback: number, name: string)
   if (!Number.isFinite(value)) throw new Error(`${name} must be finite`);
   return value;
 }
-type NormalizedConfig = BiomePatchConfig & {sizeM: number; originX: number; originZ: number};
-function normalizedConfig(config: BiomePatchConfig): NormalizedConfig {
+export type NormalizedBiomePatchConfig = BiomePatchConfig & {sizeM: number; originX: number; originZ: number};
+export function normalizeBiomePatchConfig(config: BiomePatchConfig): NormalizedBiomePatchConfig {
   if (!config || typeof config !== 'object') throw new Error('Biome patch config is required');
   if (typeof config.seed !== 'string' || config.seed.length === 0 || config.seed.length > MAX_SEED_LENGTH) throw new Error(`seed must be a non-empty string up to ${MAX_SEED_LENGTH} characters`);
   if (!biomeById.has(config.biome)) throw new Error(`Unknown biome: ${String(config.biome)}`);
@@ -182,7 +184,11 @@ function interpolatedNoise(seed: string, channel: string, x: number, z: number, 
 /** Secondary-biome weight. The boundary is global at X=0, perturbed by seed
  * noise; it is never derived from a camera or from a requested patch edge. */
 export function biomeBlendAt(config: BiomePatchConfig, x: number, z: number): number {
-  const normalized = normalizedConfig(config);
+  return biomeBlendAtNormalized(normalizeBiomePatchConfig(config), x, z);
+}
+
+/** Reuse the generator's validated config for every candidate. */
+function biomeBlendAtNormalized(normalized: NormalizedBiomePatchConfig, x: number, z: number): number {
   if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error('Blend coordinates must be finite');
   if (Math.abs(x) > MAX_BLEND_COORDINATE_M || Math.abs(z) > MAX_BLEND_COORDINATE_M) throw new Error('Blend coordinates exceed the canonical domain');
   if (!normalized.blendBiome) return 0;
@@ -204,6 +210,7 @@ function footprintM(recipe: ElementRecipe, sizeM: number): number {
 /** Projected radius used by the coverage sample grid and the lab's visible
  * recipe footprint. Grass is a clump/patch of blades, not one organism. */
 export function recipeFootprintM(recipe: ElementRecipe, sizeM: number): number {
+  if (!recipe || !Number.isFinite(sizeM) || sizeM < recipe.minSizeM || sizeM > recipe.maxSizeM) throw new Error('Recipe footprint size must be finite and within the recipe bounds');
   const scale = recipe.visibleRadiusScale ?? 1;
   if (recipe.kind === 'grass') return Math.max(1.75, sizeM * 3.2) * scale;
   return footprintM(recipe, sizeM) * scale;
@@ -219,7 +226,7 @@ function candidateKey(seed: string, recipeId: string, cellX: number, cellZ: numb
  * identity.
  */
 export function generateBiomePatch(config: BiomePatchConfig): BiomePatch {
-  const c = normalizedConfig(config);
+  const c = normalizeBiomePatchConfig(config);
   const primary = biomeById.get(c.biome)!;
   const secondary = c.blendBiome ? biomeById.get(c.blendBiome)! : undefined;
   const primaryDensity = densityMap(primary);
@@ -235,13 +242,14 @@ export function generateBiomePatch(config: BiomePatchConfig): BiomePatch {
   const candidates: Candidate[] = [];
   for (const recipeId of recipeIds) {
     const recipe = recipeById.get(recipeId)!;
-    const slotCount = Math.min(MAX_CANDIDATE_SLOTS, Math.ceil(Math.max(primaryDensity.get(recipeId) ?? 0, secondaryDensity.get(recipeId) ?? 0) / DENSITY_PER_HA_PER_SLOT));
+    const primaryRecipeDensity=primaryDensity.get(recipeId)??0,secondaryRecipeDensity=secondaryDensity.get(recipeId)??0;
+    const slotCount = Math.min(MAX_CANDIDATE_SLOTS, Math.ceil(Math.max(primaryRecipeDensity, secondaryRecipeDensity) / DENSITY_PER_HA_PER_SLOT));
     for (let cellZ = startZ; cellZ <= endZ; cellZ++) for (let cellX = startX; cellX <= endX; cellX++) for (let slot = 0; slot < slotCount; slot++) {
       const key = candidateKey(c.seed, recipeId, cellX, cellZ, slot);
       const x = (cellX + random01(`${key}/x`)) * CELL_M;
       const z = (cellZ + random01(`${key}/z`)) * CELL_M;
-      const blend = biomeBlendAt(c, x, z);
-      const density = (primaryDensity.get(recipeId) ?? 0) * (1 - blend) + (secondaryDensity.get(recipeId) ?? 0) * blend;
+      const blend = biomeBlendAtNormalized(c, x, z);
+      const density = primaryRecipeDensity * (1 - blend) + secondaryRecipeDensity * blend;
       if (random01(`${key}/occupancy`) >= density / (DENSITY_PER_HA_PER_SLOT * slotCount)) continue;
       const sizeM = recipe.minSizeM + (recipe.maxSizeM - recipe.minSizeM) * random01(`${key}/size`);
       candidates.push({id: key, recipeId, kind: recipe.kind, x, z, sizeM, rotation: random01(`${key}/rotation`) * Math.PI * 2, color: recipe.color, footprintM: footprintM(recipe, sizeM), priority: random01(`${key}/priority`)});
@@ -291,10 +299,10 @@ export function generateBiomePatch(config: BiomePatchConfig): BiomePatch {
 }
 
 /** Coverage uses 2 m centre samples. Tree crown discs contribute canopy;
- * tree, shrub and grass footprint discs contribute ground cover. Rocks are
+ * only shrub and grass footprint discs contribute ground cover. Rocks are
  * deliberately omitted. This is a deterministic projected-footprint estimate,
  * not renderer-visible coverage or an ecological measurement. */
-function estimateCoverage(config: NormalizedConfig, placements: BiomePlacement[]): {canopy: number; ground: number} {
+function estimateCoverage(config: NormalizedBiomePatchConfig, placements: BiomePlacement[]): {canopy: number; ground: number} {
   type Footprint = {x: number; z: number; radius: number};
   const canopy: Footprint[] = [], ground: Footprint[] = [];
   for (const placement of placements) {

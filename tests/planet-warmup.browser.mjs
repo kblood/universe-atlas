@@ -12,7 +12,7 @@ if(dists.length!==2)throw new Error('WARMUP_DISTS needs baseline and candidate d
 await mkdir(out,{recursive:true});
 const report={fixturePath,classification:'desktop diagnostic, cold contexts; no acceptance or savings claim',runs:[]};
 const save=()=>writeFile(out+'/report.json',JSON.stringify(report,null,2));
-let lock,browser;
+let lock,browser,operationFailed=false;
 try{
   lock=await acquireGpuLock({owner:'planet warmup cold comparison',capture:true,retryMs:30000});
   browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
@@ -70,5 +70,14 @@ try{
       }
     }finally{if(server)await stopServer(server.child);}
   }
-}finally{await browser?.close();await lock?.release();await save();}
+}catch(error){
+  operationFailed=true;
+  throw error;
+}finally{
+  let finalizationFailed=false,finalizationError;
+  try{await browser?.close();}catch(error){finalizationFailed=true;finalizationError=error;}
+  try{await lock?.release();}catch(error){if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}
+  try{await save();}catch(error){if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}
+  if(!operationFailed&&finalizationFailed)throw finalizationError;
+}
 

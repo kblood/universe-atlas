@@ -23,6 +23,7 @@ const reference=[
   [[-.2787156105041504,.7244558334350586,.10560637712478638],[-.24319103360176086,.7191343307495117,.11303238570690155],[-.2586251497268677,.7180728912353516,.10872608423233032]],
 ];
 function shape(points){const normal=new T.Vector3().crossVectors(new T.Vector3().subVectors(points[1],points[0]),new T.Vector3().subVectors(points[2],points[0])),twiceArea=normal.length();return{area:twiceArea/2,normal:normal.normalize(),aspect:Math.max(...points.map((p,i)=>p.distanceToSquared(points[(i+1)%3])))/twiceArea};}
+let operationFailed=false,operationError;
 try{
   assert.equal(sidecar.poseCorrectives?.length,2,'actual asset must expose both mirrored pose correctives');
   const part=instance.root.getObjectByName('SM_AtlasDeerDoe_1');assert.ok(part?.isSkinnedMesh);
@@ -49,5 +50,14 @@ try{
   motion.update(-19);motion.update(time,{gait:'walk',inPlace:true});assert.deepEqual(evaluate(),report.corrected,'corrective skin and angles are seek independent');
   motion.update(0,{gait:'neutral'});assert.ok(Object.values(instance.influences()).every(v=>v===0));assert.ok(points().every((p,i)=>p.distanceTo(neutral[i])<1e-10));
   report.ok=report.failures.length===0;
-}finally{instance.dispose();template.dispose();await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');}
+}catch(error){operationFailed=true;operationError=error;report.ok=false;
+}finally{
+  let finalizationFailed=false,finalizationError;
+  const finalize=async action=>{try{await action();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}};
+  await finalize(()=>instance.dispose());
+  await finalize(()=>template.dispose());
+  await finalize(async()=>{await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');});
+  if(operationFailed)throw operationError;
+  if(finalizationFailed)throw finalizationError;
+}
 console.log(JSON.stringify(report));assert.ok(report.ok,`Actual pose corrective patch failed; see ${reportPath}`);

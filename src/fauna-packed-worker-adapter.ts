@@ -34,7 +34,10 @@ export function createFaunaPackedWorkerAdapter(provider:FaunaPackedKitProvider,o
   const yieldWork=options.yieldWork??(()=>new Promise<void>(resolve=>setTimeout(resolve,0)));
   return {appearanceVersion,async build(job:FaunaPackedBuildJob,signal:AbortSignal){
     const check=()=>{if(signal.aborted)throw new Error('packed fauna worker: cancelled');};check();
-    if(!job?.key||!job.individualId||!job.context?.planetId||!job.context.lifeSignature||!job.context.dateVersion||job.context.appearanceVersion!==appearanceVersion)throw new Error('packed fauna worker: exact identity/context required');
+    const key=job?.key,individualId=job?.individualId,inputContext=job?.context;
+    const context=inputContext?{planetId:inputContext.planetId,lifeSignature:inputContext.lifeSignature,dateVersion:inputContext.dateVersion,appearanceVersion:inputContext.appearanceVersion}:undefined;
+    if(!key||!individualId||!context?.planetId||!context.lifeSignature||!context.dateVersion||context.appearanceVersion!==appearanceVersion)throw new Error('packed fauna worker: exact identity/context required');
+    if(job.tier!==undefined&&job.tier!=='close'&&job.tier!=='middle')throw new Error('packed fauna worker: unsupported job tier');
     const target=job.targetTriangles??defaultTarget;if(![500,750,1500].includes(target))throw new Error('packed fauna worker: unsupported job target');const vertexLimit=job.tier==='close'?900:maxVertices;
     let source=job.loadedSource;
     if(source&&JSON.stringify(source.plan.genome)!==JSON.stringify(job.genome))throw new Error('packed fauna worker: loaded source genome differs from requested individual');
@@ -50,7 +53,7 @@ export function createFaunaPackedWorkerAdapter(provider:FaunaPackedKitProvider,o
     const geometry:QuadrupedBodyData={plan:level.plan,positions:level.positions,normals:level.normals,colors:level.colors,skinIndex:level.skinIndex,skinWeight:level.skinWeight,index:level.index,
       vertexCount:level.vertexCount,triangleCount:level.triangleCount,bodyVertexCount:level.bodyVertexCount,bodyTriangleCount:level.bodyTriangleCount,structuralVertexCount:level.structuralVertexCount,structuralTriangleCount:level.structuralTriangleCount,faceFeatures:level.faceFeatures,cellM:level.cellM,grid:level.grid};
     const {source:discardedSource,...lean}=packed;
-    const payload:FaunaPackedRenderPayload={...lean,sourceGeometry:geometry,sourcePlan:source.plan,individualId:job.individualId,key:job.key,context:{...job.context},providerVersion:provider.version};
+    const payload:FaunaPackedRenderPayload={...lean,sourceGeometry:geometry,sourcePlan:source.plan,individualId,key,context,providerVersion:provider.version};
     const borrowed=new Set(arraysOf(source).map(a=>a.buffer));if(faunaPackedPayloadTransfers(payload).some(b=>borrowed.has(b)))throw new Error('packed fauna worker: borrowed source buffer in transfer payload');
     const byteLength=faunaPackedPayloadBytes(payload);
     if(byteLength>maxResultBytes)return {accepted:false,byteLength:0,appearanceVersion,payload:null,reason:'result exceeds pending byte capacity',sourceTypedBytes};

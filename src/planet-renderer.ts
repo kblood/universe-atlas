@@ -6,13 +6,14 @@ import {type RenderProfile,systemTimer} from './render-profile.ts';
 import {attachLocalAerial,localAerialGLSL,LOCAL_AERIAL_VERSION} from './local-aerial-perspective.ts';
 import { AU, type Body, type V3 } from './catalog.ts';
 import { children, tileDirection, closestTileDirection, tileKey, tileCode, directionTile, directionCoordinates, tileNeighbour, PATCH_SEGMENTS, type Tile, type buildTile } from './planet-tiles.ts';
+import {bindPlanetWorkerFailureHandlers} from './planet-worker-errors.ts';
 import {terrainSampler, DEFAULT_SURFACE_AGE_MYR} from './terrain.ts';
 import {residentTerrainFrontier,stepResidentTerrainFrontier,terrainParent} from './terrain-residency.ts';
 import { PlanetAtmosphere } from './planet-atmosphere.ts';
 import {RiverWater} from './river-water.ts';
 import {LakeReflection} from './lake-reflection.ts';
 import {createOceanWaterMaterial,setOceanWaterPatchFrame,oceanSkirtBuffers,oceanSkirtDepthM,oceanPatchSpacingM,OCEAN_UNDERWATER_GLSL,OCEAN_CAUSTICS_GLSL,type OceanWaterMaterial,type OceanWaterPatchFrame} from './ocean-water-material.ts';
-import {generateOceanWaveField,hashSeedString,oceanPhaseSeconds,oceanWaveMinSpacingPerM} from './ocean-gerstner.ts';
+import {generateOceanWaveField,hashSeedString,oceanPhaseSeconds,oceanWaveMinSpacingPerM,type OceanPhaseS} from './ocean-gerstner.ts';
 import {oceanPatchCullProof} from './ocean-patch-culling.ts';
 import {SHARED_WATER_NORMAL_ATLAS_BYTES} from './water-normal-atlas.ts';
 import {RiverEnvironment} from './river-environment.ts';
@@ -31,6 +32,7 @@ import {CATALOGUE_EPOCH_NS} from './world-time.ts';
 import {prepareFlora, floraFromRecipe, toMyr, buildFloraGeometryData, floraGeometryToBufferGeometry, FLORA_KIND_NAMES, type FloraRecipe, type FloraKind, type FloraBiosphereGate, type FloraBiomeSample, type FloraStage} from './flora-field.ts';
 import {FloraFieldRenderer, FloraCandidateBuffer, packCullPlane, pickFloraLodBand, submitFloraCandidate, DEFAULT_FRUSTUM_PLANE_COUNT} from './flora-culling.ts';
 import {faunaHerdAt, faunaMemberActivityAtWorldNs, faunaFlightActivityAtWorldNs, faunaRigSecondsAt, faunaMemberGenome, faunaGroundedTransform, faunaGroundedTransformInto, toSeconds, type FaunaHerd, type FaunaHerdMember, type FaunaMemberActivity, type FaunaBiosphereGate, type FaunaStage, type CreatureArchetype, type CreatureGenome} from './fauna-runtime.ts';
+import {lifeCacheSignature} from './life-cache-signature.ts';
 import {FaunaFieldRenderer,FAUNA_FIELD_CAPACITY,FAUNA_FIELD_VISIBLE_M} from './fauna-field-renderer.ts';
 import {FaunaNearRigs,FAUNA_NEAR_RIG_EXIT_M,type FaunaNearCandidate} from './fauna-near-rig.ts';
 import {createFaunaPlanetComposerRenderer,faunaPlanetComposerDefinition,FAUNA_PLANET_COMPOSER_VERSION,FAUNA_PLANET_COMPOSER_POLICY,type FaunaPlanetComposerRenderer,type FaunaPlanetComposerCandidate} from './fauna-planet-composer.ts';
@@ -573,7 +575,8 @@ export class PlanetRenderer {
   // (x submerged, y eye depth m, z sea level m) and the wave clock.
   private readonly oceanWaveSpacing={value:new THREE.Vector2(0,0)};
   private readonly underwaterUniform={value:new THREE.Vector4(0,0,0,0)};
-  private readonly waterTimeUniform={value:0};
+  private readonly waterTimeUniform:{value:OceanPhaseS}={value:oceanPhaseSeconds(0n)};
+  private waterPhaseInitialized=false;
   private oceanSubmerged=false;
   private debug:ShoreDebug={};
   setShoreDebug(options:ShoreDebug){Object.assign(this.debug,options);if(options.freezeSelection===false)this.selectionEye.setScalar(Infinity);}
@@ -755,6 +758,7 @@ export class PlanetRenderer {
   private readonly faunaUsesComposer:boolean;
   private readonly faunaWebGLRenderer:THREE.WebGLRenderer|undefined;
   private faunaComposer:FaunaPlanetComposerRenderer|null=null;
+  private faunaComposerSuspended=false;
   private readonly faunaComposerDefinitions=new Map<string,{genome:CreatureGenome;definition:PlanetComposerDefinition;key:string;canonical:string}>();
   private readonly faunaComposerPool:FaunaPlanetComposerCandidate[]=[];
   private readonly faunaComposerList:FaunaPlanetComposerCandidate[]=[];
@@ -1022,6 +1026,7 @@ export class PlanetRenderer {
   /** Async desktop module installation; the next update applies the XR gate.
    * Installing the factory itself allocates no experimental resources. */
   setFaunaLodPrototypeFactory(factory:NonNullable<PlanetRendererOptions['faunaLodPrototype']>):void{this.faunaLodFactory=factory;this.faunaLodInitError=null;this.faunaFrameKeyValid=false;}
+  setFaunaComposerSuspended(suspended:boolean):void{this.faunaComposerSuspended=suspended;this.faunaComposer?.setSuspended(suspended);}
   loadForestTreeAssets(lod0:ArrayBuffer,lod1:ArrayBuffer,options:TreeAssetOptions={}){
     return this.loadForestTreeFamilies([{kind:'branching',lod0,lod1}],options);
   }
@@ -1040,8 +1045,8 @@ export class PlanetRenderer {
     const slot={worker,generation,restarts};
     this.workers[index]=slot;
     worker.onmessage=({data})=>{if(!this.disposed&&this.workers[index]===slot)this.inbox.push(data);};
-    worker.onerror=(event)=>{
-      event.preventDefault();if(this.disposed||this.workers[index]!==slot)return;
+    const failWorker=()=>{
+      if(this.disposed||this.workers[index]!==slot)return;
       worker.terminate();
       // A single worker's crash cannot be attributed to specific in-flight
       // keys from here; conservatively fail everything pending across the
@@ -1050,6 +1055,7 @@ export class PlanetRenderer {
       if(slot.restarts++<3)this.startWorker(index);
       else if(this.workers.every((w,i)=>i===index||w.restarts>=3))for(const t of ROOTS)this.failures.add(tileKey(t));
     };
+    bindPlanetWorkerFailureHandlers(worker,failWorker);
   }
   private failed(key:string) {
     this.failuresTotal++;
@@ -1384,20 +1390,20 @@ export class PlanetRenderer {
     if(this.ring)this.ring.visible=ringActiveAt(this.ringSystem!,worldNs);
     // Ocean/river wave phase: a pure function of simulated worldNs (contract
     // §2.6, "the animator is now NAMED"), never of wall-clock dt. Computed
-    // once here and passed unchanged to both consumers below so the sea and
-    // its rivers agree bit-for-bit on the same instant. The `freezeWater`
-    // debug flag is deliberately NOT consulted here -- both downstream
-    // consumers already implement their own frozen-snapshot logic
-    // (ocean-water-material.ts's setFrame/setDebug, river-water.ts's
-    // setDebug/update), so external freeze behaviour is unchanged.
-    const oceanPhaseS=oceanPhaseSeconds(worldNs);
+    // once here and shared by underwater effects, ocean patches and rivers.
+    // `freezeWater` retains the last rendered phase; a freeze before the first
+    // update snapshots that update's phase. Unfreezing resumes current worldNs.
+    if(!this.waterPhaseInitialized||!this.debug.freezeWater){
+      this.waterTimeUniform.value=oceanPhaseSeconds(worldNs);
+      this.waterPhaseInitialized=true;
+    }
+    const oceanPhaseS=this.waterTimeUniform.value;
     // Underwater state (OCEAN-PRESENT, ocean-underwater-1): the eye is below
     // the drawn (snapped) sea over a seabed that is below it too. Render-only.
     {
       const eyeRadialM=(distance-1)*this.body.radiusM;
       const submerged=!!this.body.water&&eyeRadialM<snappedWaterLevelM&&eyeSurface.groundHeightM<snappedWaterLevelM;
       this.underwaterUniform.value.set(submerged?1:0,submerged?snappedWaterLevelM-eyeRadialM:0,snappedWaterLevelM,0);
-      if(!this.debug.freezeWater)this.waterTimeUniform.value=oceanPhaseS;
       if(submerged!==this.oceanSubmerged){
         this.oceanSubmerged=submerged;
         for(const p of this.patches.values())p.ocean?.material.setSubmerged(submerged);
@@ -2012,7 +2018,7 @@ export class PlanetRenderer {
     // nothing life-relevant changes, so the signature string is rebuilt only for
     // a new context or water bucket.
     if(life!==this.lifeSignatureContext||this.waterBucket!==this.lifeSignatureWater){this.lifeSignatureContext=life;this.lifeSignatureWater=this.waterBucket;
-    const signature=`${this.waterBucket}|${life.floraStage}|${life.faunaStage}|${life.floraAvailableKinds?.join(',')}|${life.faunaAvailableArchetypes?.join(',')}|${life.faunaSpecies?.map(s=>s.id).join(',')??''}`;
+    const signature=lifeCacheSignature(this.waterBucket,life);
     if(signature!==this.lifeSignature){this.lifeSignature=signature;this.lifeScatterValid=false;this.lifeResidents.clear();this.faunaGenomes.clear();this.faunaNear?.clear();this.faunaComposerDefinitions.clear();this.faunaComposer?.setContext(this.body.id+'/'+signature);this.faunaGroundQueue=[];this.faunaFrameKeyValid=false;}
     }
     const t0=performance.now();
@@ -2507,7 +2513,7 @@ export class PlanetRenderer {
       this.faunaComposer=createFaunaPlanetComposerRenderer({renderer:this.faunaWebGLRenderer,
         onReady:()=>{this.faunaFrameKeyValid=false;},
         onMeshAdopted:mesh=>attachLocalAerial(mesh,this.group,this.body.radiusM,this.sunUniform,this.localAirUniform,this.eyeHeightUniform)});
-      this.faunaComposer.setContext(this.body.id+'/'+this.lifeSignature);this.faunaGroup.add(this.faunaComposer.group);
+      this.faunaComposer.setContext(this.body.id+'/'+this.lifeSignature);this.faunaComposer.setSuspended(this.faunaComposerSuspended);this.faunaGroup.add(this.faunaComposer.group);
     }
     const radiusM=this.body.radiusM;this.faunaProxyScale.setScalar(1/radiusM);
     for(const item of eligible){
@@ -2714,8 +2720,8 @@ export class PlanetRenderer {
       this.group.remove(this.ring);
       this.ring.geometry.dispose();
       const ringMaterial=this.ring.material as THREE.MeshStandardMaterial;
-      // createRingMesh sets map and alphaMap to the SAME DataTexture and
-      // returns only the mesh, so material.dispose() alone would leak it.
+      // createRingMesh returns only the mesh and owns the DataTexture through
+      // its map binding, so material.dispose() alone would leak it.
       ringMaterial.map?.dispose();
       ringMaterial.dispose();
       this.ring=null;

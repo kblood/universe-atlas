@@ -20,6 +20,7 @@ export function installLegacyForestCoverage(material:THREE.Material){
       #endif`);
   };
   material.customProgramCacheKey=()=>`${key}/legacy-forest-coverage-3`;
+  material.needsUpdate=true;
 }
 /** Species crown/trunk proportions for the unit-height legacy primitive, in
  * colour and depth alike. `instanceTreeAllometry` holds the packed ratio code
@@ -37,6 +38,7 @@ vec2 legacyTreeAllometry(){return treeAllometryRatios((instanceTreeAllometry+${T
       transformed=treeAllometryPoint(transformed,${LEGACY_TREE_TRUNK.baseRadius},legacyTreeAllometry());`);
   };
   material.customProgramCacheKey=()=>`${key}/${TREE_ALLOMETRY_VERSION}`;
+  material.needsUpdate=true;
 }
 export function forestMaterial(vertexColors:boolean){
   const material=new THREE.MeshLambertMaterial({vertexColors,color:vertexColors?0xffffff:0x456c28});

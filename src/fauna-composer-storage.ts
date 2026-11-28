@@ -63,6 +63,7 @@ export function decodedComposerAttribute(array: ComposerStoredArray, index: numb
  * the same error bounds while copying bounded vertex slices. */
 export function validatePackedComposerSkin(source: FaunaComposerRenderSkin, packed: FaunaComposerPackedSkin): ComposerQuantizationProof {
   const vertices = source.positions.length / 3, proof = composerQuantizationProof(vertices);
+  if (source.skinWeight.length !== vertices * 4 || packed.skinWeight.length !== vertices * 4) throw new Error('Packed Composer skin weight length');
   if (packed.storage.version !== COMPOSER_PACKED_STORAGE_VERSION || packed.version !== source.version || packed.positions.length !== source.positions.length || packed.index.length !== source.index.length ||
       !!source.sourceVertex !== !!packed.sourceVertex || JSON.stringify(source.coatCrisp)!==JSON.stringify(packed.coatCrisp)) throw new Error('Packed Composer identity shape mismatch');
   const exact = (a: ArrayLike<number>, b: ArrayLike<number>) => {if(a.length!==b.length)throw new Error('Packed Composer exact attribute length');for(let i=0;i<a.length;i++)if(!Object.is(a[i],b[i]))throw new Error('Packed Composer exact attribute changed');};
@@ -70,7 +71,15 @@ export function validatePackedComposerSkin(source: FaunaComposerRenderSkin, pack
   if (source.sourceVertex) {if(!packed.sourceVertex)throw new Error('Packed Composer source map missing');exact(source.sourceVertex,packed.sourceVertex);}
   if (!!source.coatLayers !== !!packed.coatLayers) throw new Error('Packed Composer coat layers changed');
   if(source.coatLayers&&packed.coatLayers)exact(source.coatLayers.sample,packed.coatLayers.sample);
-  const compare=(a:Float32Array,b:ComposerStoredArray,name:string)=>{if(a.length!==b.length)throw new Error('Packed Composer attribute length');let max=0;for(let i=0;i<a.length;i++)max=Math.max(max,Math.abs(a[i]!-decodedComposerAttribute(b,i,name,true)));return max;};
+  const compare=(a:Float32Array,b:ComposerStoredArray,name:string)=>{
+    if(a.length!==b.length)throw new Error('Packed Composer attribute length');
+    const codec=composerStorageCodec(name);let max=0;
+    for(let i=0;i<a.length;i++){
+      const decoded=codec?Math.max(codec.signed?-1:0,b[i]!/codec.scale*codec.range):b[i]!;
+      max=Math.max(max,Math.abs(a[i]!-decoded));
+    }
+    return max;
+  };
   proof.maxNormalError=compare(source.normals,packed.normals,'normal');proof.maxColourError=compare(source.colors,packed.colors,'color');proof.maxGlossError=compare(source.gloss,packed.gloss,'composerGloss');
   if(source.coatLayers&&packed.coatLayers)for(const key of ['c0','c1','c2'] as const)proof.maxColourError=Math.max(proof.maxColourError,compare(source.coatLayers[key],packed.coatLayers[key],'color'));
   for(let v=0;v<vertices;v++){let sum=0;for(let k=0;k<4;k++)sum+=packed.skinWeight[v*4+k]!/65535;
@@ -79,6 +88,9 @@ export function validatePackedComposerSkin(source: FaunaComposerRenderSkin, pack
   proof.checkedVertices=vertices;assertComposerQuantizationProof(proof);return proof;
 }
 export function assertComposerQuantizationProof(proof: ComposerQuantizationProof): void {
-  if(proof.checkedVertices!==proof.vertices || !Number.isFinite(proof.maxNormalError+proof.maxColourError+proof.maxWeightError+proof.maxGlossError+proof.maxWeightSumError) ||
+  if(proof.version!=='composer-quantization-proof-1')throw new Error('Unsupported Composer quantization proof version');
+  if(!Number.isSafeInteger(proof.vertices) || proof.vertices<0 || !Number.isSafeInteger(proof.checkedVertices) || proof.checkedVertices<0 ||
+    proof.checkedVertices!==proof.vertices || !Number.isFinite(proof.maxNormalError+proof.maxColourError+proof.maxWeightError+proof.maxGlossError+proof.maxWeightSumError) ||
+    proof.maxNormalError<0 || proof.maxColourError<0 || proof.maxWeightError<0 || proof.maxGlossError<0 || proof.maxWeightSumError<0 ||
     proof.maxNormalError>1/65534+1e-7 || proof.maxColourError>1/65535+1e-7 || proof.maxGlossError>1/510+1e-7 || proof.maxWeightError>4/65535+1e-7 || proof.maxWeightSumError>2/65535+1e-7) throw new Error('Packed Composer quantization proof exceeds its bounds');
 }

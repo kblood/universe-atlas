@@ -27,6 +27,7 @@ const snap = () => page.evaluate(() => ({
   date: window.__atlas.date,
 }));
 let report;
+let operationFailed = false;
 try {
   await page.goto(`${base}?${query}`, { waitUntil: 'networkidle' });
   await waitFor(id => window.__atlas?.ready && window.__atlas.state.level === 'body' && window.__atlas.state.body?.id === id && !window.__atlas.camera.animating, 180000, bodyId);
@@ -116,10 +117,20 @@ try {
   await writeFile(`${out}/report.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {
+  operationFailed = true;
   if (!report) {
-    report = { ok: false, base, bodyId, errors, failure: String(error), state: await snap().catch(() => null), travel: await page.evaluate(() => window.__atlas?.travel).catch(() => null) };
-    await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2));
-    await page.screenshot({ path: `${out}/failure.png` }).catch(() => {});
+    let state = null, travel = null;
+    try { state = await snap(); } catch {}
+    try { travel = await page.evaluate(() => window.__atlas?.travel); } catch {}
+    try {
+      report = { ok: false, base, bodyId, errors, failure: String(error), state, travel };
+      await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2));
+    } catch {}
+    try { await page.screenshot({ path: `${out}/failure.png` }); } catch {}
   }
   throw error;
-} finally { await browser.close(); }
+} finally {
+  try { await browser.close(); } catch (error) {
+    if (!operationFailed) throw error;
+  }
+}

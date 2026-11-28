@@ -5,7 +5,7 @@ import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {startDistPreview,stopServer} from './helpers/free-port.mjs';
 import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav.ts';
 const out=process.env.ATLAS_RESULTS||'test-results/forest-allocation-lifecycle';await mkdir(out,{recursive:true});
-const fixture=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8')),report={worlds:[],errors:[],ok:false};let browser,server,lock;
+const fixture=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8')),report={worlds:[],errors:[],ok:false};let browser,server,lock,operationFailed=false;
 try{
   server=await startDistPreview({dist:process.env.ATLAS_DIST||'dist'});report.build=server.build;lock=await acquireGpuLock({owner:'forest exact eligibility disposal/revisit',capture:true,retryMs:30000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
   for(const world of fixture.worlds){
@@ -27,4 +27,13 @@ try{
     report.worlds.push({world:world.bodyId,before,disposed,after});await writeFile(out+'/report.json',JSON.stringify(report,null,2));await page.close();
   }
   assert.deepEqual(report.errors,[]);report.ok=true;
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){operationFailed=true;report.ok=false;throw error;
+}finally{
+  let finalizationFailed=false,finalizationError;
+  const recordFailure=error=>{report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}};
+  try{await browser?.close();}catch(error){recordFailure(error);}
+  try{await lock?.release();}catch(error){recordFailure(error);}
+  try{if(server)await stopServer(server.child);}catch(error){recordFailure(error);}
+  try{await writeFile(out+'/report.json',JSON.stringify(report,null,2));}catch(error){recordFailure(error);}
+  if(!operationFailed&&finalizationFailed)throw finalizationError;
+}

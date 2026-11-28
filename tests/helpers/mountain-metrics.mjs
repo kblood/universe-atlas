@@ -17,12 +17,15 @@ function raster(ts,d,R,n,step){const f=frame(d),map=localMap(d,f,R),h=new Float6
   return {h,n,step,landShare:land/(n*n)};}
 
 // ---------- E5 slopes, E6 valleys, E3 crests ----------
-function slopes(r,stride){const {h,n,step}=r,out=[];const s=step*stride;
+function slopes(r,stride){
+  if(!Number.isSafeInteger(stride)||stride<1)throw new RangeError('Slope stride must be a positive safe integer');
+  const {h,n,step}=r,out=[];const s=step*stride;
   for(let j=stride;j<n-stride;j+=stride)for(let i=stride;i<n-stride;i+=stride){
     const gx=(h[j*n+i+stride]-h[j*n+i-stride])/(2*s),gy=(h[(j+stride)*n+i]-h[(j-stride)*n+i])/(2*s);
     out.push(Math.atan(Math.hypot(gx,gy))/deg);}
   return out;}
 function windowRelief(r,km){const {h,n,step}=r,w=Math.round(km*1000/step),out=[];
+  if(!Number.isFinite(w)||w<1)throw new RangeError('Window relief width must round to a finite positive cell count');
   for(let j=0;j+w<=n;j+=w)for(let i=0;i+w<=n;i+=w){let mn=Infinity,mx=-Infinity;for(let y=j;y<j+w;y++)for(let x=i;x<i+w;x++){const v=h[y*n+x];if(v<mn)mn=v;if(v>mx)mx=v;}out.push(mx-mn);}
   return out;}
 /** Crest pixels: higher than both neighbours at +-k along at least one of 4 axes, in the upper

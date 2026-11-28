@@ -108,6 +108,21 @@ test('liveGlsl masks line and block comments without shifting shader offsets',()
   assert.equal((live.match(/\r\n/g)??[]).length,1);
 });
 
+test('liveGlsl masks an unterminated block comment through end of source',()=>{
+  const source='before /* unfinished comment\r\n#include <map_fragment>\nmore hidden source';
+  const live=liveGlsl(source);
+  assert.equal(live.length,source.length);
+  assert.equal((live.match(/\r\n/g)??[]).length,1);
+  assert.doesNotMatch(live,/#include\s+<map_fragment>/);
+
+  const shader=baseShader();
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','/*\n#include <map_fragment>');
+  const original=shader.fragmentShader;
+  assert.equal(auditImpostorShader(shader).liveMapIncludes,0);
+  assert.throws(()=>adaptImpostorShader(shader,true),/Unexpected pinned map-fragment state/);
+  assert.equal(shader.fragmentShader,original,'a malformed commented hook is rejected without editing the shader');
+});
+
 test('rejects missing, duplicate and changed structural shader hooks',()=>{
   const variants=[];
   let shader=baseShader();shader.vertexShader=shader.vertexShader.replace('impostorTransform','ordinaryTransform');variants.push(['missing transform',shader]);

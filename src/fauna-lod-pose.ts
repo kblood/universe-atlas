@@ -43,6 +43,7 @@ export class FaunaLodPoseWriter {
    * the handle before externally modifying its output array. */
   write(handle:FaunaLodPoseHandle,activity:FaunaMemberActivity,rigSeconds:number,out:Float32Array,offset=0):void {
     if(!Number.isSafeInteger(offset)||offset<0||out.length<offset+BONES*16)throw new Error('Invalid approximateLOD palette size');
+    if(!Number.isFinite(rigSeconds)||!Number.isFinite(activity.travel)||!Number.isFinite(activity.stateS))throw new Error('Invalid approximateLOD pose inputs');
     const gait=activity.pose.gait==='walk'?1:0,inputs=handle.lastInputs;
     if(handle.lastOut===out&&handle.lastOffset===offset&&Object.is(inputs[0],rigSeconds)&&Object.is(inputs[1],activity.travel)&&
       Object.is(inputs[2],activity.stateS)&&inputs[3]===gait){this.metrics.set(handle.lastMetrics);return;}

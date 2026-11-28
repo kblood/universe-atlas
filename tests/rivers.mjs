@@ -12,7 +12,11 @@ const query=new URLSearchParams({seed:'LETHRA-001',g:'G001',system:'G001/C2128,0
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:browserArgs});
-const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true}),errors=[];
+let page,snapshot,operationFailed=false;
+const errors=[];
+try{
+page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
+snapshot=()=>page.evaluate(()=>({river:window.__atlas?.river,terrain:window.__atlas?.terrain,travel:window.__atlas?.travel,state:window.__atlas?.state,date:window.__atlas?.date,stats:window.__atlas?.stats}));
 page.on('pageerror',error=>errors.push(error.message));
 page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
 if(process.env.ATLAS_RIVER_FAULT)await page.addInitScript(()=>{
@@ -28,7 +32,6 @@ if(process.env.ATLAS_RIVER_FAULT)await page.addInitScript(()=>{
   };
 });
 const wait=(fn,timeout=180000,arg)=>page.waitForFunction(fn,arg,{timeout});
-const snapshot=()=>page.evaluate(()=>({river:window.__atlas?.river,terrain:window.__atlas?.terrain,travel:window.__atlas?.travel,state:window.__atlas?.state,date:window.__atlas?.date,stats:window.__atlas?.stats}));
 const radialDistance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 function shoreGap(body,position,lookDirection){
   const radius=body.radiusM,d=position.map(v=>v/Math.hypot(...position)),dot=d.reduce((n,v,i)=>n+v*lookDirection[i],0);
@@ -66,7 +69,6 @@ async function performanceSample(){
   });
 }
 
-try{
   await page.goto(base+'?'+query);
   await wait(()=>window.__atlas?.ready&&window.__atlas.terrain?.tiles?.ready);
   await page.locator('#river-find').click();console.log('rivers: generation started');
@@ -170,8 +172,17 @@ try{
   const report={ok:true,hardware:process.env.ATLAS_HARDWARE||'swiftshader',regionHash,exportHash,bank:bank.id,lake:lake.id,arrival:{angularMissM:angularMiss*arrival.state.body.radiusM},shoreGapM:gap,combinedBytes,readyTerrain:ready.terrain?.tiles,riverRender:ready.river.render,bankTerrain:along.terrain?.tiles,lakeTerrain:beforeDeparture.terrain?.tiles,performance,departed:{terrain:departed.terrain,river:departed.river},errors};
   await writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }catch(error){
-  const state=await snapshot(),failure={message:String(error),stack:error instanceof Error?error.stack:null,url:page.url(),state,errors};
-  await writeFile(out+'/failure.json',JSON.stringify(failure,null,2));
-  console.log(`rivers: failure ${String(error)}`);
-  await page.screenshot({path:out+'/failure.png'});throw error;
-}finally{await browser.close();}
+  operationFailed=true;
+  if(page){
+    let state=null,url=null,message='Unable to format error',stack=null;
+    try{message=String(error);}catch{}
+    try{if(error instanceof Error)stack=error.stack;}catch{}
+    try{state=await snapshot();}catch{}
+    try{url=page.url();}catch{}
+    const failure={message,stack,url,state,errors};
+    try{await writeFile(out+'/failure.json',JSON.stringify(failure,null,2));}catch{}
+    try{console.log(`rivers: failure ${message}`);}catch{}
+    try{await page.screenshot({path:out+'/failure.png'});}catch{}
+  }
+  throw error;
+}finally{try{await browser.close();}catch(error){if(!operationFailed)throw error;}}

@@ -64,12 +64,13 @@ export function faunaFawnSpotMask(seed: number, x: number, dy: number, z: number
     if (Math.abs(v0 - centre) > L.rowGap) continue;
     const k = Math.floor(x / L.spacing - offset);
     for (let j = k - 1; j <= k + 1; j++) {
-      const h0 = hash3u(j, row, side, seed ^ FAWN_SALT), h1 = hash3u(j, row, side + 4, seed ^ FAWN_SALT);
+      const h0 = hash3u(j, row, side, seed ^ FAWN_SALT);
       if ((h0 & 255) / 256 > (row === 2 ? .45 : .9)) continue; // the lowest row is sparse
       const px = (j + offset + .5 + ((h0 >>> 8 & 255) / 255 - .5) * 2 * FAWN_JITTER) * L.spacing;
       // Whole spots only: a spot is kept or dropped by its centre, never faded.
       if (px < FAWN_X0 || px > FAWN_X1) continue;
       const pv = centre + ((h0 >>> 16 & 255) / 255 - .5) * 2 * FAWN_JITTER * L.rowGap;
+      const h1 = hash3u(j, row, side + 4, seed ^ FAWN_SALT);
       const radius = L.radius * (1 + FAWN_JITTER * (h1 & 255) / 255);
       const v = 1 - smooth(radius - e, radius + e, Math.hypot(x - px, v0 - pv));
       if (v > best) best = v;

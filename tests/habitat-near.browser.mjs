@@ -13,7 +13,7 @@ await mkdir(out,{recursive:true});
 const server=process.env.ATLAS_URL?null:await startDistPreview({dist:process.env.ATLAS_DIST||'dist'});
 const base=process.env.ATLAS_URL||server.base;
 const routeURL=params=>{const query=new URLSearchParams(params);for(const [key,value] of new URLSearchParams(process.env.HABITAT_QUERY||''))query.set(key,value);return base+'?'+query;};
-let lock,browser,page,phase='start';
+let lock,browser,page,phase='start',operationFailed=false;
 const report={ok:false,base,contention:['HABITAT_GPU_WINDOW','HABITAT_CPU_WINDOW','HABITAT_BOTH_WINDOWS'].some(key=>process.env[key]==='1')?'serialized desktop GPU window; no concurrent project CPU job by coordination, external host activity not excluded':'contended host; no performance acceptance',errors:[],worlds:[]};
 const replay=process.env.HABITAT_REPLAY?JSON.parse(await readFile(process.env.HABITAT_REPLAY,'utf8')):null;
 const nearReplay=process.env.HABITAT_NEAR_FIXTURE?JSON.parse(await readFile(process.env.HABITAT_NEAR_FIXTURE,'utf8')):null;
@@ -183,5 +183,21 @@ try{
     bodyId:w.arrival.body.id,date:w.arrival.date.offsetNs,target:w.target,
     arrival:{p:w.arrival.bodyRelativeM,q:w.arrival.heading,clearance:80},
     views:w.views.map(v=>({clearance:v.clearance,p:v.state.bodyRelativeM,q:v.state.heading}))}))},null,2));
-}catch(error){report.error=String(error);report.phase=phase;report.failure=page?await snapshot().catch(()=>null):null;await save();throw error;}
-finally{await browser?.close().catch(()=>{});await lock?.release();if(server)await stopServer(server.child);}
+}catch(error){
+  operationFailed=true;
+  report.ok=false;
+  report.error='[error could not be converted to a string]';
+  try{report.error=String(error);}catch{}
+  report.phase=phase;
+  report.failure=null;
+  try{if(page)report.failure=await snapshot();}catch{}
+  try{await save();}catch{}
+  throw error;
+}finally{
+  await browser?.close().catch(()=>{});
+  let cleanupFailed=false,cleanupError;
+  try{await lock?.release();}catch(error){report.ok=false;cleanupFailed=true;cleanupError=error;}
+  try{if(server)await stopServer(server.child);}catch(error){report.ok=false;if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+  try{await save();}catch(error){report.ok=false;if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+  if(!operationFailed&&cleanupFailed)throw cleanupError;
+}

@@ -6,8 +6,24 @@
 // on a 193x193 raster at 2 km point samples, exactly as measureSites builds the regional raster.
 import {coherence,q,hillshade,writePng,measureSites,judgeM3} from '../tests/helpers/mountain-metrics.mjs';
 const arg=(k,d)=>{const i=process.argv.indexOf('--'+k);return i>0?process.argv[i+1]:d;};
-const W=30000,s=+arg('step',250),L=384000,nx=Math.round(L/s),ny=2*Math.round(34000/s)+1;
-const seed=+arg('seed',1),uplift=arg('uplift','uniform'),iters=+arg('iters',40),noiseAmp=+arg('noise',0.02);
+const numericArg=(k,d)=>{
+  const name='--'+k,tokens=process.argv.slice(2).filter(token=>token===name||token.startsWith(name+'='));
+  if(tokens.length>1)throw new Error(name+' must occur at most once');
+  if(tokens.some(token=>token.startsWith(name+'=')))throw new Error(name+' requires a separate numeric operand; inline = syntax is unsupported');
+  if(!tokens.length)return d;
+  const value=arg(k);
+  if(value===undefined||value.trim()===''||value.startsWith('--'))throw new Error(name+' requires a nonempty numeric operand');
+  const number=+value;
+  if(!Number.isFinite(number))throw new Error(name+' must be finite');
+  return number;
+};
+const W=30000,s=numericArg('step',250);
+if(!Number.isFinite(s)||s<=0||!Number.isSafeInteger(2000/s)||2000/s<=0)throw new Error('--step must divide 2000 m into a positive integer grid');
+const L=384000,nx=Math.round(L/s),ny=2*Math.round(34000/s)+1;
+const seed=numericArg('seed',1),uplift=arg('uplift','uniform'),iters=numericArg('iters',40),noiseAmp=numericArg('noise',0.02),Sc=numericArg('sc',0);
+if(process.argv.slice(2).some(token=>token.startsWith('--uplift='))||(uplift!=='uniform'&&uplift!=='envelope'))throw new Error('--uplift must be exactly uniform or envelope');
+if(!Number.isSafeInteger(iters)||iters<0)throw new Error('--iters must be a nonnegative safe integer');
+if(iters===0&&Sc>0)throw new Error('--sc requires at least one --iters iteration');
 const N=nx*ny,yOf=j=>(j-(ny-1)/2)*s;
 function hash(i,j,k){let h=Math.imul(i,0x9e3779b1)^Math.imul(j,0x85ebca77)^Math.imul(k,0xc2b2ae3d);h=Math.imul(h^(h>>>16),0x85ebca6b);h=Math.imul(h^(h>>>13),0xc2b2ae35);return ((h^(h>>>16))>>>0)/4294967295;}
 const fixed=new Uint8Array(N),U=new Float64Array(N);
@@ -36,7 +52,7 @@ for(let it=0;it<iters;it++){route();
 }
 // threshold hillslopes optional: cap the slope to the receiver at Sc (applied in order after rescale)
 let mx=0;for(let k=0;k<N;k++)mx=Math.max(mx,h[k]);const scale=3000/mx;for(let k=0;k<N;k++)h[k]*=scale;
-const Sc=+arg('sc',0);if(Sc>0){for(let o=0;o<N;o++){const c=order[o];if(fixed[c])continue;h[c]=Math.min(h[c],h[rcv[c]]+Sc*rd[c]);}}
+if(Sc>0){for(let o=0;o<N;o++){const c=order[o];if(fixed[c])continue;h[c]=Math.min(h[c],h[rcv[c]]+Sc*rd[c]);}}
 // regional raster: 193x193, 2 km, y = across, x = along (periodic)
 // Regional 193x193 raster at 2 km; y = across, x = along (periodic). box=0: point sample (harness).
 // box=b>0: area mean over a b km square (low-pass), still sampled every 2 km - diagnostic only.
@@ -48,7 +64,7 @@ function regional(boxM){const R=new Float64Array(n*n),hw=Math.round(boxM/s/2);
       for(let dy=-hw;dy<=hw;dy++){const y2=jj+dy;const v=y2<0||y2>=ny?0:null;for(let dx=-hw;dx<=hw;dx++){sum+=v===null?h[y2*nx+((ii+dx+nx)%nx)]:0;c++;}}
       R[j*n+i]=sum/c;}}
   return R;}
-const res={step:s,seed,uplift,iters,changed,sc:Sc};
+const res={step:s,seed,uplift,iters,changed,sc:Sc,noiseAmp};
 for(const b of [0,2000,4000,8000]){const coh=coherence({h:regional(b),n,step:st},10);res['coh_box'+b/1000+'km']=+q(coh,.5).toFixed(3);res.windows=coh.length;}
 console.log(JSON.stringify(res));
 const out=arg('png',null);if(out){// whole strip hillshade, along x (first 192 km), across y

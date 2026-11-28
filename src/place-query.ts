@@ -396,5 +396,5 @@ export function importPlaceBlocks(blocks: readonly CarvingBlockExport[]): number
 }
 /** The transfer list for `postMessage(blocks, placeBlockTransferables(blocks))` (each block's cut.buffer). */
 export function placeBlockTransferables(blocks: readonly CarvingBlockExport[]): ArrayBuffer[] {
-  return blocks.map(b => b.cut.buffer as ArrayBuffer);
+  return [...new Set(blocks.map(b => b.cut.buffer as ArrayBuffer))];
 }

@@ -55,7 +55,7 @@ await mkdir(out, { recursive: true });
 assertCaptureOutsideSlot('canopy-water-date-seek');
 const lock = process.env.ATLAS_GPU_LOCK_HELD ? null
   : await acquireGpuLock({ owner: `canopy-water-date-seek ${base}`, capture: true });
-let browser, page;
+let browser, page, operationFailed = false;
 const errors = [];
 const waitFor = (fn, arg, timeout = 180000) => page.waitForFunction(fn, arg, { timeout });
 const query = new URLSearchParams({ seed, g: 'G001', system: systemId, body: bodyId,
@@ -166,13 +166,16 @@ try {
     terrainResident: p.state.terrain.resident, lifeGate: p.state.lifeGate })) };
   console.log(JSON.stringify(summary, null, 2));
 } catch (error) {
-  report.ok = false; report.failure = String(error); report.errors = errors;
-  report.current = page ? await diagnostics().catch(() => null) : null;
-  await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2));
-  await page?.screenshot({ path: `${out}/failure.png` }).catch(() => {});
+  operationFailed = true;
+  report.ok = false; report.errors = errors;
+  try { report.failure = String(error); } catch {}
+  report.current = null;
+  try { if (page) report.current = await diagnostics(); } catch {}
+  try { await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2)); } catch {}
+  try { await page?.screenshot({ path: `${out}/failure.png` }); } catch {}
   throw error;
 } finally {
-  await page?.keyboard.up('q').catch(() => {});
-  await browser?.close().catch(() => {});
-  await lock?.release();
+  try { await page?.keyboard.up('q'); } catch {}
+  try { await browser?.close(); } catch {}
+  try { await lock?.release(); } catch (error) { if (!operationFailed) throw error; }
 }

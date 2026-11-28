@@ -5,8 +5,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
+import { parseUniqueJson } from './unique-json.ts';
 
 export const FAUNA_TEMPLATE_VERSION = 'fauna-template-1';
+export const FAUNA_TEMPLATE_SIDECAR_MAX_BYTES=1024*1024;
+export const FAUNA_TEMPLATE_GLB_MAX_BYTES=32*1024*1024;
 export const FAUNA_TEMPLATE_CONTROLS = ['bodyCondition', 'neckLength', 'legLength', 'muzzleLength', 'earSize', 'juvenile'] as const;
 export type FaunaTemplateControl = typeof FAUNA_TEMPLATE_CONTROLS[number];
 type V3 = [number, number, number];
@@ -27,7 +30,14 @@ export interface FaunaTemplatePoseState { angles: Record<string, number>; influe
 export type FaunaTemplateValues = Partial<Record<FaunaTemplateControl, number>>;
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const name = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,95}$/.test(v);
-const vector = (v: unknown, length: number) => Array.isArray(v) && v.length === length && v.every(n => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 100);
+const vector = (v: unknown, length: number) => {
+  if (!Array.isArray(v) || v.length !== length) return false;
+  for (let i = 0; i < length; i++) {
+    const n = v[i];
+    if (typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > 100) return false;
+  }
+  return true;
+};
 
 /** Data only: reject unknown names, cycles, unsupported ranges and nonfinite
  * numbers before constructing a skeleton or allocating its per-instance state. */
@@ -42,7 +52,7 @@ export function validateFaunaTemplateSidecar(value: unknown): string[] {
   if (!Object.keys(joints).length || Object.keys(joints).length > 96) errors.push('template requires 1 to 96 neutral joints');
   for (const [key, joint] of Object.entries(joints)) {
     if (!name(key) || !record(joint)) { errors.push(`invalid joint ${key}`); continue; }
-    if (joint.parent !== null && (typeof joint.parent !== 'string' || !(joint.parent in joints) || joint.parent === key)) errors.push(`invalid parent for ${key}`);
+    if (joint.parent !== null && (typeof joint.parent !== 'string' || !Object.prototype.hasOwnProperty.call(joints, joint.parent) || joint.parent === key)) errors.push(`invalid parent for ${key}`);
     if (!vector(joint.translation, 3) || !vector(joint.rotation, 4) || !vector(joint.scale, 3)) errors.push(`invalid neutral transform for ${key}`);
     else {
       if (Math.abs(Math.hypot(...joint.rotation as Q4) - 1) > 1e-5) errors.push(`nonunit rotation for ${key}`);
@@ -64,7 +74,7 @@ export function validateFaunaTemplateSidecar(value: unknown): string[] {
     if (t.min !== 0 || t.max !== 1 || t.default !== 0) errors.push(`target ${t.name} must use neutral 0 and range 0..1`);
     if (!record(t.jointDeltas)) errors.push(`invalid joint deltas for ${t.name}`);
     else for (const [bone, delta] of Object.entries(t.jointDeltas)) {
-      if (!(bone in joints) || !vector(delta, 3)) errors.push(`invalid ${t.name} joint delta ${bone}`);
+      if (!Object.prototype.hasOwnProperty.call(joints, bone) || !vector(delta, 3)) errors.push(`invalid ${t.name} joint delta ${bone}`);
     }
   }
   const controls = record(value.controls) ? value.controls : {};
@@ -157,7 +167,11 @@ function validateSource(root: THREE.Object3D, s: FaunaTemplateSidecar) {
   for (const part of meshesIn(root)) {
     for (const b of part.skeleton.bones) if (!names.has(b.name)) throw new Error(`Attachment has unknown joint ${b.name}`);
     // Every moving attachment carries the same target set, even zero deltas.
-    for (const t of s.targets) if (part.morphTargetDictionary?.[t.name] === undefined) throw new Error(`Attachment ${part.name} missing morph target ${t.name}`);
+    for (const t of s.targets) {
+      const i = part.morphTargetDictionary?.[t.name];
+      const attr = i === undefined ? undefined : part.geometry.morphAttributes.position?.[i];
+      if (i === undefined || !attr || attr.count !== part.geometry.attributes.position?.count) throw new Error(`Attachment ${part.name} missing or invalid morph target ${t.name}`);
+    }
   }
 }
 
@@ -169,7 +183,10 @@ function disposeSource(source: THREE.Object3D) {
     if ((m as THREE.SkinnedMesh).isSkinnedMesh) skeletons.add((m as THREE.SkinnedMesh).skeleton);
   });
   for (const material of materials) for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
-  for (const g of geometries) g.dispose(); for (const m of materials) m.dispose(); for (const t of textures) t.dispose(); for (const s of skeletons) s.dispose();
+  let failed = false, firstError: unknown;
+  const cleanup = (action: () => void) => { try { action(); } catch (error) { if (!failed) { failed = true; firstError = error; } } };
+  for (const g of geometries) cleanup(() => g.dispose()); for (const m of materials) cleanup(() => m.dispose()); for (const t of textures) cleanup(() => t.dispose()); for (const s of skeletons) cleanup(() => s.dispose());
+  if (failed) throw firstError;
 }
 
 export interface FaunaTemplateInstance {
@@ -189,6 +206,7 @@ export interface FaunaTemplateInstance {
  * inverse bind matrices, influence arrays and material copies. Mesh buffers and
  * texture maps belong to the template and are released only with that owner. */
 export function createFaunaTemplate(source: THREE.Object3D, rawSidecar: unknown, options: { ownsSource?: boolean; sourceHash?: string; sourceUrl?: string; sidecarHash?: string } = {}) {
+  const ownsSource = options.ownsSource;
   const sidecar = checkedSidecar(rawSidecar); validateSource(source, sidecar);
   const instances = new Set<FaunaTemplateInstance>(); let disposed = false;
   return {
@@ -230,7 +248,8 @@ export function createFaunaTemplate(source: THREE.Object3D, rawSidecar: unknown,
             const vectors = Array.from({length:base.count},(_,i)=>{const v=new THREE.Vector3().fromBufferAttribute(attribute,i);if(!m.geometry.morphTargetsRelative)v.sub(new THREE.Vector3().fromBufferAttribute(base,i));return v;});
             return { mesh:m, vectors, magnitudes:vectors.map(v=>v.length()) };
           });
-          const maximum = Math.max(0,...sources.flatMap(s=>s.magnitudes));
+          let maximum = 0;
+          for (const source of sources) for (const magnitude of source.magnitudes) maximum = Math.max(maximum, magnitude);
           for (const source of sources) {
             const m=source.mesh,position=m.geometry.attributes.position!,index=m.geometry.index,seen=new Set<string>();
             const count=index?.count??position.count;
@@ -341,35 +360,70 @@ export function createFaunaTemplate(source: THREE.Object3D, rawSidecar: unknown,
         controls: () => ({ ...state }), influences: () => ({ ...weights }),
         dispose() {
           if (instanceDisposed) return; instanceDisposed = true;
-          root.removeFromParent(); for (const m of materials.values()) m.dispose(); for (const s of skeletons) s.dispose();
-          instances.delete(instance);
+          let failed = false, firstError: unknown;
+          const cleanup = (action: () => void) => { try { action(); } catch (error) { if (!failed) { failed = true; firstError = error; } } };
+          cleanup(() => { root.removeFromParent(); }); for (const m of materials.values()) cleanup(() => m.dispose()); for (const s of skeletons) cleanup(() => s.dispose());
+          cleanup(() => { instances.delete(instance); });
+          if (failed) throw firstError;
         },
       };
-      instances.add(instance); instance.apply(); return instance;
+      instances.add(instance);
+      try { instance.apply(); return instance; }
+      catch (error) { try { instance.dispose(); } catch { /* Preserve the initialization error. */ } throw error; }
     },
     dispose() {
-      if (disposed) return; disposed = true; for (const instance of [...instances]) instance.dispose();
-      if (options.ownsSource) disposeSource(source);
+      if (disposed) return; disposed = true;
+      let failed = false, firstError: unknown;
+      const cleanup = (action: () => void) => { try { action(); } catch (error) { if (!failed) { failed = true; firstError = error; } } };
+      for (const instance of [...instances]) cleanup(() => instance.dispose());
+      if (ownsSource) cleanup(() => disposeSource(source));
+      if (failed) throw firstError;
     },
   };
 }
 
-/** Fetches a packaged GLB and adjacent sidecar. GLTFLoader handles standard
- * morph attributes/skins; no generated code or remote provider is executed. */
+async function readBoundedResponse(response:Response,maxBytes:number,label:string):Promise<Uint8Array<ArrayBuffer>>{
+  const declared=response.headers.get('content-length');
+  if(declared!==null&&/^\d+$/.test(declared)&&Number(declared)>maxBytes){
+    try{await response.body?.cancel();}catch{/* Keep the size rejection as the reported failure. */}
+    throw new Error(`Fauna template ${label} exceeds the ${maxBytes}-byte limit`);
+  }
+  const reader=response.body?.getReader();
+  if(!reader)return new Uint8Array();
+  const chunks:Uint8Array[]=[];let total=0;
+  try{
+    while(true){
+      const {done,value}=await reader.read();if(done)break;
+      total+=value.byteLength;
+      if(total>maxBytes){
+        try{await reader.cancel();}catch{/* Keep the size rejection as the reported failure. */}
+        throw new Error(`Fauna template ${label} exceeds the ${maxBytes}-byte limit`);
+      }
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock();}
+  const bytes=new Uint8Array(total);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  return bytes;
+}
+
+/** Fetches a packaged GLB and adjacent sidecar within explicit memory bounds.
+ * GLTFLoader handles standard morph attributes/skins; no generated code or
+ * remote provider is executed. */
 export async function loadFaunaTemplate(glbUrl: string, sidecarUrl: string) {
   const response = await fetch(sidecarUrl);
   if (!response.ok) throw new Error(`Fauna template sidecar HTTP ${response.status}`);
   // Hash the exact response bytes: JSON reformatting also changes this revision.
   // Do not reconstruct a hash from the parsed/validated object.
-  const sidecarBytes = await response.arrayBuffer();
+  const sidecarBytes = await readBoundedResponse(response,FAUNA_TEMPLATE_SIDECAR_MAX_BYTES,'sidecar');
   const sidecarHash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', sidecarBytes))].map(n => n.toString(16).padStart(2, '0')).join('');
-  const sidecar = checkedSidecar(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(sidecarBytes)));
+  const sidecar = checkedSidecar(parseUniqueJson(new TextDecoder('utf-8', { fatal: true }).decode(sidecarBytes)));
   const assetResponse = await fetch(glbUrl);
   if (!assetResponse.ok) throw new Error(`Fauna template GLB HTTP ${assetResponse.status}`);
-  const bytes = await assetResponse.arrayBuffer();
+  const bytes = await readBoundedResponse(assetResponse,FAUNA_TEMPLATE_GLB_MAX_BYTES,'GLB');
   const sourceHash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(n => n.toString(16).padStart(2, '0')).join('');
   const sourceUrl = new URL(glbUrl, typeof location !== 'undefined' ? location.href : import.meta.url).href;
-  const gltf = await new GLTFLoader().parseAsync(bytes, new URL('.', sourceUrl).href);
+  const gltf = await new GLTFLoader().parseAsync(bytes.buffer as ArrayBuffer, new URL('.', sourceUrl).href);
   try { return createFaunaTemplate(gltf.scene, sidecar, { ownsSource: true, sourceHash, sourceUrl, sidecarHash }); }
   catch (error) { disposeSource(gltf.scene); throw error; }
 }

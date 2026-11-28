@@ -10,7 +10,7 @@ const DEFAULT_HISTORY=600,MAX_HISTORY=36000,MAX_PENDING=48,MAX_AGE_FRAMES=240;
  * other planet systems are subtracted; `submission` is scene/atlas/reflection
  * render CPU minus the shadow-map share; `other` is frame work not attributed
  * to any listed system (input, flight, labels, UI, bookkeeping). */
-export const CPU_SYSTEMS=['terrainTiles','sky','forest','canopy','flora','lifeScatter','fauna','rocks','clouds','submission','shadow','other'] as const;
+export const CPU_SYSTEMS=Object.freeze(['terrainTiles','sky','forest','canopy','flora','lifeScatter','fauna','rocks','clouds','submission','shadow','other'] as const);
 export type CpuSystem=typeof CPU_SYSTEMS[number];
 /** Cheap wall-clock accumulator used by thin hooks inside planet systems.
  * `start()` returns 0 while disabled so the hot path stays a branch. */
@@ -45,6 +45,7 @@ export class RenderProfile {
   private disjoint=0;
   private disjointNow=false;
   private expired=0;
+  private invalidQueries=0;
   private draws=0;
   private triangles=0;
   private history=DEFAULT_HISTORY;
@@ -58,8 +59,8 @@ export class RenderProfile {
   }
   clear(){
     for(const entry of this.pending)this.gl.deleteQuery(entry.query);
-    this.pending=[];this.series.clear();this.frame=null;this.frameId=0;
-    this.skipped=0;this.disjoint=0;this.disjointNow=false;this.expired=0;this.draws=0;this.triangles=0;
+    this.pending=[];this.series.clear();this.frameCpu.clear();this.frame=null;this.frameId=0;
+    this.skipped=0;this.disjoint=0;this.disjointNow=false;this.expired=0;this.invalidQueries=0;this.draws=0;this.triangles=0;
     this.hitches={frames:0,over33:0,over50:0,over100:0,maxIntervalMs:0};systemTimer.take();
   }
   /** Raise the per-metric history for long scripted captures (bounded). */
@@ -104,12 +105,20 @@ export class RenderProfile {
       const available=this.gl.getQueryParameter(entry.query,this.gl.QUERY_RESULT_AVAILABLE);
       if(!available&&this.frameId-entry.frame.id<MAX_AGE_FRAMES)break;
       this.pending.shift();entry.frame.pending--;
-      if(available){
-        const value=Number(this.gl.getQueryParameter(entry.query,this.gl.QUERY_RESULT))/1e6;
-        if(Number.isFinite(value)&&value>=0){this.record('gpu/'+entry.name+'Ms',value);entry.frame.sum+=value;}
-        else entry.frame.valid=false;
-      }else{entry.frame.valid=false;this.expired++;}
-      this.gl.deleteQuery(entry.query);this.finishGPU(entry.frame);
+      let processingFailed=false;
+      try{
+        try{
+          if(available){
+            const elapsedNs:unknown=this.gl.getQueryParameter(entry.query,this.gl.QUERY_RESULT);
+            if(typeof elapsedNs==='number'&&Number.isFinite(elapsedNs)&&elapsedNs>=0){const value=elapsedNs/1e6;this.record('gpu/'+entry.name+'Ms',value);entry.frame.sum+=value;}
+            else{entry.frame.valid=false;this.invalidQueries++;}
+          }else{entry.frame.valid=false;this.expired++;}
+        }catch(error){processingFailed=true;throw error;}
+        finally{
+          try{this.gl.deleteQuery(entry.query);}catch(error){if(!processingFailed)throw error;}
+        }
+        this.finishGPU(entry.frame);
+      }catch(error){entry.frame.valid=false;throw error;}
     }
   }
   cpu<T>(name:string,work:()=>T):T{
@@ -129,16 +138,29 @@ export class RenderProfile {
     const query=this.gl.createQuery();
     if(!query){this.skipped++;frame.valid=false;return this.cpu(name,work);}
     this.gl.beginQuery(ext.TIME_ELAPSED_EXT,query);this.activeQuery=true;
-    try{return this.cpu(name,work);}catch(error){frame.valid=false;throw error;}
+    let workFailed=false;
+    try{return this.cpu(name,work);}catch(error){workFailed=true;frame.valid=false;throw error;}
     finally{
-      this.gl.endQuery(ext.TIME_ELAPSED_EXT);this.activeQuery=false;
-      frame.pending++;this.pending.push({query,name,frame});
+      try{this.gl.endQuery(ext.TIME_ELAPSED_EXT);}
+      catch(error){
+        frame.valid=false;
+        try{
+          // Retry only while this exact query remains active; never end another owner's query.
+          if(this.gl.getQuery(ext.TIME_ELAPSED_EXT,this.gl.CURRENT_QUERY)===query)this.gl.endQuery(ext.TIME_ELAPSED_EXT);
+        }catch{} // Recovery must not replace the original render/finalization error.
+        if(!workFailed)throw error;
+      }
+      finally{
+        // Retain ownership even if finalization throws; GL may still own the active query.
+        this.activeQuery=false;frame.pending++;this.pending.push({query,name,frame});
+      }
     }
   }
   /** CPU time of the named cpu()/pass() work in the current frame. */
   frameCpuMs(name:string){return this.frameCpu.get(name)??0;}
   /** Ends the frame. `systems` (optional) are this frame's non-overlapping
-   * per-system CPU times; `other` is derived as the unattributed remainder. */
+   * per-system CPU times; non-finite contributions count as zero, and `other`
+   * is derived as the unattributed remainder. */
   endFrame(draws:number,triangles:number,systems?:Partial<Record<CpuSystem,number>>){
     if(!this.enabled)return;
     const work=performance.now()-this.start;
@@ -147,7 +169,8 @@ export class RenderProfile {
       let attributed=0;
       for(const name of CPU_SYSTEMS){
         if(name==='other')continue;
-        const value=Math.max(0,systems[name]??0);attributed+=value;this.record('cpu/system/'+name+'Ms',value);
+        const raw=systems[name]??0,value=Number.isFinite(raw)?Math.max(0,raw):0;
+        attributed+=value;this.record('cpu/system/'+name+'Ms',value);
       }
       this.record('cpu/system/otherMs',Math.max(0,work-attributed));
     }
@@ -159,7 +182,7 @@ export class RenderProfile {
     hitches:{...this.hitches},cpuSystems:CPU_SYSTEMS,
     method:'Non-overlapping EXT_disjoint_timer_query_webgl2 passes; delayed availability polling',
     gpuTotalMeaning:'Sum of instrumented rendering passes from complete frames; excludes CPU work and presentation wait',
-    pendingQueries:this.pending.length,pendingLimit:MAX_PENDING,skippedQueries:this.skipped,disjointQueries:this.disjoint,expiredQueries:this.expired,
+    pendingQueries:this.pending.length,pendingLimit:MAX_PENDING,skippedQueries:this.skipped,disjointQueries:this.disjoint,expiredQueries:this.expired,invalidQueries:this.invalidQueries,
     lastDrawCalls:this.draws,lastTriangles:this.triangles,
     statistics:Object.fromEntries([...this.series].map(([name,values])=>[name,profileSummary(values)])),
   };}

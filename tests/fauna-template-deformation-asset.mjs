@@ -50,6 +50,7 @@ assert.ok(syntheticNeutral.closed&&syntheticBulge.closed,'Synthetic central sect
 assert.ok(syntheticBulge.area/syntheticNeutral.area>limits.abdomenSectionAreaMax,'Actual central bulge must still fail the unchanged gate');syntheticBox.dispose();
 report.centralBulgeNegativeControl={areaRatio:syntheticBulge.area/syntheticNeutral.area,rejected:true};
 function orientedVolume(positions,triangles){let value=0;for(let p=0;p<positions.length;p++)for(const[ia,ib,ic]of triangles[p]){const[a,b,c]=[positions[p][ia],positions[p][ib],positions[p][ic]];value+=(a[0]*(b[1]*c[2]-b[2]*c[1])+a[1]*(b[2]*c[0]-b[0]*c[2])+a[2]*(b[0]*c[1]-b[1]*c[0]))/6;}return value;}
+let operationFailed=false,operationError;
 try{
   const cases=[{}, {juvenile:1}, {bodyCondition:1,legLength:1}, {legLength:-1}];
   if(matrixOption==='--all-controls')for(const values of[...FAUNA_TEMPLATE_CONTROLS.flatMap(id=>[sidecar.controls[id].min,1].map(value=>({[id]:value}))),{juvenile:1,legLength:-1,neckLength:1}])if(!cases.some(c=>JSON.stringify(c)===JSON.stringify(values)))cases.push(values);
@@ -97,6 +98,14 @@ try{
   }
   for(const[metric,bound,direction]of[['maxEdgeStretch',limits.edgeStretchMax,'max'],['minEdgeCompression',limits.edgeCompressionMin,'min'],['maxAbdomenDisplacementP95TorsoFraction',limits.abdomenDisplacementP95TorsoFraction,'max'],['maxAbdomenDisplacementTorsoFraction',limits.abdomenDisplacementMaxTorsoFraction,'max'],['minAbdomenSectionAreaRatio',limits.abdomenSectionAreaMin,'min'],['maxAbdomenSectionAreaRatio',limits.abdomenSectionAreaMax,'max']])if(direction==='max'?report[metric]>bound:report[metric]<bound)report.failures.push({metric,value:report[metric],limit:bound,direction});
   report.ok=report.failures.length===0;
-}finally{template.dispose();await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');}
+}catch(error){operationFailed=true;operationError=error;report.ok=false;
+}finally{
+  let finalizationFailed=false,finalizationError;
+  const finalize=async action=>{try{await action();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}};
+  await finalize(()=>template.dispose());
+  await finalize(async()=>{await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');});
+  if(operationFailed)throw operationError;
+  if(finalizationFailed)throw finalizationError;
+}
 console.log(JSON.stringify({...report,samples:report.samples.map(s=>({controls:s.controls,abdomenVertexCount:s.abdomenVertexCount,abdomenVerticesWithLimbWeight:s.abdomenVerticesWithLimbWeight})),report:path.resolve(reportPath)}));
 assert.ok(report.ok,`Full-body deformation failed: ${JSON.stringify(report.failures)}`);

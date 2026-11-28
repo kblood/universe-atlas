@@ -290,7 +290,10 @@ export class FaunaComposerMergedBatch {
     if(isGpuComposerSkin(skin)&&(!this.gpu||!owner?.pool.gpu||!sourceRecord||sourceRecord!==owner.record))throw new Error('Composer GPU source allocation is no longer resident');
     if (this.disposed || !id || !Number.isInteger(row) || row < 0 || row >= this.options.maxActors) return 'full';
     let pending = this.copying.get(id);
-    if (pending && pending.skin !== skin) {this.release(id); pending = undefined;}
+    if (!pending || pending.skin !== skin) {
+      if(!Number.isFinite(roughness)||!Number.isFinite(Math.fround(roughness)))throw new Error('Invalid Composer merged roughness');
+      if(pending){this.release(id);pending=undefined;}
+    }
     if (!pending) {
       if ([...this.records.values()].some(r => r.row === row) || [...this.copying.values()].some(p => p.record.row === row)) return 'full';
       const vertices = composerStoredVertices(skin), indices = skin.index.length;
@@ -416,11 +419,11 @@ export class FaunaComposerMergedBatch {
   beginFrame(): void {this.shadowAllowed??=this.mesh.castShadow;this.shadowActors=0;for (const p of this.copying.values()) p.seen = false; this.active = 0; this.triangles = 0; for (const r of this.records.values()) {this.roots[r.row * 28 + 23] = 0;if(this.indexOrder)r.pass=0;}}
   submit(id: string, matrix: THREE.Matrix4, cameraVisible=true,shadowStrength=1): boolean {
     const r = this.records.get(id); if (!r || this.disposed) return false;
+    if(!Number.isFinite(shadowStrength)||shadowStrength<0||shadowStrength>1)throw new Error('Invalid Composer shadow strength');
     const at = r.row * 28, crisp = r.crisp, seed = crisp?.seed ?? 0;
     matrix.toArray(this.roots, at); this.roots[at + 16] = seed & 65535; this.roots[at + 17] = seed >>> 16;
     this.roots[at + 18] = crisp?.cellsPerBody ?? 0; this.roots[at + 19] = crisp?.threshold ?? 0;
     this.roots[at + 20] = crisp?.warp ?? 0; this.roots[at + 21] = crisp?.bellyLine ?? 0; this.roots[at + 22] = crisp?.code ?? 0; this.roots[at + 23] = 1;
-    if(!Number.isFinite(shadowStrength)||shadowStrength<0||shadowStrength>1)throw new Error('Invalid Composer shadow strength');
     this.roots[at + 24] = r.roughness;this.roots[at+25]=shadowStrength;if(shadowStrength>0)this.shadowActors++;
     if(this.indexOrder){if(!r.pass){this.active++;this.triangles+=r.indices/3;}r.pass=cameraVisible||r.pass===1?1:2;return true;}
     this.active++; this.triangles += r.indices / 3; return true;

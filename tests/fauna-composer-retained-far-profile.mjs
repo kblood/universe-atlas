@@ -46,6 +46,7 @@ async function settle(list,label){
  const result=snapshot(label);assert.equal(result.diagnostics.active,432);assert.equal(result.diagnostics.upgradesPending,0);assert.equal(result.diagnostics.pending,0);assert.equal(result.diagnostics.budgetDrops,0);result.peakOwnedBytes=peak;result.cpuProbeElapsedMs=performance.now()-started;return result;
 }
 const report={note:'CPU-only exact-storage model using fake WebGL; no GPU job, shader measurement, measured JS heap, or production cold-latency claim.',input,inputSha256:createHash('sha256').update(raw).digest('hex'),capturedBuild:fixture.sourceBuild,capturedKitCommit:fixture.kitCommit,currentKitCommit:receipt.kit.commit,count:432,settings,jobs,phases:[]};
+let operationFailed=false;
 try{
  report.phases.push(await settle(candidates,'captured actual distances'));
  const mixed=candidates.map((c,i)=>({...c,distanceM:i<6?10+i:i<12?80+i:Math.max(160,c.distanceM)}));report.phases.push(await settle(mixed,'same432: six near, six middle,420 far with all432 far allocations retained'));
@@ -55,5 +56,11 @@ try{
  renderer.update(candidates.map(c=>({...c,distanceM:Math.max(160,c.distanceM)})));const demoted=snapshot('same432 demoted in one update without any build');
  assert.equal(demoted.diagnostics.active,432);assert.ok(demoted.diagnostics.actors.every(a=>a.tier==='far'));assert.equal(demoted.diagnostics.running,null);assert.equal(demoted.diagnostics.upgradesPending,0);assert.equal(jobs.length,built);assert.equal(demoted.breakdown.fullSources,0);assert.equal(demoted.diagnostics.mergedTiers.middle.records,0);for(const[key,e]of renderer.entries)assert.equal(e.levels.far,farRefs.get(key));report.phases.push(demoted);
  renderer.setContext('profile-cleanup');assert.equal(renderer.entries.size,0);assert.equal(renderer.mergedBindings.size,0);assert.equal(renderer.levelOwners.size,0);assert.ok(Object.values(renderer.diagnostics().mergedTiers).every(t=>!t.records&&!t.copying));
-}finally{renderer.dispose();assert.equal(gl.inspect().buffers,0);report.disposed={buffers:gl.inspect().buffers,ownedBytes:renderer.ownedBytes};await writeFile(output+'/report.json',JSON.stringify(report,null,2)+'\n');}
+}catch(error){operationFailed=true;throw error;}finally{
+ let finalizationFailed=false,finalizationError;
+ try{renderer.dispose();}catch(error){finalizationFailed=true;finalizationError=error;}
+ try{assert.equal(gl.inspect().buffers,0);report.disposed={buffers:gl.inspect().buffers,ownedBytes:renderer.ownedBytes};}catch(error){if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}
+ try{await writeFile(output+'/report.json',JSON.stringify(report,null,2)+'\n');}catch(error){if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}
+ if(!operationFailed&&finalizationFailed)throw finalizationError;
+}
 console.log(JSON.stringify(report.phases.map(phase=>({label:phase.label,active:phase.diagnostics.active,ownedBytes:phase.diagnostics.ownedBytes,headroomBytes:phase.headroomBytes,retainedFarMetadataBytes:phase.breakdown.retainedFarMetadataBytes,farRecords:phase.diagnostics.mergedTiers.far.records}))));

@@ -6,7 +6,7 @@ import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {auditFaunaCoverage} from './helpers/fauna-runtime-identity.mjs';
 import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav.ts';
 const out=process.env.ATLAS_RESULTS||'test-results/fauna-lod-lifecycle';await mkdir(out,{recursive:true});const fixture=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8'));
-let server,lock,browser;const report={ok:false,errors:[],worlds:[],scope:'actual date pause/resume, reversed seek and UI disposal/revisit; no physical XR acceptance'};
+let server,lock,browser,hasPrimaryFailure=false;const report={ok:false,errors:[],worlds:[],scope:'actual date pause/resume, reversed seek and UI disposal/revisit; no physical XR acceptance'};
 try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=server.build;lock=await acquireGpuLock({owner:'actual fauna LOD lifecycle acceptance',capture:true,retryMs:30000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
  for(const world of fixture.worlds){const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',e=>report.errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
   const pose=world.index===0?{...world.arrival,clearance:80}:world.views[0],params=new URLSearchParams({seed:'LETHRA-001',g:'G001',system:world.bodyId.split('/planet/')[0],body:world.bodyId,date:world.date,wv:encodeVersions(CURRENT_VERSIONS),mv:MODEL_MANIFEST_ID,'fauna-lod-prototype':'float'});
@@ -23,4 +23,13 @@ try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=se
   await page.locator(`[data-select="${world.bodyId}"]`).first().click();await page.keyboard.press('f');await waitReady();await settle();const revisited=await sample();assert.deepEqual([...revisited.ids].sort(),[...before.ids].sort());assert.deepEqual(revisited.trace,before.trace,'revisit restores canonical positions/poses/census');auditFaunaCoverage(revisited.lod.ownership,revisited.ids);
   report.worlds.push({world:world.bodyId,before,paused,resumed,reversed,disposed,revisited});await writeFile(out+'/report.json',JSON.stringify(report,null,2));await page.close();
  }assert.deepEqual(report.errors,[]);report.ok=true;
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){hasPrimaryFailure=true;report.ok=false;throw error;
+}finally{
+ let hasFinalizationFailure=false,firstFinalizationFailure;
+ const finalize=async operation=>{try{await operation();}catch(error){report.ok=false;if(!hasFinalizationFailure){hasFinalizationFailure=true;firstFinalizationFailure=error;}}};
+ await finalize(()=>browser?.close());
+ await finalize(()=>lock?.release());
+ await finalize(()=>server?stopServer(server.child):undefined);
+ await finalize(()=>writeFile(out+'/report.json',JSON.stringify(report,null,2)));
+ if(!hasPrimaryFailure&&hasFinalizationFailure)throw firstFinalizationFailure;
+}

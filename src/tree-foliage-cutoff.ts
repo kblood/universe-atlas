@@ -49,9 +49,15 @@ export function sampleTreeFoliageTrilinearAlpha(levels:readonly TreeFoliageAlpha
 
 function assertLevels(levels:readonly TreeFoliageAlphaLevel[]){
   if(!Array.isArray(levels)||levels.length<2||levels.length>12)throw new Error('Foliage cutoff calibration needs a base level and at least one mip');
+  const base=levels[0];
+  const isPowerOfTwo=(value:number)=>Number.isInteger(value)&&value>0&&2**Math.round(Math.log2(value))===value;
+  if(!base||!isPowerOfTwo(base.width)||!isPowerOfTwo(base.height))
+    throw new Error('Foliage cutoff calibration needs a complete power-of-two RGBA mip chain');
   for(let i=0;i<levels.length;i++){
-    const level=levels[i]!,w=levels[0]!.width>>i,h=levels[0]!.height>>i;
+    const level=levels[i]!,w=base.width/2**i,h=base.height/2**i;
     if(!level||level.width!==Math.max(1,w)||level.height!==Math.max(1,h)||!level.data||level.data.length!==level.width*level.height*4)
+      throw new Error('Foliage cutoff calibration needs a complete power-of-two RGBA mip chain');
+    if(level.width===1&&level.height===1&&i<levels.length-1)
       throw new Error('Foliage cutoff calibration needs a complete power-of-two RGBA mip chain');
   }
 }
@@ -109,9 +115,13 @@ const ANCHOR='#include <alphatest_fragment>';
  * material; hashed-alpha materials are left alone. */
 export function installTreeFoliageLodCutoff(material:Material&{map?:unknown;alphaTest:number;alphaHash?:boolean},table:TreeFoliageLodCutoffs){
   if(!material.map||!(material.alphaTest>0)||material.alphaHash)throw new Error('LOD cutoff needs a mapped alpha-tested foliage material');
-  if(table.version!==TREE_FOLIAGE_LOD_CUTOFF_VERSION||table.cutoffs.length!==Math.round(table.maxLevel/table.step)+1)throw new Error('Invalid foliage LOD cutoff table');
+  const cutoffs=table.cutoffs;
+  if(!Array.isArray(cutoffs))throw new Error('Invalid foliage LOD cutoff table');
+  const values=Array.from(cutoffs),count=values.length,maxLevel=table.maxLevel,step=table.step;
+  if(table.version!==TREE_FOLIAGE_LOD_CUTOFF_VERSION||!Number.isFinite(maxLevel)||maxLevel<0||!Number.isFinite(step)||step<=0||Number(step.toFixed(4))<=0||count!==Math.round(maxLevel/step)+1)throw new Error('Invalid foliage LOD cutoff table');
+  for(let i=0;i<count;i++){const cutoff=values[i]!;if(!Number.isFinite(cutoff)||cutoff<0||cutoff>1)throw new Error('Invalid foliage LOD cutoff table');}
+  const uniform={value:values};
   const prior=material.onBeforeCompile,key=material.customProgramCacheKey;
-  const uniform={value:table.cutoffs.slice()};
   material.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer);
     const live=liveGlsl(shader.fragmentShader),index=live.indexOf(ANCHOR);
@@ -131,9 +141,9 @@ export function installTreeFoliageLodCutoff(material:Material&{map?:unknown;alph
     const main=live.search(/\bvoid\s+main\s*\(/);
     if(main<0)throw new Error('Foliage cutoff shader has no main()');
     const src=shader.fragmentShader;
-    shader.fragmentShader=src.slice(0,main)+`#ifdef USE_MAP\n${treeFoliageLodCutoffGLSL(table.cutoffs.length,table.maxLevel,table.step)}#endif\n`+src.slice(main,index)+body+src.slice(index+ANCHOR.length);
+    shader.fragmentShader=src.slice(0,main)+`#ifdef USE_MAP\n${treeFoliageLodCutoffGLSL(count,maxLevel,step)}#endif\n`+src.slice(main,index)+body+src.slice(index+ANCHOR.length);
   };
-  material.customProgramCacheKey=()=>`${key.call(material)}/${TREE_FOLIAGE_LOD_CUTOFF_VERSION}/${table.cutoffs.length}`;
+  material.customProgramCacheKey=()=>`${key.call(material)}/${TREE_FOLIAGE_LOD_CUTOFF_VERSION}/${count}/${maxLevel}/${step}`;
   material.needsUpdate=true;
   return uniform;
 }

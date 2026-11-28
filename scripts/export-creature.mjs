@@ -135,7 +135,11 @@ export function briefExportOptions(brief) {
   const budget = {};
   if (geometry.maxTriangles !== undefined) budget.maxTriangles = geometry.maxTriangles;
   if (geometry.maxMaterials !== undefined) budget.maxMaterials = geometry.maxMaterials;
-  if (textures.maxDimension !== undefined) budget.maxTextureBytes = textures.maxDimension * textures.maxDimension * 4;
+  const maxDimension = textures.maxDimension;
+  if (maxDimension !== undefined) {
+    if (!Number.isInteger(maxDimension) || maxDimension < 16) throw new Error('brief.constraints.textures.maxDimension must be an integer >= 16');
+    budget.maxTextureBytes = maxDimension * maxDimension * 4;
+  }
   const options = {target, budget};
   if (geometry.lodCount !== undefined) {
     const chain = COMPOSER_EXPORT_TARGETS[target].lods;

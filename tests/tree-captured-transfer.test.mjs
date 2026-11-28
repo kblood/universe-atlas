@@ -49,6 +49,10 @@ test('transfer sidecar loads seven RGBA16F arrays within the 32 MiB budget and r
   const {files,manifest}=fixture({grid:17,size:32});
   const capture=await loadTreeCapture(manifest,reader(files),{filtering:'coverage-weighted'});
   try{
+    assert.equal(capture.verifiedAttachmentIdentifiers.length,manifest.artifacts.length);
+    assert.deepEqual(capture.verifiedAttachmentIdentifiers.slice().sort((a,b)=>a.path.localeCompare(b.path)),
+      manifest.artifacts.map(({path,bytes,sha256})=>({path,bytes,sha256})).sort((a,b)=>a.path.localeCompare(b.path)),
+      'comparison identity includes exactly the renderer attachments whose bytes were checked');
     assert.equal(capture.transferTextures.length,7);
     const texelCount=(4*32*32-1)/3,expectedBytes=289*texelCount*72;
     assert.equal(capture.bytes,expectedBytes);

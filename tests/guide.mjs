@@ -65,11 +65,12 @@ try {
   await page.goto(`${origin}${prefix}guide/time.html`);
   await page.locator('#era-explorer').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#era-select option').count(), 10);
-  for (const [index, expectedNs] of [
-    [0, 0n], [1, 1_000_000_000n], [5, 13_787_000_000n * 31_557_600_000_000_000n],
-    [9, 10n ** 100n * 31_557_600_000_000_000n],
+  for (const [index, eraId, expectedNs] of [
+    [0, 'big-bang', 0n], [1, 'nucleosynthesis', 1_000_000_000n],
+    [5, 'catalogue-epoch', 13_787_000_000n * 31_557_600_000_000_000n],
+    [9, 'heat-death', 10n ** 100n * 31_557_600_000_000_000n],
   ]) {
-    await page.locator('#era-select').selectOption(String(index));
+    await page.locator('#era-select').selectOption(eraId);
     const url = new URL(await page.locator('#era-visit').getAttribute('href'), page.url());
     assert.equal(url.pathname, prefix);
     assert.equal(url.searchParams.get('date'), index === 5 ? null : expectedNs.toString());
@@ -79,7 +80,7 @@ try {
     assert.equal(await page.locator('#era-slider').inputValue(), String(index));
   }
   await page.locator('#era-slider').fill('2');
-  assert.equal(await page.locator('#era-select').inputValue(), '2');
+  assert.equal(await page.locator('#era-select').inputValue(), 'recombination');
   assert.equal(errors.length, 0, errors.join('\n'));
 
   const plain = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } });
@@ -109,9 +110,9 @@ try {
     await guide.waitForLoadState();
     assert.ok(guide.url().endsWith('/guide/index.html'));
     await guide.close();
-    for (const index of [0, 5, 9]) {
+    for (const [index, eraId] of [[0, 'big-bang'], [5, 'catalogue-epoch'], [9, 'heat-death']]) {
       await page.goto(`${origin}${prefix}guide/time.html`);
-      await page.locator('#era-select').selectOption(String(index));
+      await page.locator('#era-select').selectOption(eraId);
       const label = await page.locator('#era-title').textContent();
       const target = new URL(await page.locator('#era-visit').getAttribute('href'), page.url());
       const expected = target.searchParams.get('date') || (13_787_000_000n * 31_557_600_000_000_000n).toString();

@@ -12,12 +12,25 @@ export function touchedLifeFiles(base, root = process.cwd()) {
   return [...new Set([...changed, ...untracked].filter(Boolean))];
 }
 if (process.argv[1] && resolve(process.argv[1]) === resolve('tests/helpers/life-guard.mjs')) {
-  const args = process.argv.slice(2), i = args.indexOf('--base');
-  if (i >= 0 && !args[i + 1]) throw new Error('--base needs a ref');
-  const base = baseRef(i < 0 ? undefined : args[i + 1]), touched = touchedLifeFiles(base);
+  const args = process.argv.slice(2);
+  let baseArgument, seenBase = false, run = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--base') {
+      if (seenBase) throw new Error('--base may only be supplied once');
+      seenBase = true;
+      const value = args[++i];
+      if (value === undefined || !value.trim() || value.startsWith('-')) throw new Error('--base needs a ref');
+      baseArgument = value;
+    } else if (arg === '--run') {
+      if (run) throw new Error('--run may only be supplied once');
+      run = true;
+    } else throw new Error(`Unexpected argument ${arg}; expected optional --base <ref> and --run`);
+  }
+  const base = baseRef(baseArgument), touched = touchedLifeFiles(base);
   if (!touched.length) console.log(`LIFE_FILES untouched vs ${base}: life-cpu-digest not needed`);
   else {
     console.log(`LIFE_FILES touched vs ${base}:\n${touched.join('\n')}\nRun: node --test tests/life-cpu-digest.test.mjs`);
-    process.exitCode = args.includes('--run') ? await runTests(['tests/life-cpu-digest.test.mjs'], {slot: true}) : 1;
+    process.exitCode = run ? await runTests(['tests/life-cpu-digest.test.mjs'], {slot: true}) : 1;
   }
 }

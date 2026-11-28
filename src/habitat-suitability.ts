@@ -104,6 +104,7 @@ export function compileNicheEvaluator(datedSpecies:readonly Species[],profile:Ni
   return Object.freeze({
     plantIds:Object.freeze(plants.map(s=>s.id)),animalIds:Object.freeze(animals.map(s=>s.id)),
     plants(local:NicheLocal,out:Float32Array){
+      if(out.length<plantNiches.length)throw new RangeError('Plant suitability output buffer is too small');
       const T=local.temperatureK+offset,M=local.moisture,S=local.slope01,reachable=local.reachable!==false;
       for(let i=0;i<plantNiches.length;i++){
         let v=0;
@@ -122,6 +123,7 @@ export function compileNicheEvaluator(datedSpecies:readonly Species[],profile:Ni
       return out;
     },
     animals(local:NicheLocal,out:Float32Array){
+      if(out.length<animalNiches.length)throw new RangeError('Animal suitability output buffer is too small');
       const T=local.temperatureK+offset,M=local.moisture,S=local.slope01;
       if(local.reachable===false){out.fill(0,0,animalNiches.length);return out;}
       // Producer eligibility uses baseMembership only (no reachability), once per call.

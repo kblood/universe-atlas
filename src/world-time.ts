@@ -16,6 +16,9 @@ export type OrbitTime = number | bigint;
  * `**`/Math.pow, so huge exponents (e.g. `tenToThe(100)`) stay exact and
  * engine-independent. */
 export function tenToThe(exponent: number): bigint {
+  if (typeof exponent !== 'number' || !Number.isSafeInteger(exponent) || exponent < 0) {
+    throw new RangeError('Power-of-ten exponent must be a non-negative safe integer');
+  }
   let v = 1n;
   for (let i = 0; i < exponent; i++) v *= 10n;
   return v;
@@ -41,16 +44,16 @@ export function parseDate(value: string | null): bigint {
  * bounds pathological input length (a million-digit string) before it ever
  * reaches BigInt() parsing. */
 const YEARS_INPUT_DIGIT_CAP = 200;
+const YEARS_INPUT_PATTERN = new RegExp(`^([+-]?)(\\d{1,${YEARS_INPUT_DIGIT_CAP}})(?:\\.(\\d{1,20}))?$`);
 export function yearsToDate(value: string): bigint {
-  const re = new RegExp(`^([+-]?)(\\d{1,${YEARS_INPUT_DIGIT_CAP}})(?:\\.(\\d{1,20}))?$`);
-  const m = re.exec(value.trim());
+  const m = YEARS_INPUT_PATTERN.exec(value.trim());
   if (!m) throw new Error('Enter years as a decimal number');
   const fraction = (m[3] || '').padEnd(20, '0');
   // Everything here is BigInt end-to-end (m[2]/fraction are decimal-digit
   // strings fed straight to BigInt()) — never Number/parseFloat — so a
   // 101-digit year count is exact, not a lossy double approximation.
   const fractionScale = tenToThe(20);
-  const magnitudeNs = BigInt(m[2]) * YEAR_NS + (BigInt(fraction) * YEAR_NS + fractionScale / 2n) / fractionScale;
+  const magnitudeYearsScaled = BigInt(m[2]) * fractionScale + BigInt(fraction);
   // §2.1's declared navigable ceiling, which is CLOSED: `[0n, UNIVERSE_END_NS]`.
   // §3.1 calls UNIVERSE_END_NS the "scrubber ceiling" you travel TO, so the
   // ceiling itself must be enterable and round-trippable, not excluded — the
@@ -59,10 +62,11 @@ export function yearsToDate(value: string): bigint {
   // clamp/truncation — regardless of sign, since a magnitude beyond the
   // declared end of the universe is out of range whether it was entered as a
   // positive or a negative year count.
-  if (magnitudeNs > UNIVERSE_END_NS) {
+  // Check the exact decimal input before nanosecond rounding can erase an
+  // out-of-range fraction at either endpoint.
+  if (magnitudeYearsScaled * YEAR_NS > UNIVERSE_END_NS * fractionScale) {
     throw new Error(`Years value out of range: ${value.trim()} yr exceeds the navigable ceiling of ${dateYears(UNIVERSE_END_NS)} yr (UNIVERSE_END_NS)`);
   }
-  const t = (m[1] === '-' ? -1n : 1n) * magnitudeNs;
   // Symmetric floor check: §2.1's declared navigable range is closed at BOTH
   // ends, `[0n, UNIVERSE_END_NS]`. `t = 0n` (the Big Bang itself) is a legal,
   // addressable instant — the check above only ever rejects a *magnitude*
@@ -70,10 +74,11 @@ export function yearsToDate(value: string): bigint {
   // otherwise sail through as a valid, negative `t`: an instant before the
   // universe began. Rejected loudly here — never a silent clamp/truncation —
   // matching the ceiling check's own wording and style.
-  if (t < 0n) {
+  if (m[1] === '-' && magnitudeYearsScaled !== 0n) {
     throw new Error(`Years value out of range: ${value.trim()} yr precedes the navigable floor of 0 yr (the Big Bang)`);
   }
-  return t;
+  const magnitudeNs = BigInt(m[2]) * YEAR_NS + (BigInt(fraction) * YEAR_NS + fractionScale / 2n) / fractionScale;
+  return (m[1] === '-' ? -1n : 1n) * magnitudeNs;
 }
 export function dateYears(date: bigint): string {
   const sign=date<0n?'-':''; const n=date<0n?-date:date;

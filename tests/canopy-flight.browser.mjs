@@ -77,6 +77,7 @@ const captureAlpha=async samples=>page.evaluate(async samples=>{
     alphaMin:min,alphaMax:max,nonOpaquePixels:non255,transparentPixels:zero,alphaHistogram:Object.fromEntries([...histogram].sort((a,b)=>a[0]-b[0]))};
 },samples);
 let report={ok:false,base,bodyId,errors,phases:{},alpha:[],trace:null};
+let operationFailed=false;
 try{
   await page.goto(`${base}?${params}`,{waitUntil:'domcontentloaded'});
   await waitFor(id=>window.__atlas?.ready&&window.__atlas.state.level==='body'&&window.__atlas.state.body?.id===id&&!window.__atlas.camera.animating,180000,bodyId);
@@ -159,6 +160,18 @@ try{
   assert.deepEqual(errors,[],'no browser errors');
   console.log(JSON.stringify(report,null,2));
 }catch(error){
-  report.failure=String(error);report.errors=errors;report.state=await concise().catch(()=>null);report.trace=await page.evaluate(()=>window.__canopyTrace?.samples??[]).catch(()=>[]);
-  await writeFile(`${out}/failure.json`,JSON.stringify(report,null,2));await page.screenshot({path:`${out}/failure.png`}).catch(()=>{});throw error;
-}finally{await page.keyboard.up('a').catch(()=>{});await page.keyboard.up('Shift').catch(()=>{});await page.keyboard.up('q').catch(()=>{});await page.evaluate(()=>{if(window.__canopyTrace)window.__canopyTrace.active=false;}).catch(()=>{});await browser.close();}
+  operationFailed=true;
+  try{report.state=await concise();}catch{report.state=null;}
+  try{report.trace=await page.evaluate(()=>window.__canopyTrace?.samples??[]);}catch{report.trace=[];}
+  let failure='Operation failed; error could not be formatted.';
+  try{failure=String(error);}catch{}
+  try{report.failure=failure;report.errors=errors;await writeFile(`${out}/failure.json`,JSON.stringify(report,null,2));}catch{}
+  try{await page.screenshot({path:`${out}/failure.png`});}catch{}
+  throw error;
+}finally{
+  try{await page.keyboard.up('a');}catch{}
+  try{await page.keyboard.up('Shift');}catch{}
+  try{await page.keyboard.up('q');}catch{}
+  try{await page.evaluate(()=>{if(window.__canopyTrace)window.__canopyTrace.active=false;});}catch{}
+  try{await browser.close();}catch(error){if(!operationFailed)throw error;}
+}

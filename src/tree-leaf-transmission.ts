@@ -88,10 +88,14 @@ export function patchLeafTransmissionShader(fragmentShader:string,physicalChunk=
   return shader;
 }
 
-function values(options:LeafTransmissionOptions){
+/** Validate and copy the settings, including an owned tint tuple, without installing hooks. */
+export function normalizeLeafTransmissionOptions(options:LeafTransmissionOptions){
   if(options===null||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(key=>key!=='factor'&&key!=='tint'))throw new Error('Leaf transmission options must contain only factor and tint');
   const factor=options.factor===undefined?0:options.factor,tint=options.tint===undefined?[1,1,1]:options.tint;
-  if(typeof factor!=='number'||!Number.isFinite(factor)||factor<0||factor>1||!Array.isArray(tint)||tint.length!==3||[0,1,2].some(i=>!Number.isFinite(tint[i])||tint[i]<0||tint[i]>1))throw new Error('Leaf transmission factor and linear tint must be in [0,1]');
+  if(typeof factor!=='number'||!Number.isFinite(factor)||factor<0||factor>1||!Array.isArray(tint)||tint.length!==3
+    ||!Number.isFinite(tint[0])||tint[0]<0||tint[0]>1
+    ||!Number.isFinite(tint[1])||tint[1]<0||tint[1]>1
+    ||!Number.isFinite(tint[2])||tint[2]<0||tint[2]>1)throw new Error('Leaf transmission factor and linear tint must be in [0,1]');
   return {factor,tint:[tint[0],tint[1],tint[2]] as const};
 }
 
@@ -105,7 +109,7 @@ function validateMaterial(material:THREE.MeshStandardMaterial){
  * Material flags affecting the supported domain must remain valid at compile.
  * Reapply explicitly if a material is cloned (Three does not clone hooks). */
 export function installLeafTransmission(material:THREE.MeshStandardMaterial,options:LeafTransmissionOptions={}){
-  const initial=values(options);validateMaterial(material);
+  const initial=normalizeLeafTransmissionOptions(options);validateMaterial(material);
   if(installed.has(material))throw new Error('Leaf transmission is already installed on this material');
   const factor={value:initial.factor},tint={value:new THREE.Vector3(...initial.tint)};
   const previousCompile=material.onBeforeCompile;
@@ -129,7 +133,7 @@ export function installLeafTransmission(material:THREE.MeshStandardMaterial,opti
   return {
     assertInstalled(){if(material.onBeforeCompile!==compile||material.customProgramCacheKey!==key)throw new Error('Leaf transmission hook was replaced after installation');},
     /** Values update atomically; no material/program per tree or per setting. */
-    set(options:LeafTransmissionOptions){const next=values(options);factor.value=next.factor;tint.value.set(...next.tint);},
+    set(options:LeafTransmissionOptions){const next=normalizeLeafTransmissionOptions(options);factor.value=next.factor;tint.value.set(...next.tint);},
     get factor(){return factor.value;},
     get tint():readonly [number,number,number]{return [tint.value.x,tint.value.y,tint.value.z];},
   };

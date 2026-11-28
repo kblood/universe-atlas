@@ -1,4 +1,5 @@
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {deformedPositions,viewBasis} from './tree-raster.mjs';
 import {sampleTreeFoliageTrilinearAlpha} from '../../src/tree-foliage-cutoff.ts';
 
@@ -9,6 +10,8 @@ import {sampleTreeFoliageTrilinearAlpha} from '../../src/tree-foliage-cutoff.ts'
 export async function loadFoliageMipChain(kind,atlas){
   const dir=new URL(`../../public/assets/forest/desktop-v1/${kind}/`,import.meta.url);
   const manifest=JSON.parse(await readFile(new URL('foliage-mip-manifest.json',dir),'utf8')),data=await readFile(new URL('foliage-mips.rgba8',dir));
+  if(data.length!==manifest.payloadBytes)throw new Error(`Foliage mip payload size mismatch for ${kind}`);
+  if(createHash('sha256').update(data).digest('hex')!==manifest.payloadSha256)throw new Error(`Foliage mip payload hash mismatch for ${kind}`);
   return {manifest,levels:[{width:atlas.width,height:atlas.height,data:atlas.data},
     ...manifest.sidecar.levels.map(l=>({width:l.width,height:l.height,data:data.subarray(l.offset,l.offset+l.byteLength)}))]};
 }

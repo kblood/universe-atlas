@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {ForestAssetSource,validateForestBundle} from '../src/forest-asset-source.ts';
+import {FOREST_BUNDLE_BYTE_LIMIT,ForestAssetSource,validateForestBundle} from '../src/forest-asset-source.ts';
 
 const url=new URL('https://atlas.invalid/assets/forest/bundle.json');
 function fixture(){
@@ -63,6 +63,27 @@ test('integrity or size failures retain no partial bundle and a later load can r
     f.files.set(key,original);await source.load();assert.equal(source.diagnostics().error,'');
   }
 });
+test('an interrupted resource stream retains no partial bundle and a later load can retry',async()=>{
+  const f=fixture(),failedUrl=new URL(f.manifest.families[0].lod0.path,url).href;
+  let interrupt=true;
+  const source=new ForestAssetSource(url,async(input,options)=>{
+    if(interrupt&&String(input)===failedUrl){
+      interrupt=false;
+      return new Response(new ReadableStream({start(controller){
+        controller.enqueue(Uint8Array.of(1,2,3));
+        controller.error(new Error('controlled forest resource stream failure'));
+      }}),{status:200});
+    }
+    return f.fetcher(input,options);
+  });
+  await assert.rejects(source.load(),/controlled forest resource stream failure/);
+  assert.deepEqual(source.diagnostics(),{loading:false,ready:false,version:null,retainedBytes:0,byteLimit:FOREST_BUNDLE_BYTE_LIMIT,
+    error:'Error: controlled forest resource stream failure'});
+  const bundle=await source.load();
+  assert.equal(bundle.inputs.length,2,'the complete family pair loads on retry');
+  assert.equal(source.diagnostics().ready,true);
+  assert.equal(source.diagnostics().error,'');
+});
 test('clear aborts in-flight work and stale completion cannot replace a subsequent load',async()=>{
   const f=fixture();let release,initial=true,signal;
   const source=new ForestAssetSource(url,async(input,options)=>{
@@ -80,4 +101,20 @@ test('HTTP errors and oversized streamed manifests fail without caching',async()
     await assert.rejects(source.load(),/HTTP 404|byte limit/);
     assert.equal(source.diagnostics().retainedBytes,0);
   }
+});
+test('bundle and foliage metadata reject duplicate decoded JSON keys',async()=>{
+  const bundle=fixture(),duplicateBundle=JSON.stringify(bundle.manifest).replace('"schemaVersion":1','"schemaVersion":0,"schemaVersion":1');
+  const bundleSource=new ForestAssetSource(url,async(input,options)=>String(input)===url.href
+    ?new Response(duplicateBundle,{status:200}):bundle.fetcher(input,options));
+  await assert.rejects(bundleSource.load(),/duplicate JSON object key/);
+  assert.equal(bundleSource.diagnostics().retainedBytes,0);
+
+  const sidecar=fixture(),family=sidecar.manifest.families[0],sidecarUrl=new URL(family.mipManifest.path,url).href;
+  const duplicateSidecar=Buffer.from('{"family":"branching","fa\\u006dily":"branching"}');
+  sidecar.files.set(sidecarUrl,duplicateSidecar);
+  family.mipManifest.bytes=duplicateSidecar.length;
+  family.mipManifest.sha256=createHash('sha256').update(duplicateSidecar).digest('hex');
+  const sidecarSource=new ForestAssetSource(url,sidecar.fetcher);
+  await assert.rejects(sidecarSource.load(),/duplicate JSON object key/);
+  assert.equal(sidecarSource.diagnostics().retainedBytes,0);
 });

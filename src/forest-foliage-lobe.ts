@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {liveGlsl} from './tree-impostor-reference-shader.ts';
 
 /** Far-atlas foliage direct lighting that matches the detailed crowns.
  *
@@ -26,6 +27,8 @@ const LAMBERT_DOT='float dotNL = saturate( dot( geometryNormal, directLight.dire
 /** Replace the Lambert include with the same chunk whose direct cosine goes through treeFoliageDirect. */
 export function installForestFoliageLobe(fragmentShader:string){
   const include='#include <lights_lambert_pars_fragment>',chunk=THREE.ShaderChunk.lights_lambert_pars_fragment;
-  if(fragmentShader.split(include).length!==2||chunk.split(LAMBERT_DOT).length!==2)throw new Error('Forest foliage lobe anchor changed');
-  return fragmentShader.replace(include,chunk.replace(LAMBERT_DOT,'float dotNL = treeFoliageDirect( dot( geometryNormal, directLight.direction ) );'));
+  const liveFragment=liveGlsl(fragmentShader),liveChunk=liveGlsl(chunk),includeAt=liveFragment.indexOf(include),dotAt=liveChunk.indexOf(LAMBERT_DOT);
+  if(includeAt<0||liveFragment.indexOf(include,includeAt+include.length)!==-1||dotAt<0||liveChunk.indexOf(LAMBERT_DOT,dotAt+LAMBERT_DOT.length)!==-1)throw new Error('Forest foliage lobe anchor changed');
+  const patchedChunk=chunk.slice(0,dotAt)+'float dotNL = treeFoliageDirect( dot( geometryNormal, directLight.direction ) );'+chunk.slice(dotAt+LAMBERT_DOT.length);
+  return fragmentShader.slice(0,includeAt)+patchedChunk+fragmentShader.slice(includeAt+include.length);
 }

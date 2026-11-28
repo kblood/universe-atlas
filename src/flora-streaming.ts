@@ -13,13 +13,14 @@ export function floraFarRepresentative(direction: V3, radiusM: number) {
 function priority(id: string) {let h=2166136261;for(let i=0;i<id.length;i++)h=Math.imul(h^id.charCodeAt(i),16777619);return h>>>0;}
 export function floraFineDemand(center: V3, radiusM: number, rangeM = 168): FloraStreamCell[] {
   const near = surfaceCellsWithin(center,radiusM,FLORA_FINE_NEAR_M,2);
-  const out: FloraStreamCell[] = near.map(cell => ({...cell,farRepresentative: floraFarRepresentative(cell.direction,radiusM).id === cell.id}));
-  const seen = new Set(near.map(cell => cell.id));
+  const centerLength = Math.hypot(center[0],center[1],center[2]), direction: V3 = [center[0]/centerLength,center[1]/centerLength,center[2]/centerLength];
+  const seen = new Set<string>();
+  const out: FloraStreamCell[] = near.map(cell => {seen.add(cell.id);return {...cell,farRepresentative: floraFarRepresentative(cell.direction,radiusM).id === cell.id};});
   const far: (FloraStreamCell & {priority: number})[] = [];
   for (const block of surfaceCellsWithin(center,radiusM,rangeM,8)) {
     const cell = surfaceCellAt(block.direction,radiusM,2);
     if (seen.has(cell.id)) continue;
-    const distance = Math.hypot(cell.direction[0]-center[0],cell.direction[1]-center[1],cell.direction[2]-center[2])*radiusM;
+    const distance = Math.hypot(cell.direction[0]-direction[0],cell.direction[1]-direction[1],cell.direction[2]-direction[2])*radiusM;
     if (distance > rangeM) continue;
     seen.add(cell.id); far.push({...cell,farRepresentative:true,priority:priority(cell.id)});
   }

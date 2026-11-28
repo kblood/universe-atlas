@@ -15,7 +15,7 @@
 // unavailable (fewer than 3 answered asks for an image): the visual check was
 // NOT done. Exit 64 = usage. Only send generated review renders (AGENTS.md).
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,7 +51,7 @@ export function tally(verdicts) {
 }
 
 export function parseDiagnosis(text, elements = DEFAULT_ELEMENTS) {
-  const field = (k) => (String(text).match(new RegExp(`^\\s*\\**${k}\\**:\\**\\s*(.+)$`, 'im')) || [])[1]?.trim() || '';
+  const field = (k) => (String(text).match(new RegExp(`^[ \\t]*\\**[ \\t]*${k}[ \\t]*\\**[ \\t]*:[ \\t]*\\**[ \\t]*([^\\r\\n]*)$`, 'im')) || [])[1]?.trim() || '';
   const raw = field('ELEMENT'), lower = raw.toLowerCase();
   const norm = lower.replace(/^[\s*_"'`]+|[\s*_"'`.]+$/g, '');
   // Exact element name or an explicit "other: <name>"; never guess from a substring.
@@ -65,9 +65,9 @@ export function parseDiagnosis(text, elements = DEFAULT_ELEMENTS) {
 
 /** Most common element, disagreement and "should pass" flags across diagnosis answers. */
 export function aggregateDiagnoses(diagnoses) {
-  const counts = {};
-  for (const d of diagnoses) counts[d.element] = (counts[d.element] || 0) + 1;
-  const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const counts = new Map();
+  for (const d of diagnoses) counts.set(d.element, (counts.get(d.element) || 0) + 1);
+  const ranked = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const flags = [];
   if (ranked.length > 1) flags.push(`element disagreement: ${ranked.map(([e, c]) => `${e} x${c}`).join(', ')}`);
   if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) flags.push('no single most common element');
@@ -75,7 +75,7 @@ export function aggregateDiagnoses(diagnoses) {
   if (ambiguous) flags.push(`question possibly ambiguous (${ambiguous} of ${diagnoses.length} answers)`);
   if (diagnoses.some((d) => d.element === 'unknown' || d.element.startsWith('ambiguous: '))) flags.push('unparsed or ambiguous ELEMENT line');
   if (!diagnoses.length) flags.push('diagnosis unavailable');
-  return { mostCommonElement: ranked.length ? ranked[0][0] : null, elementCounts: counts, flags, answers: diagnoses.length };
+  return { mostCommonElement: ranked.length ? ranked[0][0] : null, elementCounts: Object.fromEntries(counts), flags, answers: diagnoses.length };
 }
 
 /**
@@ -84,6 +84,8 @@ export function aggregateDiagnoses(diagnoses) {
  */
 export async function voteImage({ judge, question, image, asks = MIN_ASKS, elements = DEFAULT_ELEMENTS, diagnoseAsks = 1 }) {
   if (asks < MIN_ASKS) throw new Error(`asks must be >= ${MIN_ASKS}`);
+  if (!Number.isSafeInteger(asks)) throw new Error(`asks must be a safe integer >= ${MIN_ASKS}`);
+  if (!Number.isSafeInteger(diagnoseAsks) || diagnoseAsks < 1) throw new Error('diagnoseAsks must be a safe integer >= 1');
   const verdicts = [], errors = [];
   for (let i = 0; i < asks; i++) {
     const r = await judge(question + voteSuffix(), image);
@@ -113,8 +115,11 @@ export function applyCalibration(result, calibrationStatus) {
 
 /** Calibration status for a question id, bound to the exact prompt that was calibrated. */
 export function calibrationFor(calibrationResult, questionId, prompt) {
-  const cal = calibrationResult?.questions?.find((q) => q.id === questionId);
-  if (!cal) return { status: 'UNCALIBRATED', why: `question ${questionId} not in calibration result` };
+  if (!Array.isArray(calibrationResult?.questions)) return { status: 'UNCALIBRATED', why: 'invalid calibration result: questions must be an array' };
+  const matches = calibrationResult.questions.filter((q) => q !== null && typeof q === 'object' && !Array.isArray(q) && q.id === questionId);
+  if (!matches.length) return { status: 'UNCALIBRATED', why: `question ${questionId} not in calibration result` };
+  if (matches.length > 1) return { status: 'UNCALIBRATED', why: `ambiguous duplicate question ID in calibration result: ${questionId}` };
+  const cal = matches[0];
   if (typeof cal.prompt !== 'string' || cal.prompt.trim() !== String(prompt).trim()) return { status: 'UNCALIBRATED', why: 'prompt differs from the calibrated prompt' };
   return { status: cal.status, why: cal.why || '' };
 }
@@ -146,13 +151,41 @@ export async function runControls({ judge, manifest, baseDir = '.' }) {
 export function validateManifest(m, baseDir) {
   const errs = [];
   if (!m || typeof m.id !== 'string') errs.push('id (string) required');
-  if (m?.asks !== undefined && !(Number.isInteger(m.asks) && m.asks >= MIN_ASKS)) errs.push(`asks must be an integer >= ${MIN_ASKS}`);
+  if (m?.asks !== undefined && !(Number.isSafeInteger(m.asks) && m.asks >= MIN_ASKS)) errs.push(`asks must be an integer >= ${MIN_ASKS}`);
+  if (m?.elements !== undefined && (!Array.isArray(m.elements) ||
+      m.elements.some((element) => typeof element !== 'string' || !element.trim()))) {
+    errs.push('elements must be an array of nonblank strings');
+  }
   if (!Array.isArray(m?.questions) || !m.questions.length) errs.push('questions[] required');
-  else for (const q of m.questions) if (!q.id || !q.prompt) errs.push('each question needs id and prompt');
+  else {
+    const ids = new Set();
+    for (const [index, q] of m.questions.entries()) {
+      if (q === null || typeof q !== 'object' || Array.isArray(q)) {
+        errs.push(`question ${index + 1} must be an object`);
+        continue;
+      }
+      if (typeof q.id !== 'string' || !q.id.trim()) errs.push(`question ${index + 1} needs a nonempty string id`);
+      else if (ids.has(q.id)) errs.push(`duplicate question id: ${q.id}`);
+      else ids.add(q.id);
+      if (typeof q.prompt !== 'string' || !q.prompt.trim()) errs.push(`question ${index + 1} needs a nonempty string prompt`);
+    }
+  }
   if (!Array.isArray(m?.controls) || !m.controls.length) errs.push('controls[] required');
-  else for (const c of m.controls) {
-    if (!['PASS', 'FAIL'].includes(c.expect)) errs.push(`control ${c.image}: expect must be PASS or FAIL`);
-    if (baseDir && !existsSync(resolve(baseDir, c.image || ''))) errs.push(`control image missing: ${c.image}`);
+  else for (const [index, c] of m.controls.entries()) {
+    if (c === null || typeof c !== 'object' || Array.isArray(c)) {
+      errs.push(`control ${index + 1} must be an object`);
+      continue;
+    }
+    if (!['PASS', 'FAIL'].includes(c.expect)) errs.push(`control ${index + 1}: expect must be PASS or FAIL`);
+    if (typeof c.image !== 'string' || !c.image.trim()) {
+      errs.push(`control ${index + 1} needs a nonempty string image`);
+    } else if (baseDir !== undefined) {
+      try {
+        if (!statSync(resolve(baseDir, c.image)).isFile()) errs.push(`control ${index + 1} image must be a file: ${c.image}`);
+      } catch {
+        errs.push(`control ${index + 1} image unavailable: ${c.image}`);
+      }
+    }
   }
   return errs;
 }
@@ -169,13 +202,30 @@ function line(r) {
   return `${head}${r.calibration ? ` calibration ${r.calibration}${r.citable ? '' : ' (not citable)'}` : ''}${diag}  ${r.image}`;
 }
 
+function invalidateJsonOutput(output, inputs) {
+  if (!output) return;
+  const target = resolve(output), pathKey = (file) => process.platform === 'win32' ? file.toLowerCase() : file;
+  const targetStat = existsSync(target) ? statSync(target) : null;
+  for (const input of inputs) {
+    const source = resolve(input), sourceStat = targetStat ? statSync(source) : null;
+    if (pathKey(target) === pathKey(source) ||
+        (targetStat && targetStat.dev === sourceStat.dev && targetStat.ino === sourceStat.ino)) {
+      usage(`--json output must not overwrite an input: ${target}`);
+    }
+  }
+  // A JSON output represents this invocation; remove any previous result before
+  // judge work so an unavailable run cannot leave an old calibration reusable.
+  rmSync(target, { force: true });
+}
+
 async function main(argv) {
   let prompt = '', asks = MIN_ASKS, json = '', controls = '', calibration = '', question = '', diagnoseAsks = 1, elements = DEFAULT_ELEMENTS;
   const images = [];
+  const promptFiles = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], need = () => { if (i + 1 >= argv.length) usage(`${a} needs a value`); return argv[++i]; };
     if (a === '--prompt') prompt = need();
-    else if (a === '--prompt-file') prompt = readFileSync(need(), 'utf8');
+    else if (a === '--prompt-file') { const file = resolve(need()); promptFiles.push(file); prompt = readFileSync(file, 'utf8'); }
     else if (a === '--asks') asks = Number(need());
     else if (a === '--diagnose-asks') diagnoseAsks = Number(need());
     else if (a === '--elements') elements = need().split(',').map((s) => s.trim()).filter(Boolean);
@@ -186,13 +236,14 @@ async function main(argv) {
     else if (a.startsWith('--')) usage(`unknown flag ${a}`);
     else images.push(resolve(a));
   }
-  if (!Number.isInteger(asks) || asks < MIN_ASKS) usage(`--asks must be an integer >= ${MIN_ASKS}`);
-  if (!Number.isInteger(diagnoseAsks) || diagnoseAsks < 1) usage('--diagnose-asks must be an integer >= 1');
+  if (!Number.isSafeInteger(asks) || asks < MIN_ASKS) usage(`--asks must be an integer >= ${MIN_ASKS}`);
+  if (!Number.isSafeInteger(diagnoseAsks) || diagnoseAsks < 1) usage('--diagnose-asks must be an integer >= 1');
   let out;
   if (controls) {
     const manifest = JSON.parse(readFileSync(controls, 'utf8')), baseDir = dirname(resolve(controls));
     const errs = validateManifest(manifest, baseDir);
     if (errs.length) usage(`bad controls manifest ${controls}:\n  ${errs.join('\n  ')}`);
+    invalidateJsonOutput(json, [...promptFiles, resolve(controls), ...manifest.controls.map((c) => resolve(baseDir, c.image))]);
     out = { class: 'VISUAL-ADVISORY', kind: 'controls', ...(await runControls({ judge: lunaJudge, manifest, baseDir })) };
     for (const q of out.questions) {
       console.log(`${q.id}: ${q.status}${q.why ? ` (${q.why})` : ''}`);
@@ -206,6 +257,7 @@ async function main(argv) {
       if (!question) usage('--calibration needs --question <id>');
       cal = calibrationFor(JSON.parse(readFileSync(calibration, 'utf8')), question, prompt);
     }
+    invalidateJsonOutput(json, [...promptFiles, ...images, ...(calibration ? [resolve(calibration)] : [])]);
     const results = [];
     for (const image of images) {
       const r = await voteImage({ judge: lunaJudge, question: prompt, image, asks, elements, diagnoseAsks });

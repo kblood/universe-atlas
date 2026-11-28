@@ -644,6 +644,9 @@ summary {
   .controls-hint {
     display: none;
   }
+  #animal-world-finder button {
+    min-height: 44px;
+  }
   footer {
     padding: 9px 16px;
     font-size: 8px;

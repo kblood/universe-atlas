@@ -39,10 +39,10 @@ import type {JsonObject} from './species-composition-sources.ts';
 import {readAnnualSpeciesBiology,ANNUAL_SPECIES_BIOLOGY_MAX_BYTES,type AnnualSpeciesBiologyAttachment} from './annual-species-biology-import.ts';
 import {readAnnualSpeciesEvolution,ANNUAL_SPECIES_EVOLUTION_LIMITS,type AnnualSpeciesEvolutionAttachment} from './annual-species-evolution-import.ts';
 import {annualEvolutionViewState} from './annual-species-evolution-view.ts';
-import {AnnualSpeciesEvolutionVisualPanel,type AnnualEvolutionVisualOwner} from './annual-species-evolution-visual-panel.ts';
+import {AnnualSpeciesEvolutionVisualPanel,type AnnualEvolutionVisualOwner,type AnnualEvolutionPlanetSceneRequest} from './annual-species-evolution-visual-panel.ts';
 import {AnnualSpeciesEvolutionSourcePanel} from './annual-species-evolution-source-panel.ts';
 import {AnnualSpeciesSpecimenPanel,type AnnualSpecimenOwner} from './annual-species-specimen-panel.ts';
-import {AnnualSpeciesLineageContextPanel,type AnnualLineageContextOwner} from './annual-species-lineage-context-panel.ts';
+import {AnnualSpeciesLineageContextPanel,type AnnualLineageContextOwner,type AnnualLineagePlanetSceneRequest} from './annual-species-lineage-context-panel.ts';
 import {readAnnualSettlementSpeciesAttachment,ANNUAL_SETTLEMENT_SPECIES_MAX_BYTES,type AnnualSettlementSpeciesAttachment} from './annual-settlement-species-import.ts';
 import {ANNUAL_COHORT_PAGE_SIZE,annualCohortHtml,annualCohortViewState} from './annual-settlement-species-view.ts';
 import {annualCohortIllustrationSelection,createAnnualCohortIllustration,reviewAnnualCohortIllustrationReplay,
@@ -820,13 +820,13 @@ export class CivilizationObservationPanel {
 
   private annualSpeciesHtml(dateNs:Ns,view:'planet'|'universe'):string{
     if(!this.loaded!.annualSpecies){this.annualSpecimen.reset();this.annualLineageContext.reset();}
-    return annualSpeciesHtml(this.loaded!.annualSpecies,dateNs,view,this.annualSpeciesSelection[view],this.annualSpeciesBusy,this.annualSpeciesError,this.loaded!.annualSpeciesBiology,this.annualSpeciesBiologyBusy,this.annualSpeciesBiologyError,this.loaded!.annualSpeciesEvolution,this.annualSpeciesEvolutionBusy,this.annualSpeciesEvolutionError,()=>{const owner=this.annualEvolutionVisualOwner(dateNs,view);return this.annualEvolutionVisual.html(owner)+this.annualEvolutionSource.html(owner);},()=>this.annualSpecimen.html(this.annualSpecimenOwner(dateNs,view)),()=>this.annualLineageContext.html(this.annualLineageContextOwner(dateNs)));
+    return annualSpeciesHtml(this.loaded!.annualSpecies,dateNs,view,this.annualSpeciesSelection[view],this.annualSpeciesBusy,this.annualSpeciesError,this.loaded!.annualSpeciesBiology,this.annualSpeciesBiologyBusy,this.annualSpeciesBiologyError,this.loaded!.annualSpeciesEvolution,this.annualSpeciesEvolutionBusy,this.annualSpeciesEvolutionError,()=>{const owner=this.annualEvolutionVisualOwner(dateNs,view);return this.annualEvolutionVisual.html(owner)+this.annualEvolutionSource.html(owner);},()=>this.annualSpecimen.html(this.annualSpecimenOwner(dateNs,view)),()=>this.annualLineageContext.html(this.annualLineageContextOwner(dateNs,view)));
   }
 
-  private annualLineageContextOwner(dateNs:Ns):AnnualLineageContextOwner|null{
+  private annualLineageContextOwner(dateNs:Ns,view:'planet'|'universe'):AnnualLineageContextOwner|null{
     const loaded=this.loaded,key=this.key,entry=key===null?null:this.registry.get(key),annual=loaded?.annualSpecies;
     if(!loaded||entry?.loaded!==loaded||!annual||this.busy||this.annualSpeciesBusy)return null;
-    return {identity:loaded,annual,dateNs,context:this.annualSpeciesSeriesContext(loaded)};
+    return {identity:loaded,annual,dateNs,view,context:this.annualSpeciesSeriesContext(loaded)};
   }
 
   private annualSpecimenOwner(dateNs:Ns,view:'planet'|'universe'):AnnualSpecimenOwner|null{
@@ -865,7 +865,7 @@ export class CivilizationObservationPanel {
     const loaded=this.loaded,key=this.key,entry=key===null?null:this.registry.get(key),annual=loaded?.annualSpecies,biology=loaded?.annualSpeciesBiology,events=loaded?.annualSpeciesEvolution;
     if(!loaded||entry?.loaded!==loaded||!annual||!biology||!events||this.busy||this.annualSpeciesBusy||this.annualSpeciesBiologyBusy||this.annualSpeciesEvolutionBusy)return null;
     const row=events.events[this.annualSpeciesSelection[view].evolution.selected];if(!row)return null;const binding=loaded.authoring.envelope.binding;
-    return{identity:loaded,annual,biology,events,row,dateNs,context:{envelopeBytes:loaded.envelopeBytes,annualBytes:loaded.annualBytes,universeSeed:binding.universeSeed,bodyAddress:binding.bodyAddress,labBody:binding.labBody}};
+    return{identity:loaded,annual,biology,events,row,dateNs,view,context:{envelopeBytes:loaded.envelopeBytes,annualBytes:loaded.annualBytes,universeSeed:binding.universeSeed,bodyAddress:binding.bodyAddress,labBody:binding.labBody}};
   }
 
   private dropAnnualSpeciesBiology():void{
@@ -963,7 +963,8 @@ export class CivilizationObservationPanel {
     const specimenKey=this.key,specimenEntry=specimenKey===null?null:this.registry.get(specimenKey);
     const specimenStable=()=>specimenKey!==null&&!!specimenEntry&&this.registry.get(specimenKey)===specimenEntry&&specimenEntry.loaded===loaded&&this.loaded===loaded&&this.key===specimenKey&&loaded.annualSpecies===attachment;
     this.annualLineageContext.bind(root,{
-      getOwner:()=>{const date=getDate();return specimenStable()&&date!==null?this.annualLineageContextOwner(date):null;},refresh,
+      getOwner:()=>{const date=getDate();return specimenStable()&&date!==null?this.annualLineageContextOwner(date,view):null;},refresh,
+      onShow:()=>this.annualEvolutionVisual.hidePlanetPresentation(),
       seek:date=>{if(specimenStable()&&getDate()!==null)seek(date);},
       replaceCharge:(before,after)=>{
         if(!specimenEntry)return false;
@@ -1008,6 +1009,7 @@ export class CivilizationObservationPanel {
       const stable=()=>key!==null&&!!entry&&this.registry.get(key)===entry&&entry.loaded===loaded&&this.loaded===loaded&&this.key===key&&loaded.annualSpecies===attachment&&loaded.annualSpeciesBiology===biology&&loaded.annualSpeciesEvolution===evolution;
       this.annualEvolutionVisual.bind(root,{
         getOwner:()=>{const date=getDate();return stable()&&date!==null?this.annualEvolutionVisualOwner(date,view):null;},refresh,
+        onShow:()=>this.annualLineageContext.hidePlanetPresentation(),
         canReplace:bytes=>stable()&&this.canRetainCurrentImport(entry!.sourceBytes-this.annualEvolutionVisual.sourceBytes+bytes),
         replaceCharge:(before,after)=>{
           if(!entry||key===null||this.registry.get(key)!==entry)return after===0;
@@ -1592,6 +1594,28 @@ export class CivilizationObservationPanel {
     const getOwner=()=>this.settlementIndividualPreviewOwner(context);
     return this.individualPreview.presentation(getOwner(),getOwner);
   }
+  annualEvolutionPlanetPresentation(context:CivilizationObservationPanelContext|null):AnnualEvolutionPlanetSceneRequest|null {
+    if(!context){this.annualEvolutionVisual.hidePlanetPresentation();return null;}const presentation=this.annualEvolutionVisual.planetPresentation();
+    if(!presentation)return null;
+    if(presentation.owner.dateNs!==context.dateNs||presentation.owner.context.universeSeed!==context.universeSeed||presentation.owner.context.bodyAddress!==context.bodyAddress){this.annualEvolutionVisual.hidePlanetPresentation();return null;}
+    return presentation;
+  }
+  annualLineagePlanetPresentation(context:CivilizationObservationPanelContext|null):AnnualLineagePlanetSceneRequest|null {
+    if(!context){this.annualLineageContext.hidePlanetPresentation();return null;}const presentation=this.annualLineageContext.planetPresentation();
+    if(!presentation)return null;
+    if(presentation.dateNs!==context.dateNs||presentation.context.universeSeed!==context.universeSeed||presentation.context.bodyAddress!==context.bodyAddress){this.annualLineageContext.hidePlanetPresentation();return null;}
+    return presentation;
+  }
+  ownsAnnualEvolutionPlanetToken(token:string):boolean{return this.annualEvolutionVisual.ownsPlanetPresentationToken(token);}
+  reportAnnualEvolutionPlanetPresentation(token:string,status:'loading'|'shown'|'rejected',message?:string):void{this.annualEvolutionVisual.reportPlanetPresentation(token,status,message);}
+  reportAnnualEvolutionPlanetFocus(token:string|null,request:string|null,available:boolean,message:string,active=false):void{this.annualEvolutionVisual.reportPlanetFocus(token,request,available,message,active);}
+  retireAnnualEvolutionPlanetFocus(token?:string,request?:string):void{this.annualEvolutionVisual.retirePlanetFocus(token,request);}
+  hideAnnualEvolutionPlanetPresentation():void{this.annualEvolutionVisual.hidePlanetPresentation();}
+  ownsAnnualLineagePlanetToken(token:string):boolean{return this.annualLineageContext.ownsPlanetPresentationToken(token);}
+  reportAnnualLineagePlanetPresentation(token:string,status:'loading'|'shown'|'rejected',message?:string):void{this.annualLineageContext.reportPlanetPresentation(token,status,message);}
+  reportAnnualLineagePlanetFocus(token:string|null,request:string|null,available:boolean,message:string,active=false):void{this.annualLineageContext.reportPlanetFocus(token,request,available,message,active);}
+  retireAnnualLineagePlanetFocus(token?:string,request?:string):void{this.annualLineageContext.retirePlanetFocus(token,request);}
+  hideAnnualLineagePlanetPresentation():void{this.annualLineageContext.hidePlanetPresentation();}
   reportSettlementIndividualPreview(token:string,status:'loading'|'shown'|'rejected',message?:string):void {this.individualPreview.report(token,status,message);this.annualPlanWorkspace.report(token,status,message);this.annualNamedWorkspace.report(token,status,message);}
   reportSettlementIndividualFocus(token:string|null,request:string|null,available:boolean,message:string,active=false):void {this.individualPreview.reportFocus(token,request,available,message,active);this.annualPlanWorkspace.reportFocus(token,request,available,message,active);this.annualNamedWorkspace.reportFocus(token,request,available,message,active);}
   retireSettlementIndividualFocus(token?:string,request?:string):void {this.individualPreview.retireFocus(token,request);this.annualPlanWorkspace.retireFocus(token,request);this.annualNamedWorkspace.retireFocus(token,request);}

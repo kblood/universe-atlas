@@ -12,8 +12,10 @@
 //   rasters on main (mainRoot, read-only) for comparison. Prominence >= 300 m; core = |axisDistance| <= .65 x
 //   massif half-width.
 import {mkdirSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {performance} from 'node:perf_hooks';
+import {startMountainSummitsReport} from './mountain-assembly-report-output.mjs';
 import {measureSummits,poolSummits,judgeM4,beltAt} from '../tests/helpers/mountain-summits.mjs';
 import {prominence,rasterFromArray} from '../tests/helpers/mountain-metrics.mjs';
 import {waterWorlds,fib} from '../tests/terrain-climate-fixtures.mjs';
@@ -25,8 +27,10 @@ import {mountainRidgeTermM} from '../src/mountain-assembly.ts';
 const dir=process.argv[2]||'test-results/mountains/assembly-2/m4',mainRoot=process.argv[3]||'C:/LLM/IWSDK/universe-atlas';
 mkdirSync(dir,{recursive:true});const t0=performance.now();
 const main=await import(pathToFileURL(`${mainRoot}/src/terrain.ts`).href);
-const report={terrainVersion:TERRAIN_VERSION,mainTerrainVersion:main.TERRAIN_VERSION,synthetic:[],assembled:[]};
-const save=()=>writeFileSync(`${dir}/report.json`,JSON.stringify(report,null,1)+'\n');
+const report={complete:false,terrainVersion:TERRAIN_VERSION,mainTerrainVersion:main.TERRAIN_VERSION,synthetic:[],assembled:[]};
+const reportPath=join(dir,'report.json');
+startMountainSummitsReport(reportPath,report);
+const save=()=>writeFileSync(reportPath,JSON.stringify(report,null,1)+'\n');
 
 function composedRaster({site,w,tau,step,y0,n=385}){
   const h=new Float64Array(n*n),m=massifHalfWidthM(w),seeds=[730201+site],c=(n-1)/2;
@@ -59,8 +63,12 @@ for(const world of waterWorlds()){
       // density is over the entire core band (the 48 km rasters above cover its centre or one flank only).
       const whole=[];for(let s=0;s<8;s++)whole.push(measureSummits(composedRaster({site:s,w,tau,step:125,y0:0,n:513})));
       const count=whole.reduce((a,r)=>a+r.count,0),area=whole.reduce((a,r)=>a+r.areaKm2,0);
-      row.wholeCore={n:513,step:125,count,areaKm2:area,density:count*1000/area,pass:count*1000/area>=8};save();
+      const boundViolations=whole.reduce((a,r)=>a+r.boundViolations,0),max=Math.max(...whole.map(r=>r.max));
+      const r3Pass=Number.isFinite(boundViolations)&&boundViolations>=0&&boundViolations===0;
+      row.wholeCore={n:513,step:125,count,areaKm2:area,density:count*1000/area,pass:count*1000/area>=8,
+        boundViolations,max,bound:whole[0].bound,samples:whole.reduce((a,r)=>a+r.samples,0),r3Pass};save();
       console.log(`M4 ${world.name} WHOLE CORE (64 km raster, 8 seeds): R1 ${(count*1000/area).toFixed(2)} over ${area.toFixed(0)} km2 ${count*1000/area>=8?'PASS':'FAIL'}`);
+      console.log(`M4 ${world.name} WHOLE CORE: R3 ${boundViolations} max ${max}/${row.wholeCore.bound} ${r3Pass?'PASS':'FAIL'}`);
     }
     console.log(`M4 ${world.name} tau ${tau.toFixed(3)} w ${(w/1000).toFixed(1)} km massif ${(m/1000).toFixed(0)} km y=${offset}m: R1 ${pooled.density.toFixed(2)} R2 ${pooled.placement} R3 ${pooled.boundViolations} max ${pooled.max.toFixed(0)}/${maxEnvelopeM(tau,'water').toFixed(0)} body ${bodyViolations} ${rows.every(r=>r.pass)?'PASS':'FAIL'}`);
   }
@@ -101,8 +109,8 @@ for(const world of waterWorlds()){
 report.seconds=(performance.now()-t0)/1000;save();
 // Gate: R1 on the whole core (offset-0 rows carry it); R2 and R3 on every raster. The 48 km axis and flank
 // rasters' own R1 values are INFO (each covers only part of the core).
-const gate=report.synthetic.flatMap(r=>[...(r.wholeCore?[{world:r.world,row:'R1 whole core',pass:r.wholeCore.pass}]:[]),
+const gate=report.synthetic.flatMap(r=>[...(r.wholeCore?[{world:r.world,row:'R1 whole core',pass:r.wholeCore.pass},{world:r.world,row:'R3 whole core',pass:r.wholeCore.r3Pass}]:[]),
   ...r.pass.filter(x=>x.row!=='R1').map(x=>({world:r.world,row:`${x.row} y0=${r.y0}`,pass:x.pass}))]);
-const fails=gate.filter(g=>!g.pass);report.gate=gate;save();
+const fails=gate.filter(g=>!g.pass);report.gate=gate;report.complete=true;save();
 console.log(`wall ${report.seconds.toFixed(1)} s; M4 gate rows on real parameters: ${gate.length-fails.length}/${gate.length} pass`+(fails.length?' FAIL '+JSON.stringify(fails):''));
 process.exitCode=fails.length?1:0;

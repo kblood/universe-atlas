@@ -62,11 +62,12 @@ export async function nvidiaSnapshot(label){
   // Utilization over ~3 s before the run: a busy idle GPU is contention even
   // when nobody holds the browser lock.
   const util=[];
-  for(let i=0;i<3;i++){const q=await queryGpu(['utilization.gpu','clocks.gr','power.draw']);if(q.rows)util.push(q.rows[0]);await new Promise(r=>setTimeout(r,1000));}
+  for(let i=0;i<3;i++){const q=await queryGpu(['utilization.gpu','clocks.gr','power.draw']);if(q.rows?.[0])util.push(q.rows[0]);await new Promise(r=>setTimeout(r,1000));}
   let clockText=null;
   try{clockText=(await run('nvidia-smi',['-q','-d','CLOCK'],{timeout:15000})).stdout;}catch{}
   const contenders=processes.filter(p=>p.class==='contender');
-  const idleUtil=util.length?Math.max(...util.map(u=>Number(u['utilization.gpu'])||0)):null;
+  const utilizationValues=util.map(u=>u['utilization.gpu']).filter(value=>typeof value==='number'&&Number.isFinite(value));
+  const idleUtil=utilizationValues.length?Math.max(...utilizationValues):null;
   return {label,at,gpu:gpu.rows?.[0]??null,gpuFields:gpu.fields??null,gpuError:gpu.error??null,
     processes,processError,contenders:contenders.map(p=>`${p.pid} ${p.name}`),userBrowsers:processes.filter(p=>p.class==='user-browser').map(p=>`${p.pid} ${p.name}`),
     utilizationSamples:util,maxUtilizationPct:idleUtil,
@@ -86,7 +87,7 @@ export function startGpuSampler(){
   return {stop(){try{child?.kill();}catch{}return summarizeSamples(samples);}};
 }
 function summarizeSamples(samples){
-  const col=name=>samples.map(s=>Number(s[name])).filter(Number.isFinite).sort((a,b)=>a-b);
+  const col=name=>samples.map(s=>s[name]).filter(value=>typeof value==='number'&&Number.isFinite(value)).sort((a,b)=>a-b);
   const stat=name=>{const v=col(name);return v.length?{min:v[0],p50:v[Math.floor(v.length/2)],max:v[v.length-1]}:null;};
   return {count:samples.length,graphicsClockMHz:stat('clocks.gr'),memoryClockMHz:stat('clocks.mem'),powerW:stat('power.draw'),
     utilizationPct:stat('utilization.gpu'),memoryUsedMiB:stat('memory.used'),temperatureC:stat('temperature.gpu'),samples};
@@ -119,8 +120,9 @@ export async function cpuLoad(){
   try{
     const {stdout}=await run('powershell',['-NoProfile','-Command',
       '1..3 | ForEach-Object { (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average; Start-Sleep -Milliseconds 1000 }'],{timeout:30000});
-    const samples=stdout.trim().split(/\s+/).map(Number).filter(Number.isFinite);
-    return {samples,maxPct:samples.length?Math.max(...samples):null};
+    const samples=stdout.trim().split(/\s+/).filter(Boolean).map(Number);
+    if(samples.length!==3||!samples.every(value=>Number.isFinite(value)&&value>=0&&value<=100))throw new Error('CPU load probe requires exactly 3 finite percentages in 0..100');
+    return {samples,maxPct:Math.max(...samples)};
   }catch(error){return {samples:[],maxPct:null,error:String(error.message||error)};}
 }
 

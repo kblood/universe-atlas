@@ -41,6 +41,7 @@ await mkdir(output, { recursive: true });
 const errors = [], samples = [];
 await withGpuLock({ owner: 'fauna-template-browser', timeoutMs: 60000, staleMs: Infinity }, async () => {
   const browser = await chromium.launch({ headless: true, args: browserArgs });
+  let operationFailed = false;
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
     page.on('pageerror', error => errors.push(error.message));
@@ -274,7 +275,13 @@ await withGpuLock({ owner: 'fauna-template-browser', timeoutMs: 60000, staleMs: 
     await writeFile(join(output, 'report.json'), JSON.stringify({ passed: true, fixture: { directory: fixtureDirectory, assetHash: hash(fixtureGlb), sidecarHash: hash(fixtureSidecarBytes) }, initial, recipe, individual, young, recipeReplay, manual, reset, comparison, memoryBefore, memoryAfter, samples, motionSamples, failedState, mismatchState, sidecarFailures, legacyState, upgradedState, retainedState, missingState, raceState, errors, visualAcceptance: 'requires separate inspection' }, null, 2));
     console.log(JSON.stringify({ passed: true, specimens: samples.length, memoryBefore, memoryAfter, output }));
   } catch (error) {
-    await writeFile(join(output, 'failure.json'), JSON.stringify({ message: error.message, stack: error.stack, errors, samples }, null, 2));
+    operationFailed = true;
+    try {
+      await writeFile(join(output, 'failure.json'), JSON.stringify({ message: error.message, stack: error.stack, errors, samples }, null, 2));
+    } catch { /* Failure reporting must not replace the original thrown value. */ }
     throw error;
-  } finally { await browser.close(); }
+  } finally {
+    try { await browser.close(); }
+    catch (error) { if (!operationFailed) throw error; }
+  }
 });

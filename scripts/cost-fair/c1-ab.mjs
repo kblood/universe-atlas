@@ -10,9 +10,33 @@ import {pathToFileURL} from 'node:url';
 import {performance} from 'node:perf_hooks';
 const [worldName, refRoot, candRoot, prefix, first, label, out] = process.argv.slice(2);
 if (first !== 'ref' && first !== 'cand') throw new Error('first must be ref|cand');
-const meta = JSON.parse(readFileSync(`${prefix}.json`, 'utf8'));
-const load = f => {const a = new Float64Array(readFileSync(f).buffer.slice(0)), r = [];for (let i = 0; i < a.length; i += 3) r.push([a[i], a[i + 1], a[i + 2]]);return r;};
-const region = load(`${prefix}-region.f64`), outside = load(`${prefix}-outside.f64`);
+const metaFile = `${prefix}.json`;
+let meta;
+try {meta = JSON.parse(readFileSync(metaFile, 'utf8'));}
+catch (error) {throw new Error(`${metaFile}: metadata could not be read as JSON: ${error.message}`);}
+const invalidMeta = (field, reason) => {throw new Error(`${metaFile}: ${field} ${reason}`);};
+if (!meta || typeof meta !== 'object' || Array.isArray(meta)) invalidMeta('metadata', 'must be an object');
+if (meta.world !== worldName) invalidMeta('world', `must equal ${JSON.stringify(worldName)}`);
+if (meta.sites !== 8) invalidMeta('sites', 'must equal 8');
+if (!Number.isFinite(meta.share) || meta.share < 0 || meta.share > 1) invalidMeta('share', 'must be finite and in [0, 1]');
+for (const field of ['region', 'outside']) {
+  if (!Number.isSafeInteger(meta[field]) || meta[field] <= 0) invalidMeta(field, 'must be a positive safe integer');
+}
+// c1-points.mjs requires 8 sites and emits 385 x 385 directions per site.
+if (meta.region !== 8 * 385 * 385) invalidMeta('region', 'must equal 8 * 385 * 385 (the C1 producer contract)');
+const load = (file, expectedCount) => {
+  const bytes = readFileSync(file), expectedBytes = expectedCount * 3 * Float64Array.BYTES_PER_ELEMENT;
+  if (bytes.byteLength !== expectedBytes) throw new Error(`${file}: byteLength must equal ${expectedBytes} for ${expectedCount} direction triples; found ${bytes.byteLength}`);
+  const a = new Float64Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)), r = [];
+  for (let i = 0; i < a.length; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      if (!Number.isFinite(a[i + j])) throw new Error(`${file}: coordinate[${i / 3}][${j}] must be finite`);
+    }
+    r.push([a[i], a[i + 1], a[i + 2]]);
+  }
+  return r;
+};
+const region = load(`${prefix}-region.f64`, meta.region), outside = load(`${prefix}-outside.f64`, meta.outside);
 const imp = (root, p) => import(pathToFileURL(`${root}/${p}`).href);
 const arms = {};
 for (const name of first === 'ref' ? ['ref', 'cand'] : ['cand', 'ref']) {

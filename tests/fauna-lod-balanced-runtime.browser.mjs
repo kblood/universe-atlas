@@ -7,7 +7,7 @@ import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {samplePlanetCpuWindow} from './helpers/planet-frame-window.mjs';
 import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav.ts';
 const out=process.env.ATLAS_RESULTS||'test-results/fauna-lod-balanced';await mkdir(out,{recursive:true});const fixture=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8'));
-let server,lock,browser;const report={ok:false,errors:[],runs:[],scope:'same frozen build, two variant orders, pinned high quality; paused and natural wall-clock moving windows reset to same initial date/pose; moving sampled end dates may differ with frame scheduling'};
+let server,lock,browser,hasPrimaryFailure=false;const report={ok:false,errors:[],runs:[],scope:'same frozen build, two variant orders, pinned high quality; paused and natural wall-clock moving windows reset to same initial date/pose; moving sampled end dates may differ with frame scheduling'};
 try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=server.build;lock=await acquireGpuLock({owner:'balanced same-build animal LOD runtime comparison',capture:true,retryMs:30000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});report.browser=browser.version();
  for(const [order,variants] of [[0,[false,true]],[1,[true,false]]])for(const enabled of variants)for(const world of fixture.worlds){
   const page=await browser.newPage({viewport:{width:1440,height:1000},deviceScaleFactor:1});page.on('pageerror',e=>report.errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
@@ -26,4 +26,13 @@ try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=se
    console.log(JSON.stringify({order,enabled,world:world.index,moving,cpu:timing.profile.statistics['cpu/frameWorkMs'],gpu:timing.profile.statistics['gpu/framePassSumMs'],coldJobs:after.lod?.lod?.coldJobs??0}));
   }await page.close();
  }assert.deepEqual(report.errors,[]);report.ok=true;
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){hasPrimaryFailure=true;report.ok=false;throw error;
+}finally{
+ let hasFinalizationFailure=false,firstFinalizationFailure;
+ const finalize=async operation=>{try{await operation();}catch(error){report.ok=false;if(!hasFinalizationFailure){hasFinalizationFailure=true;firstFinalizationFailure=error;}}};
+ await finalize(()=>browser?.close());
+ await finalize(()=>lock?.release());
+ await finalize(()=>server?stopServer(server.child):undefined);
+ await finalize(()=>writeFile(out+'/report.json',JSON.stringify(report,null,2)));
+ if(!hasPrimaryFailure&&hasFinalizationFailure)throw firstFinalizationFailure;
+}

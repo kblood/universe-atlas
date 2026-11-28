@@ -10,14 +10,17 @@ const out = process.env.ATLAS_RESULTS || 'test-results/fauna-closeup';
 const bodyId = 'G001/C2128,0,1/0/planet/1';
 const params = new URLSearchParams({ seed: 'LETHRA-001', g: 'G001', system: 'G001/C2128,0,1/0', body: bodyId });
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ headless: true, args: browserArgs });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+let browser;
+let page;
+let primaryFailed = false;
 const errors = [];
-page.on('pageerror', error => errors.push(error.message));
-page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
 const waitFor = (predicate, timeout = 180000, arg) => page.waitForFunction(predicate, arg, { timeout });
 
 try {
+  browser = await chromium.launch({ headless: true, args: browserArgs });
+  page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.goto(`${base}?${params}`, { waitUntil: 'networkidle' });
   await waitFor(id => window.__atlas?.ready && window.__atlas.state.level === 'body' &&
     window.__atlas.state.body?.id === id && window.__atlas.terrain?.tiles?.ready && !window.__atlas.camera.animating, 180000, bodyId);
@@ -86,11 +89,20 @@ try {
   await writeFile(`${out}/report.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {
-  await page.screenshot({ path: `${out}/failure.png` }).catch(() => {});
-  await writeFile(`${out}/failure.json`, JSON.stringify({ failure: String(error), errors,
-    state: await page.evaluate(() => ({ state: window.__atlas?.state, travel: window.__atlas?.travel,
-      terrain: window.__atlas?.terrain?.tiles })).catch(() => null) }, null, 2));
+  primaryFailed = true;
+  try {
+    if (page) await page.screenshot({ path: `${out}/failure.png` }).catch(() => {});
+    const state = page ? await page.evaluate(() => ({ state: window.__atlas?.state, travel: window.__atlas?.travel,
+      terrain: window.__atlas?.terrain?.tiles })).catch(() => null) : null;
+    await writeFile(`${out}/failure.json`, JSON.stringify({ failure: String(error), errors, state }, null, 2));
+  } catch {}
   throw error;
 } finally {
-  await browser.close();
+  if (browser) {
+    try {
+      await browser.close();
+    } catch (error) {
+      if (!primaryFailed) throw error;
+    }
+  }
 }

@@ -41,11 +41,14 @@ function crossing(a,b,shared){
   const length=hits.reduce((max,p)=>Math.max(max,...hits.map(q=>p.distanceTo(q))),0);
   return length>EPS?length:null;
 }
+let operationFailed=false,operationError;
 try{
   for(const fraction of gaussian?[0,.004,.008,.012,.016,.020]:[0,.25,.5,.75,1]){
-    const instance=template.instantiate();instance.apply();const part=instance.root.getObjectByName('SM_AtlasDeerDoe_1');assert.ok(part?.isSkinnedMesh);
-    const sharedGeometry=part.geometry;part.geometry=sharedGeometry.clone();
+    const instance=template.instantiate();
+    let part,sharedGeometry,clonedGeometry,instanceOperationFailed=false,instanceOperationError;
     try{
+      instance.apply();part=instance.root.getObjectByName('SM_AtlasDeerDoe_1');assert.ok(part?.isSkinnedMesh);
+      sharedGeometry=part.geometry;clonedGeometry=sharedGeometry.clone();part.geometry=clonedGeometry;
       const geometry=part.geometry,index=geometry.index.array,skin=geometry.attributes.skinIndex,weights=geometry.attributes.skinWeight;
       const point=new T.Vector3(),bind=Array.from({length:geometry.attributes.position.count},(_,i)=>point.fromBufferAttribute(geometry.attributes.position,i).clone());
       const names=part.skeleton.bones.map(b=>b.name),hip=names.indexOf('R_hip'),stifle=names.indexOf('R_stifle');assert.ok(hip>=0&&stifle>=0);
@@ -90,8 +93,25 @@ try{
         })});
       }
       report.samples.push(sample);
-    }finally{part.geometry.dispose();part.geometry=sharedGeometry;instance.dispose();}
+    }catch(error){instanceOperationFailed=true;instanceOperationError=error;
+    }finally{
+      let cleanupFailed=false,cleanupError;
+      const cleanup=action=>{try{action();}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}};
+      cleanup(()=>clonedGeometry?.dispose());
+      cleanup(()=>{if(part&&sharedGeometry)part.geometry=sharedGeometry;});
+      cleanup(()=>instance.dispose());
+      if(instanceOperationFailed)throw instanceOperationError;
+      if(cleanupFailed)throw cleanupError;
+    }
   }
   assert.equal(report.samples[0].frames[3].properCrossings,8,'Original015 phase.375 must reproduce eight known crossings before interpreting diagnostics');
-}finally{template.dispose();await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');}
+}catch(error){operationFailed=true;operationError=error;
+}finally{
+  let finalizationFailed=false,finalizationError;
+  const finalize=async action=>{try{await action();}catch(error){if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}};
+  await finalize(()=>template.dispose());
+  await finalize(async()=>{await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');});
+  if(operationFailed)throw operationError;
+  if(finalizationFailed)throw finalizationError;
+}
 console.log(JSON.stringify({sourceSha256:report.sourceSha256,experiment:report.experiment,samples:report.samples.map(s=>({fraction:s.fraction,changedVertices:s.changedVertices,maximumTransfer:s.maximumTransfer,crossings:s.frames.map(f=>f.properCrossings),trackedPhase375:s.frames[3].tracked})),report:path.resolve(reportPath)}));

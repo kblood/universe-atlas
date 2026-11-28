@@ -13,13 +13,16 @@ const base=process.env.ATLAS_URL??'http://127.0.0.1:5196/';
 const out=resolve(process.env.ATLAS_RESULTS??join(candidate,'tree-asset-lighting-v6'));
 const width=2560,height=1440;
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({headless:true,args:browserArgs}),page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
-const errors=[],failedRequests=[];page.on('pageerror',e=>errors.push(e.message));
-page.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('[vite] failed to connect to websocket.'))errors.push(m.text());});
-page.on('requestfailed',r=>failedRequests.push(`${r.url()}: ${r.failure()?.errorText}`));
-const waitFrames=count=>page.evaluate(n=>new Promise(resolve=>{let done=0;const tick=()=>++done>=n?resolve():requestAnimationFrame(tick);requestAnimationFrame(tick);}),count);
+let browser,hasPrimaryError=false;
+const errors=[],failedRequests=[];
 const report={candidate,lod0,lod1,url:base,sourceRevision:process.env.ATLAS_SOURCE_REVISION??null,hardwareEnabled:!!process.env.ATLAS_HARDWARE,viewport:{width,height,deviceScaleFactor:1},date:'0',toneMapping:'ACESFilmicToneMapping',toneMappingExposure:1.2,comparisons:[],alteredMaterialComparisons:[],errors,failedRequests,limitations:['Standalone prototype lighting diagnostic; no gameplay lighting or realism acceptance.','Only one specimen is centered and the other batch instances are moved out of view.']};
 try{
+  browser=await chromium.launch({headless:true,args:browserArgs});
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('[vite] failed to connect to websocket.'))errors.push(m.text());});
+  page.on('requestfailed',r=>failedRequests.push(`${r.url()}: ${r.failure()?.errorText}`));
+  const waitFrames=count=>page.evaluate(n=>new Promise(resolve=>{let done=0;const tick=()=>++done>=n?resolve():requestAnimationFrame(tick);requestAnimationFrame(tick);}),count);
   await page.goto(new URL('tree-asset-lab.html',base).href,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>!!window.__treeAssetLab,{timeout:30000});
   await page.locator('#lod0-file').setInputFiles(lod0);await page.locator('#lod1-file').setInputFiles(lod1);await page.locator('#load-assets').click();
@@ -73,5 +76,5 @@ try{
   report.materialMutationSetup=alteredMaterialComparisons;
   assert.deepEqual(errors,[]);assert.deepEqual(failedRequests,[]);report.errors=errors;report.failedRequests=failedRequests;
   await writeFile(join(out,'report.json'),JSON.stringify(report,null,2)+'\n');
-}catch(error){report.errors=errors;report.failedRequests=failedRequests;report.failure=String(error);await writeFile(join(out,'report.json'),JSON.stringify(report,null,2)+'\n');throw error;}
-finally{await browser.close();}
+}catch(error){hasPrimaryError=true;report.errors=errors;report.failedRequests=failedRequests;report.failure=String(error);try{await writeFile(join(out,'report.json'),JSON.stringify(report,null,2)+'\n');}catch{}throw error;}
+finally{if(browser)try{await browser.close();}catch(error){if(!hasPrimaryError)throw error;}}

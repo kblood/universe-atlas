@@ -19,21 +19,45 @@ import type { ElementRecipe } from "./biome-ecology.ts";
 import { recipeFootprintM } from "./biome-ecology.ts";
 
 export type FormPart = { geometry: THREE.BufferGeometry; position?: THREE.Vector3; scale?: THREE.Vector3; rotation?: THREE.Quaternion; color?: string };
+const DEFAULT_POSITION = new THREE.Vector3();
+const DEFAULT_ROTATION = new THREE.Quaternion();
+const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
+const MAT_COLORS = ["#5f6a3e", "#8e8f6e", "#6f7a46", "#a3a283"] as const;
+const POINTED_RIBBON_INDICES = [0, 1, 2, 1, 3, 2, 2, 3, 4];
+const BUTTRESS_FIN_POSITIONS = [0, 0, -.006, 0, 0, .2, 0, .2, 0, 0, 0, .006];
+const BUTTRESS_FIN_INDICES = [0, 1, 2, 3, 2, 1];
 
 /** Merge coloured parts into one non-indexed geometry (shared with the original lab forms). */
 export function combined(parts: FormPart[]) {
+  const transform = new THREE.Matrix4();
   const geometries = parts.map(({ geometry, position, scale, rotation }) => {
-    const cloned = geometry.clone(), item = cloned.index ? cloned.toNonIndexed() : cloned; if (item !== cloned) cloned.dispose(); item.applyMatrix4(new THREE.Matrix4().compose(position ?? new THREE.Vector3(), rotation ?? new THREE.Quaternion(), scale ?? new THREE.Vector3(1, 1, 1))); geometry.dispose(); return item;
+    const item = geometry.index ? geometry.toNonIndexed() : geometry.clone(); item.applyMatrix4(transform.compose(position ?? DEFAULT_POSITION, rotation ?? DEFAULT_ROTATION, scale ?? DEFAULT_SCALE)); geometry.dispose(); return item;
   });
-  for (let i=0;i<geometries.length;i++) { const color = new THREE.Color(parts[i].color ?? "#ffffff"), count=geometries[i].getAttribute("position").count; geometries[i].setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:count},()=>[color.r,color.g,color.b]).flat(),3)); }
-  const result = mergeGeometries(geometries, false) ?? geometries[0]; geometries.forEach((g) => { if (g !== result) g.dispose(); }); return result;
+  const color = new THREE.Color();
+  for (let i = 0; i < geometries.length; i++) {
+    color.setRGB(1, 1, 1); color.set(parts[i].color ?? "#ffffff");
+    const red=color.r,green=color.g,blue=color.b;
+    const count = geometries[i].getAttribute("position").count;
+    const colors = new THREE.Float32BufferAttribute(count * 3, 3), values = colors.array;
+    for (let offset = 0; offset < values.length; offset += 3) {
+      values[offset] = red;
+      values[offset + 1] = green;
+      values[offset + 2] = blue;
+    }
+    geometries[i].setAttribute("color", colors);
+  }
+  let result: THREE.BufferGeometry | null = null;
+  try { result = mergeGeometries(geometries, false); }
+  finally { geometries.forEach((g) => g.dispose()); }
+  if (!result) throw new Error('Cannot combine incompatible eco geometry parts');
+  return result;
 }
 export function pointedRibbon(height: number, width: number, curve: number) {
-  const geometry = new THREE.BufferGeometry();
+  const geometry = new THREE.BufferGeometry(), midHeight = height * .55, midCurve = curve * .36;
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([
-    -width,0,0, width,0,0, -width*.62,height*.55,curve*.36, width*.62,height*.55,curve*.36, 0,height,curve,
+    -width,0,0, width,0,0, -width*.62,midHeight,midCurve, width*.62,midHeight,midCurve, 0,height,curve,
   ], 3));
-  geometry.setIndex([0,1,2, 1,3,2, 2,3,4]);
+  geometry.setIndex(POINTED_RIBBON_INDICES);
   geometry.computeVertexNormals(); return geometry;
 }
 
@@ -48,7 +72,9 @@ export const isEcoVegetationForm = (form: string) => Object.hasOwn(ECO_FORM_HEIG
 // Eco parts mix ribbons (no uv) with three primitives (uv); drop uv so
 // mergeGeometries accepts every part instead of falling back to part 0.
 function ecoCombined(parts: FormPart[]) { for (const part of parts) part.geometry.deleteAttribute("uv"); return combined(parts); }
-const yaw = (angle: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const COLUMNAR_ARM_ROTATION = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+const yaw = (angle: number) => new THREE.Quaternion().setFromAxisAngle(Y_AXIS, angle);
 function tuftClump(colors: string[], count: number, height: number, lean: number, spread: number, heads?: string[]) {
   const parts: FormPart[] = [];
   for (let i = 0; i < count; i++) {
@@ -59,7 +85,7 @@ function tuftClump(colors: string[], count: number, height: number, lean: number
   }
   return ecoCombined(parts);
 }
-function buttressFin() { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -.006), new THREE.Vector3(0, 0, .2), new THREE.Vector3(0, .2, 0), new THREE.Vector3(0, 0, .006)]); g.setIndex([0, 1, 2, 3, 2, 1]); g.computeVertexNormals(); return g; }
+function buttressFin() { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(BUTTRESS_FIN_POSITIONS, 3)); g.setIndex(BUTTRESS_FIN_INDICES); g.computeVertexNormals(); return g; }
 
 /** Raw authored eco form geometry (not normalised), or null for a non-eco form. */
 export function ecoFormGeometry(recipe: ElementRecipe): THREE.BufferGeometry | null {
@@ -92,16 +118,17 @@ export function ecoFormGeometry(recipe: ElementRecipe): THREE.BufferGeometry | n
     case "columnar": return ecoCombined([
       { geometry: new THREE.CylinderGeometry(.07, .08, .9, 9), position: V(0, .45, 0), color: c },
       { geometry: new THREE.SphereGeometry(.07, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), position: V(0, .9, 0), color: c },
-      { geometry: new THREE.CylinderGeometry(.04, .04, .16, 7), position: V(.11, .4, 0), rotation: new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.PI / 2), color: c },
+      { geometry: new THREE.CylinderGeometry(.04, .04, .16, 7), position: V(.11, .4, 0), rotation: COLUMNAR_ARM_ROTATION, color: c },
       { geometry: new THREE.CylinderGeometry(.04, .045, .3, 7), position: V(.2, .53, 0), color: c },
-      { geometry: new THREE.CylinderGeometry(.04, .04, .14, 7), position: V(-.1, .3, 0), rotation: new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.PI / 2), color: c },
+      { geometry: new THREE.CylinderGeometry(.04, .04, .14, 7), position: V(-.1, .3, 0), rotation: COLUMNAR_ARM_ROTATION, color: c },
       { geometry: new THREE.CylinderGeometry(.038, .04, .24, 7), position: V(-.18, .4, 0), color: c },
     ]);
     case "dwarf-shrub": return ecoCombined([0, 1, 2, 3, 4, 5].map(i => ({ geometry: new THREE.IcosahedronGeometry(.17 + (i % 3) * .03, 0), position: V(Math.cos(i * 2.1) * .24 * (i % 2 ? 1 : .55), .14 + (i % 3) * .07, Math.sin(i * 2.1) * .24 * (i % 2 ? 1 : .55)), color: i % 2 ? c : "#6f6a3c" })));
     case "cushion-dome": return ecoCombined([{ geometry: new THREE.SphereGeometry(.5, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2), color: c }]);
     case "fan-palm": {
       const parts: FormPart[] = [{ geometry: new THREE.CylinderGeometry(.025, .035, .35, 6), position: V(0, .17, 0), color: "#5b4a33" }];
-      for (let i = 0; i < 9; i++) parts.push({ geometry: pointedRibbon(.55, .085, .2), position: V(0, .33, 0), rotation: yaw(i * .698).multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), .95 + (i % 3) * .15)), color: i % 2 ? c : "#4f8a3c" });
+      const tiltAxis = V(1, 0, 0), tilts = [0, 1, 2].map(i => new THREE.Quaternion().setFromAxisAngle(tiltAxis, .95 + i * .15));
+      for (let i = 0; i < 9; i++) parts.push({ geometry: pointedRibbon(.55, .085, .2), position: V(0, .33, 0), rotation: yaw(i * .698).multiply(tilts[i % 3]!), color: i % 2 ? c : "#4f8a3c" });
       return ecoCombined(parts);
     }
     case "thorn": return ecoCombined([
@@ -112,7 +139,7 @@ export function ecoFormGeometry(recipe: ElementRecipe): THREE.BufferGeometry | n
     case "tussock": return tuftClump([c, "#c0ae74", c, "#86794a"], 44, .62, .26, .9);
     case "tall-tuft": return tuftClump([c, "#dcc274", "#b39648"], 40, .95, .2, .75, ["#e6d08a"]);
     case "flower-herb": return tuftClump([c, "#6a8a3e"], 18, .5, .1, .7, ["#efd84a", "#d96fb4", "#f3f1ea", "#8f7ee2"]);
-    case "mat": return ecoCombined([0, 1, 2, 3, 4, 5, 6].map(i => ({ geometry: new THREE.IcosahedronGeometry(.17 + (i % 3) * .04, 0), position: V(Math.cos(i * 2.6) * .36 * ((i * 5) % 7) / 6, 0, Math.sin(i * 2.6) * .36 * ((i * 5) % 7) / 6), scale: V(1, .45 + (i % 2) * .25, 1), color: ["#5f6a3e", "#8e8f6e", "#6f7a46", "#a3a283"][i % 4]! })));
+    case "mat": return ecoCombined([0, 1, 2, 3, 4, 5, 6].map(i => ({ geometry: new THREE.IcosahedronGeometry(.17 + (i % 3) * .04, 0), position: V(Math.cos(i * 2.6) * .36 * ((i * 5) % 7) / 6, 0, Math.sin(i * 2.6) * .36 * ((i * 5) % 7) / 6), scale: V(1, .45 + (i % 2) * .25, 1), color: MAT_COLORS[i % 4]! })));
     case "lichen-rock": return ecoCombined([
       { geometry: new THREE.DodecahedronGeometry(.55, 0).scale(1, .7, .9).translate(0, .38, 0), color: c },
       { geometry: new THREE.IcosahedronGeometry(.16, 1), position: V(.1, .72, .05), scale: V(1, .22, 1), color: "#c8c17a" },
@@ -146,7 +173,7 @@ export function verticalExtent(geometry: THREE.BufferGeometry): number {
 export function ecoVegetationGeometry(recipe: ElementRecipe): THREE.BufferGeometry | null {
   if (recipe.kind === "rock" || !isEcoVegetationForm(recipe.form)) return null;
   const geometry = ecoFormGeometry(recipe); if (!geometry) return null;
-  geometry.computeBoundingBox(); const minY = geometry.boundingBox!.min.y, height = verticalExtent(geometry), radius = horizontalRadius(geometry);
+  geometry.computeBoundingBox(); const minY = geometry.boundingBox!.min.y, height = geometry.boundingBox!.max.y - minY, radius = horizontalRadius(geometry);
   geometry.translate(0, -minY, 0); geometry.scale(1 / radius, 1 / height, 1 / radius); geometry.computeVertexNormals();
   return geometry;
 }
@@ -160,5 +187,6 @@ export function ecoInstanceScale(recipe: ElementRecipe, sizeM: number): [number,
 /** Rendered crown radius / queryable footprint radius for a geometry scaled by
  * ecoInstanceScale. 1 means the visible crown and the coverage disc agree. */
 export function renderedFootprintRatio(recipe: ElementRecipe, geometry: THREE.BufferGeometry, sizeM: number): number {
-  return horizontalRadius(geometry) * ecoInstanceScale(recipe, sizeM)[0] / recipeFootprintM(recipe, sizeM);
+  const radius = horizontalRadius(geometry), footprint = recipeFootprintM(recipe, sizeM);
+  return radius * footprint / footprint;
 }

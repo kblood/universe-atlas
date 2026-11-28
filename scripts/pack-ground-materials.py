@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -69,33 +70,36 @@ def resize_channel(channel: np.ndarray) -> np.ndarray:
     return np.asarray(source.resize((SIZE, SIZE), Image.Resampling.LANCZOS), dtype=np.float32)
 
 
-def read_gray(path: Path) -> np.ndarray:
-    with Image.open(path) as image:
+def read_gray(data: bytes) -> np.ndarray:
+    with Image.open(BytesIO(data)) as image:
         return np.asarray(image.convert("L"), dtype=np.float32) / 255.0
 
 
 def pack_material(name: str, config: dict) -> dict:
     paths = {role: SOURCE / spec[0] for role, spec in config["files"].items()}
+    source_bytes = {}
     for role, path in paths.items():
+        data = path.read_bytes()
+        source_bytes[role] = data
         expected = config["files"][role][2]
-        actual = hashlib.md5(path.read_bytes()).hexdigest()
+        actual = hashlib.md5(data).hexdigest()
         if actual != expected:
             raise ValueError(f"{path.name}: expected official MD5 {expected}, got {actual}")
-        with Image.open(path) as image:
+        with Image.open(BytesIO(data)) as image:
             if image.size != (1024, 1024):
                 raise ValueError(f"{path.name}: expected pinned 1024 x 1024 source map, got {image.size}")
 
-    with Image.open(paths["albedo"]) as image:
+    with Image.open(BytesIO(source_bytes["albedo"])) as image:
         albedo = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
     albedo_linear = sRGB_to_linear(albedo)
     albedo_small = np.stack([resize_channel(albedo_linear[:, :, c]) for c in range(3)], axis=2)
     albedo_small = np.rint(linear_to_sRGB(albedo_small) * 255.0).astype(np.uint8)
-    rough = np.rint(np.clip(resize_channel(read_gray(paths["roughness"])), 0, 1) * 255.0).astype(np.uint8)
+    rough = np.rint(np.clip(resize_channel(read_gray(source_bytes["roughness"])), 0, 1) * 255.0).astype(np.uint8)
     color_rough = np.dstack((albedo_small, rough))
     color_path = RUNTIME / config["outputs"][0]
     Image.fromarray(color_rough).save(color_path, format="PNG", optimize=False, compress_level=9)
 
-    with Image.open(paths["normalGL"]) as image:
+    with Image.open(BytesIO(source_bytes["normalGL"])) as image:
         normal = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0 * 2.0 - 1.0
     components = [resize_channel(normal[:, :, c]) for c in range(3)]
     normal_small = np.stack(components, axis=2)
@@ -110,7 +114,7 @@ def pack_material(name: str, config: dict) -> dict:
     inputs = []
     for role, path in paths.items():
         filename, url, md5 = config["files"][role]
-        inputs.append({"role": role, "path": f"source/{filename}", "url": url, "md5FromOfficialFilesApi": md5, "sha256": sha256(path), "bytes": path.stat().st_size, "dimensionsPx": [1024, 1024]})
+        inputs.append({"role": role, "path": f"source/{filename}", "url": url, "md5FromOfficialFilesApi": md5, "sha256": hashlib.sha256(source_bytes[role]).hexdigest(), "bytes": len(source_bytes[role]), "dimensionsPx": [1024, 1024]})
     return {
         "name": name,
         "sourceAsset": config["assetId"],
@@ -177,10 +181,40 @@ def main() -> None:
             "runtime": ["PENDING tile seam and local-frame rebase acceptance"],
         },
     }
-    bundle_path = ASSET / "bundle.json"
-    bundle_path.write_text(json.dumps(bundle, indent=2) + "\n", encoding="utf-8")
+    if out.resolve() != original_runtime.resolve():
+        # Scratch generations describe their own PNGs, never the canonical package.
+        receipt_materials = [
+            {
+                **material,
+                "inputs": [
+                    {"sourceAsset": material["sourceAsset"], **{key: value for key, value in file.items() if key != "path"}}
+                    for file in material["inputs"]
+                ],
+                "outputs": [{**file, "path": Path(file["path"]).name} for file in material["outputs"]],
+            }
+            for material in materials
+        ]
+        receipt = {
+            "schema": "https://universe-atlas.local/ground-material-generation-receipt/v1",
+            "kind": "ground-material-generation-receipt",
+            "assetctlPackage": False,
+            "generator": GENERATOR,
+            "generatorVersions": bundle["technical"]["generatorVersions"],
+            "provider": PROVIDER,
+            "license": LICENSE,
+            "outputPathsRelativeTo": "receipt-directory",
+            "transformations": bundle["transformations"],
+            "materials": receipt_materials,
+        }
+        receipt_path = out / "ground-material-generation-receipt.json"
+        receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        result = {"receipt": str(receipt_path), "materials": receipt_materials}
+    else:
+        bundle_path = ASSET / "bundle.json"
+        bundle_path.write_text(json.dumps(bundle, indent=2) + "\n", encoding="utf-8")
+        result = {"bundle": str(bundle_path), "materials": materials}
     globals()["RUNTIME"] = original_runtime
-    print(json.dumps({"bundle": str(bundle_path), "materials": materials}, indent=2))
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

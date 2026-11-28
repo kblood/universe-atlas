@@ -9,7 +9,9 @@ import {createComposerCreature, type ComposerCreature} from "./fauna-composer.ts
 import {FACE_EYE_PROFILE, FACE_HEADGEAR, COMPOSER_IRIS_RGB, composerEyeProfileId, composerIrisBands, composerIrisKind, resolveComposerEyes, type ComposerEyeKind, type BuiltIrisId, type ComposerHorn} from "./fauna-composer-face.ts";
 import {COMPOSER_EYE_KINDS, EYE_PRESETS, composerEyeNative, isFaceRoundEyeKind, type EyeCatalogueFace, type EyeGroup} from "./fauna-composer-eye-catalogue.ts";
 import {COAT_REGIONS} from "./fauna-coat-vocab.ts";
-import {COMPOSER_HERD_SIZES, type ComposerHerdSize, type CreatureLabState} from "./creature-lab-state.ts";
+import {COMPOSER_HERD_SIZES, canonicalizeCreatureLabSeed, truncateCreatureLabSeed, type ComposerHerdSize, type CreatureLabState} from "./creature-lab-state.ts";
+import {createComposerPhaseScrubber} from "./creature-lab-composer-phase.ts";
+import {runIfComposerBuildCurrent} from "./creature-lab-build-generation.ts";
 
 /** Creature Lab panel and actors for the experimental modular composer. The Lab
  * owns time, camera, lights and the frame loop; this module owns the two recipes,
@@ -27,6 +29,8 @@ export interface ComposerLabHost{
  /** Link values that were replaced by defaults (shown with the link adjustments). */
  notices?:string[];
  getTime():number;setTime(time:number):void;
+ /** Retire a copied link when shareable state changes. */
+ retireShare():void;
  /** Full rebuild of the Lab view (actors, camera, text). */
  rebuild():void;
  /** Re-pose at the current time and refresh diagnostics. */
@@ -39,7 +43,9 @@ interface Actor{side:Side;index:number;recipe:ComposerRecipe;creature:ComposerCr
 interface Track{group:THREE.Group;cross:THREE.LineSegments;spacing:number;dispose():void}
 
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
-const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]!));
+const htmlEscapeEntities: Readonly<Record<string, string>> = Object.freeze({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" });
+const esc=(s:string)=>s.replace(/[&<>"']/g,c=>htmlEscapeEntities[c]!);
+const PHASE_KEYS:readonly string[]=Object.freeze(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"]);
 const GROUPS:{title:string;keys:Key[];extra?:string}[]=[
  {title:"Body",keys:["layout","legPairs","bodyLength","girth","posture","torso","armor"]},
  {title:"Head and neck",keys:["neckLength","head","headSize","snoutLength","trunkLength","eyes","eyeRules","iris","horns"]},
@@ -159,8 +165,8 @@ const MOTION_LABEL:Record<ComposerMotion,string>={neutral:"Rest pose (unanimated
 const isChoice=(key:Key):key is ComposerChoiceKey=>key in COMPOSER_CHOICES;
 /** Controls drawn as a select: the choice keys, plus the eye-rules epoch (a number key with two named values). */
 const isSelect=(key:Key)=>isChoice(key)||key==="eyeRules";
-const ratioKeys=new Set<Key>(["neckLength","snoutLength","legLength","armLength","tailLength","wingSpan","trunkLength"]);
-function formatValue(key:Key,value:number){return key==="bodyLength"?`${value.toFixed(2)} m`:key==="legPairs"||key==="colorSeed"||key==="marks"||key==="individualSeed"?String(value):key==="maturity"?`${value.toFixed(2)}${value<.75?" (juvenile)":value<1?" (subadult)":" (adult)"}`:ratioKeys.has(key)?`${value.toFixed(2)} × body`:value.toFixed(2);}
+const shapeFactorKeys=new Set<Key>(["neckLength","snoutLength","legLength","armLength","tailLength","wingSpan","trunkLength"]);
+function formatValue(key:Key,value:number){return key==="bodyLength"?`${value.toFixed(2)} m`:key==="legPairs"||key==="colorSeed"||key==="marks"||key==="individualSeed"?String(value):key==="maturity"?`${value.toFixed(2)}${value<.75?" (juvenile)":value<1?" (subadult)":" (adult)"}`:shapeFactorKeys.has(key)?`${value.toFixed(2)} shape factor`:value.toFixed(2);}
 /** Why a control has no effect on the current recipe (the control is disabled); empty when it applies. */
 function why(r:ComposerRecipe,key:Key):string{
  const limbless=r.layout==="limbless";
@@ -187,7 +193,22 @@ function note(r:ComposerRecipe,key:Key,herd:number):string{
 }
 /** Preset whose species this recipe is; individual keys (seed, sex, age, condition) are ignored. */
 export function composerPresetOf(r:ComposerRecipe):ComposerPresetId|null{return COMPOSER_PRESET_IDS.find(id=>composerSpeciesEqual(composerPreset(id),r))??null;}
-function nextSeed(seed:string){const m=/^(.*?)(\d+)$/.exec(seed);return (m?`${m[1]}${Number(m[2])+1}`:`${seed}-2`).slice(0,160);}
+function nextSeed(seed:string){
+ seed=canonicalizeCreatureLabSeed(seed,"composer-1",seed.length);
+ const original=seed;
+ seed=truncateCreatureLabSeed(seed,160);
+ const m=/\d+$/.exec(seed),prefix=m?seed.slice(0,m.index):seed;
+ const increment=m?BigInt(m[0])+1n:null;
+ // A 160-digit carry needs 161 decimal digits; base36 retains the exact integer.
+ let suffix=increment===null?"-2":increment.toString().length>160?`~b36:${increment.toString(36)}`:increment.toString();
+ if(original.length<=160&&prefix.length+suffix.length<=160)return prefix+suffix;
+ // Preserve clipped seed distinctions with a stable FNV-1a digest of all UTF-16 units.
+ let identity=14695981039346656037n;
+ for(let i=0;i<original.length;i++)identity=BigInt.asUintN(64,(identity^BigInt(original.charCodeAt(i)))*1099511628211n);
+ const marker=`~h${identity.toString(16).padStart(16,"0")}:`;
+ if(increment!==null&&marker.length+suffix.length>160)suffix=`~b36:${increment.toString(36)}`;
+ return truncateCreatureLabSeed(prefix,160-marker.length-suffix.length)+marker+suffix;
+}
 const ANIMAL_PRESETS:ComposerPresetId[]=["dinosaur","turtle","giraffe","bird","ostrich","rhinoceros","ape","worm","centipede"];
 /** Order-sensitive checksum of the bind-pose skin, so shape-only edits (girth, head type) are observable. */
 function digest(p:Float32Array){let a=0,b=0;for(let i=0;i<p.length;i++){a=(a+Math.round(p[i]!*1e5)*((i%251)+1))%2147483647;b=(b*31+Math.round(p[i]!*1e4))%2147483647;}return `${p.length/3}:${a.toString(36)}:${b.toString(36)}`;}
@@ -227,7 +248,7 @@ function makeTrack(envelope:THREE.Box3):Track{
  * travel (individual gaits differ), rewritten on the CPU each frame (12 x ~20 lines). */
 interface HerdTrack{lines:THREE.LineSegments;update(travels:number[]):void;dispose():void}
 function makeHerdTrack(actors:Actor[]):HerdTrack{
- const tracks=actors.map(a=>{const size=a.envelope.getSize(new THREE.Vector3()),span=Math.max(size.x,size.z,.2);
+ const sizeScratch=new THREE.Vector3(),tracks=actors.map(a=>{const size=a.envelope.getSize(sizeScratch),span=Math.max(size.x,size.z,.2);
   const spacing=[1,.5,.25,.1,.05].find(s=>span/s>=6)??.05,margin=Math.max(.15,span*.12);
   const x0=Math.floor((a.envelope.min.x-margin)/spacing)*spacing,x1=Math.ceil((a.envelope.max.x+margin)/spacing)*spacing;
   return {spacing,x0,count:Math.max(1,Math.round((x1-x0)/spacing)),z0:a.envelope.min.z-margin,z1:a.envelope.max.z+margin,offset:a.offset.clone()};});
@@ -236,9 +257,9 @@ function makeHerdTrack(actors:Actor[]):HerdTrack{
  const material=new THREE.LineBasicMaterial({color:"#b9ddd0",transparent:true,opacity:.5});
  const lines=new THREE.LineSegments(geometry,material);lines.name="composer-herd-tracks";lines.frustumCulled=false;
  const update=(travels:number[])=>{let o=0;
-  tracks.forEach((t,i)=>{const s=t.spacing,phase=(((travels[i]??0)%s)+s)%s,width=t.count*s,ox=t.offset.x,oz=t.offset.z;
-   for(let k=0;k<t.count;k++){const x=ox+t.x0+(((k*s-phase)%width)+width)%width;positions.set([x,y,oz+t.z0,x,y,oz+t.z1],o);o+=6;}
-   positions.set([ox+t.x0,y,oz+t.z0,ox+t.x0+width,y,oz+t.z0,ox+t.x0,y,oz+t.z1,ox+t.x0+width,y,oz+t.z1],o);o+=12;});
+   tracks.forEach((t,i)=>{const s=t.spacing,phase=(((travels[i]??0)%s)+s)%s,width=t.count*s,ox=t.offset.x,oz=t.offset.z,worldX0=ox+t.x0,worldZ0=oz+t.z0,worldZ1=oz+t.z1;
+    for(let k=0;k<t.count;k++){const x=worldX0+(((k*s-phase)%width)+width)%width;positions[o++]=x;positions[o++]=y;positions[o++]=worldZ0;positions[o++]=x;positions[o++]=y;positions[o++]=worldZ1;}
+    positions[o++]=worldX0;positions[o++]=y;positions[o++]=worldZ0;positions[o++]=worldX0+width;positions[o++]=y;positions[o++]=worldZ0;positions[o++]=worldX0;positions[o++]=y;positions[o++]=worldZ1;positions[o++]=worldX0+width;positions[o++]=y;positions[o++]=worldZ1;});
   geometry.attributes.position!.needsUpdate=true;};
  update([]);
  return {lines,update,dispose(){lines.removeFromParent();geometry.dispose();material.dispose();}};
@@ -311,8 +332,9 @@ export function composerMeasuredEyeGaze(skin:ComposerEyeSkin):{plus:number|null;
  for(const p of skin.parts)if(p.part==="eyes")for(let t=p.firstTriangle;t<p.firstTriangle+p.triangles;t++){
   const a=skin.index[t*3]!,b=skin.index[t*3+1]!,c=skin.index[t*3+2]!;
   if(!ids.has(a)||!ids.has(b)||!ids.has(c))continue;
-  const ux=P[b*3]!-P[a*3]!,uy=P[b*3+1]!-P[a*3+1]!,uz=P[b*3+2]!-P[a*3+2]!,vx=P[c*3]!-P[a*3]!,vy=P[c*3+1]!-P[a*3+1]!,vz=P[c*3+2]!-P[a*3+2]!;
-  const k=P[a*3+2]!+P[b*3+2]!+P[c*3+2]!>0?"plus":"minus",s=n[k];
+  const ai=a*3,bi=b*3,ci=c*3,ax=P[ai]!,ay=P[ai+1]!,az=P[ai+2]!,bx=P[bi]!,by=P[bi+1]!,bz=P[bi+2]!,cx=P[ci]!,cy=P[ci+1]!,cz=P[ci+2]!;
+  const ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx-ax,vy=cy-ay,vz=cz-az;
+  const k=az+bz+cz>0?"plus":"minus",s=n[k];
   s[0]+=uy*vz-uz*vy;s[1]+=uz*vx-ux*vz;s[2]+=ux*vy-uy*vx;seen[k]=true;
  }
  const deg=(v:number[],side:number)=>THREE.MathUtils.radToDeg(Math.atan2(side*v[2]!,v[0]!));
@@ -334,6 +356,7 @@ export function composerEyeMidlineZ(points:readonly THREE.Vector3[],restZ:ArrayL
  * A single eye is seen at most EYE_FRAME_MAX_OBLIQUE_DEG off its gaze: at 45 degrees Luna read the side close-ups of
  * the ape, cat, owl and worm as 'steeply oblique, nearly edge-on' (after13, 2 of 2 runs on the EC2 eye geometry). */
 export const EYE_FRAME_FILL_NEAR={up:.55,right:.62},EYE_FRAME_FILL_BOTH={up:.8,right:.85},EYE_FRAME_PAIR=10,EYE_FRAME_FORWARD_YAW_DEG=25,EYE_FRAME_FRONT_YAW_DEG=35,EYE_FRAME_MAX_OBLIQUE_DEG=30;
+const COMPOSER_UP=new THREE.Vector3(0,1,0);
 /** Pure framing of the VISIBLE eye (world-space vertices: cornea, compound dome or eyespot; not the lids, orbit ring or
  * socket) for a view direction; `midZ` is the world z of the head's midline at the eyes in the pose the points come
  * from (composerEyeMidlineZ; NOT the animal's offset, which a swaying head leaves), bodies face +X.
@@ -351,15 +374,18 @@ export const EYE_FRAME_FILL_NEAR={up:.55,right:.62},EYE_FRAME_FILL_BOTH={up:.8,r
  * forward and no obliquity cap applies. */
 export function composerEyeFrameOf(points:THREE.Vector3[],midZ:number,direction:THREE.Vector3,gaze?:number|ComposerEyeGaze):ComposerEyeFrame|null{
  if(!points.length)return null;
- const radiusOf=(ps:THREE.Vector3[])=>{const c=new THREE.Box3().setFromPoints(ps).getCenter(new THREE.Vector3());let r=0;for(const p of ps)r=Math.max(r,p.distanceTo(c));return {c,r:Math.max(r,1e-4)};};
- const sgn=direction.z<0?-1:1,near=points.filter(p=>(p.z-midZ)*sgn>0),far=points.filter(p=>(p.z-midZ)*sgn<=0);
+ const radiusBox=new THREE.Box3(),radiusOf=(ps:THREE.Vector3[])=>{const c=radiusBox.setFromPoints(ps).getCenter(new THREE.Vector3());let r=0;for(const p of ps)r=Math.max(r,p.distanceTo(c));return {c,r:Math.max(r,1e-4)};};
+ const sgn=direction.z<0?-1:1,near:THREE.Vector3[]=[],far:THREE.Vector3[]=[];
+ points.forEach(p=>{const distance=(p.z-midZ)*sgn;if(distance>0)near.push(p);else if(distance<=0)far.push(p);});
  // the near eye's own gaze, and the pair's (mean of the two sides) for the forward-pair test
  const g=typeof gaze==="number"?{plus:gaze,minus:gaze}:gaze,gazeYawDeg=g?(g.plus+g.minus)/2:undefined,nearGaze=g?(sgn>0?g.plus:g.minus):undefined;
  // one eye per side when the eyes are lateral: the near side's eyes sit off the midline by more than half their size
  // (a single midline eye straddles it: then the whole set is framed)
- const lateral=near.length>0&&far.length>0&&(()=>{const {c,r}=radiusOf(near);return Math.abs(c.z-midZ)>.5*r;})();
- const eyeRadius=lateral?radiusOf(near).r:radiusOf(points).r;
- const pairSeparation=lateral?Math.abs(radiusOf(near).c.z-radiusOf(far).c.z)/eyeRadius:0;
+ const nearBounds=near.length>0&&far.length>0?radiusOf(near):null;
+ const lateral=nearBounds!==null&&Math.abs(nearBounds.c.z-midZ)>.5*nearBounds.r;
+ const eyeRadius=lateral?nearBounds!.r:radiusOf(points).r;
+  const farCenter=lateral?radiusBox.setFromPoints(far).getCenter(new THREE.Vector3()):null;
+  const pairSeparation=lateral?Math.abs(nearBounds!.c.z-farCenter!.z)/eyeRadius:0;
  const forwardPair=lateral&&pairSeparation<EYE_FRAME_PAIR&&(gazeYawDeg===undefined||gazeYawDeg<=EYE_FRAME_FORWARD_YAW_DEG),sideOn=Math.abs(direction.z)>.3;
  let framed=points,side:"near"|"both"="both",yawDeg=0;
  const dir=direction.clone().normalize();
@@ -371,16 +397,17 @@ export function composerEyeFrameOf(points:THREE.Vector3[],midZ:number,direction:
   yawDeg=Math.abs(off)>EYE_FRAME_MAX_OBLIQUE_DEG?nearGaze+Math.sign(off)*EYE_FRAME_MAX_OBLIQUE_DEG-az:0;
  }
  // turning by yawDeg about +Y moves the view toward the near side (+z for sgn 1)
- if(yawDeg)dir.applyAxisAngle(new THREE.Vector3(0,1,0),-sgn*THREE.MathUtils.degToRad(yawDeg));
+ if(yawDeg)dir.applyAxisAngle(COMPOSER_UP,-sgn*THREE.MathUtils.degToRad(yawDeg));
  const yawed=yawDeg!==0;
- const right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),dir).normalize(),up=new THREE.Vector3().crossVectors(dir,right).normalize();
+ const right=new THREE.Vector3().crossVectors(COMPOSER_UP,dir).normalize(),up=new THREE.Vector3().crossVectors(dir,right).normalize();
  const box=new THREE.Box3().setFromPoints(framed),c0=box.getCenter(new THREE.Vector3()),d=new THREE.Vector3();
- const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
- for(const p of framed){d.subVectors(p,c0);const k=[d.dot(right),d.dot(up),d.dot(dir)];for(let i=0;i<3;i++){lo[i]=Math.min(lo[i]!,k[i]!);hi[i]=Math.max(hi[i]!,k[i]!);}}
- const mid=(i:number)=>(lo[i]!+hi[i]!)/2,halfOf=(i:number)=>Math.max(1e-5,(hi[i]!-lo[i]!)/2);
- const centre=c0.clone().addScaledVector(right,mid(0)).addScaledVector(up,mid(1)).addScaledVector(dir,mid(2));
- return {box,centre,eyeRadius:side==="near"?radiusOf(framed).r:eyeRadius,vertices:framed.length,side,direction:dir,yawed,yawDeg,
-  half:{right:halfOf(0),up:halfOf(1),depth:halfOf(2)},fill:side==="near"?{...EYE_FRAME_FILL_NEAR}:{...EYE_FRAME_FILL_BOTH},pairSeparation,midZ};
+  let loRight=Infinity,hiRight=-Infinity,loUp=Infinity,hiUp=-Infinity,loDepth=Infinity,hiDepth=-Infinity;
+  for(const p of framed){d.subVectors(p,c0);const projectedRight=d.dot(right),projectedUp=d.dot(up),projectedDepth=d.dot(dir);loRight=Math.min(loRight,projectedRight);hiRight=Math.max(hiRight,projectedRight);loUp=Math.min(loUp,projectedUp);hiUp=Math.max(hiUp,projectedUp);loDepth=Math.min(loDepth,projectedDepth);hiDepth=Math.max(hiDepth,projectedDepth);}
+  const midRight=(loRight+hiRight)/2,midUp=(loUp+hiUp)/2,midDepth=(loDepth+hiDepth)/2;
+  const halfRight=Math.max(1e-5,(hiRight-loRight)/2),halfUp=Math.max(1e-5,(hiUp-loUp)/2),halfDepth=Math.max(1e-5,(hiDepth-loDepth)/2);
+  const centre=c0.addScaledVector(right,midRight).addScaledVector(up,midUp).addScaledVector(dir,midDepth);
+ return {box,centre,eyeRadius:side==="near"?nearBounds!.r:eyeRadius,vertices:framed.length,side,direction:dir,yawed,yawDeg,
+   half:{right:halfRight,up:halfUp,depth:halfDepth},fill:side==="near"?{...EYE_FRAME_FILL_NEAR}:{...EYE_FRAME_FILL_BOTH},pairSeparation,midZ};
 }
 const EYE_REGION=COAT_REGIONS.indexOf("eye");
 const eyeIndexCache=new WeakMap<ComposerCreature,number[]>();
@@ -391,7 +418,7 @@ export function composerVisibleEyeIndices(skin:Pick<ComposerCreature["skin"],"pa
  const part=new Set<number>();
  for(const p of skin.parts)if(p.part==="eyes")for(let t=p.firstTriangle*3;t<(p.firstTriangle+p.triangles)*3;t++)part.add(skin.index[t]!);
  let max=0;for(const i of part)max=Math.max(max,skin.gloss[i]!);
- let ids=max>0?[...part].filter(i=>skin.gloss[i]!>=.5*max):[...part];
+ const ids:number[]=[];if(max>0){for(const i of part)if(skin.gloss[i]!>=.5*max)ids.push(i);}else{for(const i of part)ids.push(i);}
  if(!ids.length)for(let i=0;i<skin.vertexCount;i++)if(skin.regions[i]===EYE_REGION)ids.push(i);
  return ids.sort((a,b)=>a-b);
 }
@@ -407,15 +434,19 @@ function eyeVertexIndices(c:ComposerCreature){
 
 export interface ComposerLab{
  readonly playing:boolean;readonly error:string|null;
+ readonly hasPreview:boolean;
+ readonly buildCancelled:boolean;
  /** True while a herd is still being built (one animal per frame). */
  readonly building:boolean;
  setPlaying(value:boolean):void;
  setActive(active:boolean):void;
  build(options:{skeleton:boolean;neutral:boolean}):void;
+ /** Retire a staged herd build while preserving the last committed preview. */
+ cancelBuild():void;
  disposeActors():void;
  update(time:number):void;
  syncTime(time:number):void;
- envelope():THREE.Box3;
+ envelope(target?:THREE.Box3):THREE.Box3;
  /** Rest-pose head bounds (creature.headBounds()) of the shown animals, translated by their offsets: the edited
   * side in compare mode, the first animal of a herd, otherwise the one animal. */
  headEnvelope():THREE.Box3;
@@ -431,7 +462,7 @@ export interface ComposerLab{
   * Review/diagnostic use (casts one ray per vertex). Null without an eye frame. */
  eyeView(camera:THREE.PerspectiveCamera):{heightFraction:number;widthFraction:number;visibleVertices:number;vertices:number;inside:boolean}|null;
  viewDirection():THREE.Vector3;
- state():Pick<CreatureLabState,"recipe"|"compareRecipe"|"composerSeed"|"motion"|"compare"|"view"|"herd">;
+ state():Pick<CreatureLabState,"recipe"|"compareRecipe"|"composerSeed"|"composerGenerator"|"motion"|"compare"|"view"|"herd">;
  text():{title:string;description:string;captionTitle:string;captionCopy:string;detail:string};
  metrics():string;
  /** Footer status line; `drawCalls` is the last frame's renderer count. */
@@ -444,14 +475,19 @@ export interface ComposerLab{
 export function createComposerLab(host:ComposerLabHost):ComposerLab{
  const init=host.initial;
  const presetSelect=$<HTMLSelectElement>("composer-preset"),seedInput=$<HTMLInputElement>("composer-seed"),compareBox=$<HTMLInputElement>("composer-compare"),target=$<HTMLSelectElement>("composer-edit-target");
+ const discardSeedDraftButton=$<HTMLButtonElement>("composer-discard-seed-draft");
  const motionSelect=$<HTMLSelectElement>("composer-motion"),timeInput=$<HTMLInputElement>("composer-time"),phaseInput=$<HTMLInputElement>("composer-phase"),viewSelect=$<HTMLSelectElement>("composer-view"),playButton=$<HTMLButtonElement>("composer-play");
  const herdSelect=$<HTMLSelectElement>("composer-herd"),focusSelect=$<HTMLSelectElement>("composer-focus");
  /** Full rebuilds of the actors (a diagnostic: re-rendering option text must never trigger one). */
  let builds=0,hintRenders=0;
- let error:string|null=host.inputError,issues:string[]=[...(init.mode==="composer"?host.notices??[]:[])],playing=false,actors:Actor[]=[];
- let herdTrack:HerdTrack|null=null,buildToken=0,building=false,herdTarget=1,buildStarted=0,buildFinished=0,provisional:{slots:THREE.Vector3[];box:THREE.Box3}|null=null;
+ let error:string|null=host.inputError,pendingInputError=host.inputError,issues:string[]=[...(init.mode==="composer"?host.notices??[]:[])],playing=false,actors:Actor[]=[],stagedActors:Actor[]=[];
+ const travels:number[]=[],envelopeActorBounds=new THREE.Box3(),textSizeScratch=new THREE.Vector3();
+ let herdTrack:HerdTrack|null=null,buildToken=0,buildFrame:number|undefined,building=false,buildCancelled=false,herdTarget=1,buildStarted=0,buildFinished=0,provisional:{slots:THREE.Vector3[];box:THREE.Box3}|null=null;
  /** Which generator 'New seed' repeats: the last random button used (wild hybrid by default). */
- let generator:"wild"|"plausible"="wild";
+ let generator:"wild"|"plausible"=init.composerGenerator??"wild";
+ const normalizeSeed=(seed:string)=>canonicalizeCreatureLabSeed(seed,"composer-1");
+ /** Seed committed by the last random action; typing does not change the recipe or its shared identity. */
+ let appliedSeed=normalizeSeed(init.composerSeed);
  /** Plausible species generated in this session (or recovered from a link's seed), by seed. */
  const plausible=new Map<string,{recipe:ComposerRecipe;archetype:ComposerArchetype}>();
  const recipes:Record<Side,ComposerRecipe>={first:composerPreset("dinosaur"),second:composerPreset("giraffe")};
@@ -463,7 +499,7 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
  if(init.mode==="composer"){decode(init.recipe,"first");if(init.compare)decode(init.compareRecipe,"second");}
  // A shared animal opens paused at its captured time; a fresh composer page starts walking.
  playing=!(init.mode==="composer"&&init.recipe);
- seedInput.value=init.composerSeed;compareBox.checked=init.mode==="composer"&&init.compare;viewSelect.value=init.view;
+ seedInput.value=appliedSeed;compareBox.checked=init.mode==="composer"&&init.compare;viewSelect.value=init.view;
  herdSelect.innerHTML=COMPOSER_HERD_SIZES.map(n=>`<option value="${n}">${HERD_LABEL[n]}</option>`).join("");
  herdSelect.value=String(init.mode==="composer"&&!compareBox.checked?init.herd:1);
 
@@ -478,7 +514,7 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
   if(isChoice(key))return `<label>${esc(FIELD[key])} <select id="${id}">${(COMPOSER_CHOICES[key] as readonly string[]).map(v=>`<option value="${v}">${esc(VALUE[`${key}:${v}`]??v)}</option>`).join("")}</select>${whyEl}</label>`;
   const [min,max,step]=COMPOSER_RANGES[key as ComposerNumberKey];
   return `<label class="composer-range">${esc(FIELD[key])} <output id="${id}-value"></output><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" aria-label="${esc(FIELD[key])}">${whyEl}</label>`;
- }).join("")}${g.extra??""}</fieldset>`).join("");
+ }).join("")}${g.extra??""}</fieldset>`).join("")+`<section aria-label="Built construction dimensions"><h2>Built construction dimensions</h2><p class="composer-hint">Structural lengths in metres, before animation; these are not the animal's animated bounds. Shape factors are dimensionless construction controls. Dimensions describe the last applied animal; draft slider values take effect here when the change is committed and the animal rebuilt.</p><p id="composer-built-dimensions" class="composer-hint"></p></section>`;
  const field=(key:Exclude<Key,"marks">)=>$<HTMLInputElement|HTMLSelectElement>(`composer-${key}`);
  const markBoxes=COAT_MARK_NAMES.map(name=>({name,el:$<HTMLInputElement>(`composer-mark-${name}`)}));
  const editing=():Side=>compareBox.checked&&target.value==="second"?"second":"first";
@@ -492,7 +528,7 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
  }
  // A shared plausible species keeps its name: its seed travels in the link.
  if(init.mode==="composer"&&init.recipe&&!error&&!composerPresetOf(recipes.first)){
-  try{const s=coherentComposerSpecies(init.composerSeed);if(composerSpeciesEqual(s.recipe,recipes.first)){plausible.set(init.composerSeed,{recipe:s.recipe,archetype:s.archetype});generator="plausible";}}catch{/* label only */}
+  try{const s=coherentComposerSpecies(appliedSeed);if(composerSpeciesEqual(s.recipe,recipes.first)){plausible.set(appliedSeed,{recipe:s.recipe,archetype:s.archetype});if(init.composerGenerator===undefined)generator="plausible";}}catch{/* label only */}
  }
  function individualPhrase(a:Actor){
   const t=a.creature.individual.traits,parts:string[]=[];
@@ -502,8 +538,8 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
   return parts;
  }
  function herdSummary(){
-  const n=actors.length,young=actors.filter(a=>a.creature.individual.traits.maturity<.75).length;
-  const female=actors.filter(a=>a.creature.individual.traits.sex==="female").length,male=actors.filter(a=>a.creature.individual.traits.sex==="male").length;
+  const n=actors.length;let young=0,female=0,male=0;
+   for(const a of actors){const traits=a.creature.individual.traits;if(traits.maturity<.75)young++;if(traits.sex==="female")female++;if(traits.sex==="male")male++;}
   return [`herd of ${building?`${n}/${herdTarget}`:n}`,young?`${young} young`:"",female?`${female} female`:"",male?`${male} male`:""].filter(Boolean).join(" · ");
  }
 
@@ -511,7 +547,17 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
   const r=recipes[editing()],id=composerPresetOf(r),h=herd();presetSelect.value=id??"custom";
   // The skin clamps a pattern finer than its mesh can draw (spots would break into triangles): say so, since
   // pattern scales above the limit then look the same. Read from the edited animal's built skin.
-  const coat=actors.find(a=>a.side===editing())?.creature.skin.coatScale;
+  const actor=actors.find(a=>a.side===editing()),coat=actor?.creature.skin.coatScale;
+  const dimensionsEl=$("composer-built-dimensions"),subject=compareBox.checked?(editing()==="first"?"First (left) animal":"Second (right) animal"):h>1?"First animal in herd":"Animal";
+  if(!actor)dimensionsEl.textContent=`${subject}: built construction dimensions unavailable.`;
+  else{
+   // Read the built actor, including individual scaling and rig fitting, without repeating construction formulas.
+   const graph=actor.creature.graph,d=graph.dims;
+   const dimensions:[string,number][]=[["Body length",d.bodyLength],["Neck length",d.neckLength],["Snout length",d.snoutLength],["Trunk length",d.trunkLength],["Tail length",d.tailLength],["Arm length",d.armLength],["Leg reach",d.legReach]];
+   if(graph.limbs.some(l=>l.kind==="leg"&&l.front))dimensions.push(["Front leg reach",d.frontLegReach]);
+   dimensions.push(["Wing semi-span (one side)",d.wingSemiSpan]);
+   dimensionsEl.textContent=`${subject}: ${dimensions.filter(([,value])=>Number.isFinite(value)&&value>0).map(([label,value])=>`${label} ${value.toFixed(3)} m`).join(" · ")}.`;
+  }
   const clampNote=(key:Key)=>{
    if(key!=="patternScale"||!coat||coat.effective>=coat.requested*(1-1e-6))return "";
    const limit=r.patternScale*coat.effective/coat.requested;
@@ -533,6 +579,7 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
   $("composer-edit-hint").textContent=compareBox.checked?`Part controls edit the ${editing()==="first"?"first (left)":"second (right)"} animal.`:"";
   playButton.textContent=playing?"Pause":"Play";
   const list=$("composer-issues");list.hidden=!issues.length;list.innerHTML=issues.length?`<b>This link was adjusted:</b><ul>${issues.slice(0,12).map(i=>`<li>${esc(i)}</li>`).join("")}</ul>`:"";
+  syncSeedStatus();
  }
  /** Rewrites option TEXT only (values, order and the selection are untouched; no event is dispatched). */
  function renderOptionText(el:HTMLSelectElement,r:ComposerRecipe,key:ComposerHintedKey){
@@ -549,13 +596,26 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
  for(const m of markBoxes)m.el.addEventListener("change",()=>{const side=editing(),bit=COAT_MARK_BITS[m.name];edit(side,{...recipes[side],marks:m.el.checked?recipes[side].marks|bit:recipes[side].marks&~bit});});
  $("composer-next-individual").onclick=()=>{const side=editing(),seed=recipes[side].individualSeed;edit(side,{...recipes[side],individualSeed:seed>=9999?1:seed+1});};
  presetSelect.onchange=()=>{if(isComposerPresetId(presetSelect.value))edit(editing(),composerPreset(presetSelect.value));};
- const seedValue=()=>seedInput.value.trim().slice(0,160)||"composer-1";
- const wild=()=>{generator="wild";edit(editing(),randomComposerRecipe(seedInput.value));};
- const plausibleSpecies=()=>{generator="plausible";const s=coherentComposerSpecies(seedInput.value);plausible.set(seedInput.value,{recipe:s.recipe,archetype:s.archetype});edit(editing(),s.recipe);};
- $("composer-randomize").onclick=()=>{seedInput.value=seedValue();wild();};
- $("composer-random-species").onclick=()=>{seedInput.value=seedValue();plausibleSpecies();};
- $("composer-next-seed").onclick=()=>{seedInput.value=nextSeed(seedInput.value.trim()||"composer-1");if(generator==="plausible")plausibleSpecies();else wild();};
- seedInput.onkeydown=e=>{if(e.key==="Enter")(generator==="plausible"?$("composer-random-species"):$("composer-randomize")).click();};
+ const seedPending=()=>normalizeSeed(seedInput.value)!==appliedSeed;
+ function syncSeedStatus(){
+  const literalDraft=seedInput.value!==appliedSeed,pending=seedPending();
+  discardSeedDraftButton.disabled=!literalDraft;
+  $("composer-seed-status").textContent=pending
+   ?`Unapplied seed. Share links and JSON export still use ${appliedSeed}. Choose a random generator or press Enter to apply the draft.`
+   :literalDraft
+    ?`Seed text differs but normalizes to applied seed ${appliedSeed}. It will generate the same animal; share links and JSON export still use the applied seed. Discard restores its exact text.`
+    :`Applied random seed: ${appliedSeed}. Editing this field takes effect when you generate an animal.`;
+ }
+ const commitSeed=(seed:string)=>{appliedSeed=seed;seedInput.value=seed;syncSeedStatus();};
+ const wild=()=>{const seed=normalizeSeed(seedInput.value),recipe=randomComposerRecipe(seed);generator="wild";commitSeed(seed);edit(editing(),recipe);};
+ const plausibleSpecies=()=>{const seed=normalizeSeed(seedInput.value),s=coherentComposerSpecies(seed);generator="plausible";commitSeed(seed);plausible.set(seed,{recipe:s.recipe,archetype:s.archetype});edit(editing(),s.recipe);};
+ $("composer-randomize").onclick=wild;
+ $("composer-random-species").onclick=plausibleSpecies;
+ $("composer-next-seed").onclick=()=>{seedInput.value=nextSeed(seedInput.value);if(generator==="plausible")plausibleSpecies();else wild();};
+ seedInput.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing&&!e.repeat)(generator==="plausible"?$("composer-random-species"):$("composer-randomize")).click();};
+ seedInput.oninput=syncSeedStatus;
+ discardSeedDraftButton.onclick=()=>{if(seedInput.value===appliedSeed)return;seedInput.value=appliedSeed;syncSeedStatus();seedInput.focus({preventScroll:true});};
+ syncSeedStatus();
  compareBox.onchange=()=>{
   if(compareBox.checked){const id=composerPresetOf(recipes.first),next=ANIMAL_PRESETS[(ANIMAL_PRESETS.indexOf(id as ComposerPresetId)+1)%ANIMAL_PRESETS.length]!;
    if(composerRecipesEqual(recipes.first,recipes.second))recipes.second=composerPreset(id===null?"giraffe":next);
@@ -564,19 +624,41 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
   host.rebuild();
  };
  herdSelect.onchange=()=>{issues=issues.filter(i=>!/^Herd size/.test(i));host.rebuild();};
- target.onchange=showControls;
+ target.onchange=()=>{showControls();if(focus()!=="body")host.fit();};
  motionSelect.onchange=()=>host.rebuild();
- viewSelect.onchange=()=>{arrange();host.fit();};
+ viewSelect.onchange=()=>{host.retireShare();arrange();host.fit();};
  $("composer-frame").onclick=()=>host.fit();
  focusSelect.onchange=()=>host.fit();
- const setPlaying=(value:boolean)=>{playing=value;playButton.textContent=playing?"Pause":"Play";};
+ const setPlaying=(value:boolean)=>{if(value)host.retireShare();playing=value;playButton.textContent=playing?"Pause":"Play";};
  playButton.onclick=()=>setPlaying(!playing);
- const seek=(time:number)=>{setPlaying(false);host.setTime(Math.max(0,Math.min(120,time)));host.refresh();};
+ const seek=(time:number)=>{host.retireShare();setPlaying(false);host.setTime(Math.max(0,Math.min(120,time)));host.refresh();};
  timeInput.oninput=()=>{const v=Number(timeInput.value);if(timeInput.value.trim()&&Number.isFinite(v))seek(v);};
- phaseInput.oninput=()=>{const period=actors[0]?.creature.graph.locomotion.period??1,time=host.getTime(),start=Math.floor(time/period)*period;seek(Math.min(120,start+Number(phaseInput.value)*period));};
+ timeInput.onblur=()=>{timeInput.value=host.getTime().toFixed(2);};
+ const phaseScrubber=createComposerPhaseScrubber({getTime:()=>host.getTime(),getPeriod:()=>actors[0]?.creature.graph.locomotion.period??1,seek});
+ phaseInput.onpointerdown=e=>{phaseScrubber.begin();if(e.isTrusted)phaseInput.setPointerCapture(e.pointerId);};
+ phaseInput.onpointerup=phaseScrubber.end;
+ phaseInput.onpointercancel=phaseScrubber.end;
+ phaseInput.onlostpointercapture=phaseScrubber.end;
+ const phaseKey=(key:string)=>PHASE_KEYS.includes(key);
+ phaseInput.onkeydown=e=>{if(phaseKey(e.key))phaseScrubber.begin();};
+ phaseInput.onkeyup=e=>{if(phaseKey(e.key))phaseScrubber.end();};
+ phaseInput.onblur=phaseScrubber.end;
+ // No change handler: some range interactions emit change between input events.
+ // Synthetic input-only sequences lazily take the same stable snapshot.
+ phaseInput.oninput=()=>phaseScrubber.input(Number(phaseInput.value));
 
  const motion=()=>(COMPOSER_MOTIONS as readonly string[]).includes(motionSelect.value)?motionSelect.value as ComposerMotion:"walk";
- function disposeActors(){buildToken++;building=false;provisional=null;for(const a of actors){a.creature.dispose();a.track?.dispose();}actors=[];herdTrack?.dispose();herdTrack=null;}
+ function disposeActorSet(list:Actor[]){for(const a of list){a.creature.group.removeFromParent();a.track?.group.removeFromParent();a.creature.dispose();a.track?.dispose();}}
+ function discardStagedActors(){disposeActorSet(stagedActors);stagedActors=[];}
+ function stageActor(actor:Actor){actor.creature.group.visible=false;if(actor.track)actor.track.group.visible=false;}
+ function commitActors(next:Actor[],nextHerdTrack:HerdTrack|null=null){
+  const previous=actors,previousTrack=herdTrack;actors=next;stagedActors=[];herdTrack=nextHerdTrack;provisional=null;building=false;buildCancelled=false;
+  for(const a of actors){a.creature.group.visible=true;if(a.track)a.track.group.visible=true;}
+  if(herdTrack)host.group.add(herdTrack.lines);
+  disposeActorSet(previous);previousTrack?.dispose();update(host.getTime());renderConstraints();showControls();
+ }
+ function cancelScheduledBuildFrame(){if(buildFrame===undefined)return;const frame=buildFrame;buildFrame=undefined;try{cancelAnimationFrame(frame);}catch{/* The build token still rejects a callback that was already queued. */}}
+ function disposeActors(){buildToken++;cancelScheduledBuildFrame();building=false;buildCancelled=false;provisional=null;discardStagedActors();disposeActorSet(actors);actors=[];herdTrack?.dispose();herdTrack=null;}
  /** Local bounds over a full motion cycle so framing does not crop wings, tails or swinging feet. */
  function sampleEnvelope(creature:ComposerCreature){
   const box=new THREE.Box3(),m=motion(),span=m==="neutral"?0:Math.max(creature.graph.locomotion.period,4.8);
@@ -585,61 +667,79 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
   return box;
  }
  function makeActor(side:Side,index:number,recipe:ComposerRecipe,options:{skeleton:boolean;neutral:boolean},track:boolean):Actor{
-  const creature=createComposerCreature(recipe),envelope=sampleEnvelope(creature);
-  creature.setSkeletonVisible(options.skeleton);creature.setNeutral(options.neutral);
-  const actor:Actor={side,index,recipe,creature,offset:new THREE.Vector3(),envelope,track:track?makeTrack(envelope):null,skinDigest:digest(creature.skin.positions),colorDigest:digest(creature.skin.colors)};
-  if(actor.track)host.group.add(actor.track.group);host.group.add(creature.group);
-  return actor;
+  const creature=createComposerCreature(recipe);let groundTrack:Track|null=null;
+  try{
+   const envelope=sampleEnvelope(creature);
+   creature.setSkeletonVisible(options.skeleton);creature.setNeutral(options.neutral);
+   if(track)groundTrack=makeTrack(envelope);
+   const actor:Actor={side,index,recipe,creature,offset:new THREE.Vector3(),envelope,track:groundTrack,skinDigest:digest(creature.skin.positions),colorDigest:digest(creature.skin.colors)};
+   if(actor.track)host.group.add(actor.track.group);host.group.add(creature.group);
+   return actor;
+  }catch(error){
+   try{groundTrack?.dispose();}catch{}
+   try{creature.dispose();}catch{}
+   throw error;
+  }
  }
+ const placementCenter=new THREE.Vector3();
  function place(a:Actor,slot:THREE.Vector3){
-  const c=a.envelope.getCenter(new THREE.Vector3());a.offset.set(slot.x-c.x,0,slot.z-c.z);a.creature.group.position.copy(a.offset);a.track?.group.position.copy(a.offset);
+  const c=a.envelope.getCenter(placementCenter);a.offset.set(slot.x-c.x,0,slot.z-c.z);a.creature.group.position.copy(a.offset);a.track?.group.position.copy(a.offset);
  }
- function arrange(){
-  if(actors.length>1&&!compareBox.checked){arrangeHerd();return;}
-  if(actors.length!==2)return;
-  const direction=viewDirection(viewSelect.value as View),right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),direction).normalize(),depth=direction.clone().setY(0).normalize();
-  const widths=actors.map(a=>{const s=a.envelope.getSize(new THREE.Vector3());return Math.abs(right.x)*s.x+Math.abs(right.z)*s.z;});
+ function arrange(targetActors:Actor[]=actors){
+  if(targetActors.length>1&&!compareBox.checked){arrangeHerd(targetActors);return;}
+  if(targetActors.length!==2)return;
+  const direction=viewDirection(viewSelect.value as View),right=new THREE.Vector3().crossVectors(COMPOSER_UP,direction).normalize(),depth=direction.clone().setY(0).normalize(),boundsScratch=new THREE.Vector3();
+  const widths=targetActors.map(a=>{const s=a.envelope.getSize(boundsScratch);return Math.abs(right.x)*s.x+Math.abs(right.z)*s.z;});
   const gap=Math.max(.25,.15*Math.max(...widths)),centres=[-(widths[1]!+gap)/2,(widths[0]!+gap)/2];
-  actors.forEach((a,i)=>{const c=a.envelope.getCenter(new THREE.Vector3());a.offset.set(0,0,0).addScaledVector(right,centres[i]!-c.dot(right)).addScaledVector(depth,-c.dot(depth));a.offset.y=0;a.creature.group.position.copy(a.offset);a.track?.group.position.copy(a.offset);});
+  targetActors.forEach((a,i)=>{const c=a.envelope.getCenter(boundsScratch);a.offset.set(0,0,0).addScaledVector(right,centres[i]!-c.dot(right)).addScaledVector(depth,-c.dot(depth));a.offset.y=0;a.creature.group.position.copy(a.offset);a.track?.group.position.copy(a.offset);});
  }
  /** Final herd layout from the exact largest envelope and effective body length. */
- function arrangeHerd(){
-  const size=new THREE.Vector3();for(const a of actors)size.max(a.envelope.getSize(new THREE.Vector3()));
-  const length=Math.max(...actors.map(a=>a.creature.individual.effectiveRecipe.bodyLength));
-  herdSlots(actors.length,length,size).forEach((slot,i)=>place(actors[i]!,slot));
+ function arrangeHerd(targetActors:Actor[]=actors){
+  const size=new THREE.Vector3(),scratch=new THREE.Vector3();let length=-Infinity;
+  for(const a of targetActors){size.max(a.envelope.getSize(scratch));length=Math.max(length,a.creature.individual.effectiveRecipe.bodyLength);}
+  herdSlots(targetActors.length,length,size).forEach((slot,i)=>place(targetActors[i]!,slot));
  }
- function finishHerd(){
-  building=false;provisional=null;arrangeHerd();
-  herdTrack=makeHerdTrack(actors);host.group.add(herdTrack.lines);
-  buildFinished=performance.now();renderConstraints();showControls();update(host.getTime());host.progress(true);
+ function finishHerd(nextActors:Actor[]){
+  arrangeHerd(nextActors);
+  const nextTrack=makeHerdTrack(nextActors);commitActors(nextActors,nextTrack);
+  buildFinished=performance.now();host.progress(true);
  }
  function build(options:{skeleton:boolean;neutral:boolean}){
-  disposeActors();builds++;
-  if(error)throw new Error(error);
+  if(pendingInputError){error=pendingInputError;pendingInputError=null;host.progress(true);return;}
+  buildToken++;cancelScheduledBuildFrame();building=false;buildCancelled=false;provisional=null;discardStagedActors();error=null;builds++;
   const token=buildToken;buildStarted=performance.now();buildFinished=0;herdTarget=herd();
   const sides:Side[]=compareBox.checked?["first","second"]:["first"];
   try{
    if(herdTarget>1){
-    const members=composerHerdRecipes(recipes.first,herdTarget),first=makeActor("first",0,members[0]!,options,false);actors.push(first);
+    const members=composerHerdRecipes(recipes.first,herdTarget),first=makeActor("first",0,members[0]!,options,false);stageActor(first);stagedActors.push(first);
     // Provisional slots from the first animal (adults vary about 5%, young are smaller), so the camera frames the whole herd at once.
     const size=first.envelope.getSize(new THREE.Vector3()).multiplyScalar(1.12),slots=herdSlots(herdTarget,first.creature.individual.effectiveRecipe.bodyLength*1.12,size);
-    const box=new THREE.Box3();for(const s of slots)box.union(new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(s.x,size.y/2,s.z),size));
+    const box=new THREE.Box3(),slotBox=new THREE.Box3(),slotCenter=new THREE.Vector3();for(const s of slots){slotBox.setFromCenterAndSize(slotCenter.set(s.x,size.y/2,s.z),size);box.union(slotBox);}
     provisional={slots,box};place(first,slots[0]!);building=true;
-    const next=(i:number)=>requestAnimationFrame(()=>{
+    const next=(i:number)=>{buildFrame=requestAnimationFrame(()=>{
+      buildFrame=undefined;
      if(token!==buildToken)return;
-     try{const a=makeActor("first",i,members[i]!,options,false);if(token!==buildToken){a.creature.dispose();return;}actors.push(a);place(a,provisional!.slots[i]!);}
-     catch(e){disposeActors();error=e instanceof Error?e.message:String(e);host.rebuild();return;}
-     if(i+1<members.length){host.progress(false);next(i+1);}else finishHerd();
-    });
+       try{const a=makeActor("first",i,members[i]!,options,false);if(token!==buildToken){a.creature.dispose();return;}stageActor(a);stagedActors.push(a);place(a,provisional!.slots[i]!);if(i+1<members.length){host.progress(false);next(i+1);}else finishHerd(stagedActors);}
+     catch(e){runIfComposerBuildCurrent(token,buildToken,()=>{discardStagedActors();building=false;provisional=null;error=e instanceof Error?e.message:String(e);host.progress(true);});return;}
+     });};
     next(1);
-   }else for(const side of sides)actors.push(makeActor(side,0,recipes[side],options,true));
-  }catch(e){disposeActors();throw e;}
-  arrange();update(host.getTime());showControls();renderConstraints();syncTime(host.getTime());
-  if(herdTarget===1)buildFinished=performance.now();
+    syncTime(host.getTime());return;
+   }
+   const nextActors:Actor[]=[];
+   try{for(const side of sides){const actor=makeActor(side,0,recipes[side],options,true);stageActor(actor);nextActors.push(actor);}arrange(nextActors);commitActors(nextActors);}
+   catch(e){disposeActorSet(nextActors);error=e instanceof Error?e.message:String(e);if(!actors.length)throw e;host.progress(true);return;}
+   syncTime(host.getTime());buildFinished=performance.now();
+  }catch(e){discardStagedActors();building=false;provisional=null;error=e instanceof Error?e.message:String(e);if(!actors.length)throw e;host.progress(true);}
+ }
+ function cancelBuild(){
+  if(!building)return;
+  buildToken++;cancelScheduledBuildFrame();discardStagedActors();building=false;provisional=null;buildCancelled=true;
+  host.progress(true);
  }
  function update(time:number){
-  const travels:number[]=[];
-  for(const a of actors){const pose=a.creature.update(motion(),time);travels.push(pose.travel);if(a.track){const s=a.track.spacing;a.track.cross.position.x=-(((pose.travel%s)+s)%s);}}
+  travels.length=0;
+  const selectedMotion=actors.length?motion():"walk";
+  for(const a of actors){const pose=a.creature.update(selectedMotion,time);travels.push(pose.travel);if(a.track){const s=a.track.spacing;a.track.cross.position.x=-(((pose.travel%s)+s)%s);}}
   herdTrack?.update(travels);
  }
  function syncTime(time:number){
@@ -662,106 +762,115 @@ export function createComposerLab(host:ComposerLabHost):ComposerLab{
    return `${title?`<b>${esc(title)}</b>`:""}${fit}<div class="composer-individual"><b>This individual</b>${deltaList(a)}</div>`;}).join("");
   $("composer-constraints").innerHTML=out;
  }
- function envelope(){
-  if(building&&provisional)return provisional.box.clone();
-  const box=new THREE.Box3();for(const a of actors)box.union(a.envelope.clone().translate(a.offset));return box;
+ function envelope(target:THREE.Box3=new THREE.Box3()){
+  if(building&&provisional&&!actors.length)return target.copy(provisional.box);
+  target.makeEmpty();for(const a of actors)target.union(envelopeActorBounds.copy(a.envelope).translate(a.offset));return target;
  }
  function headEnvelope(){
-  const shown=compareBox.checked?actors.filter(a=>a.side===editing()):actors.slice(0,1);
-  const box=new THREE.Box3();for(const a of shown)box.union(a.creature.headBounds().translate(a.offset));return box;
+  const comparison=compareBox.checked,side=comparison?editing():null,box=new THREE.Box3();
+  for(let i=0;i<actors.length;i++){const a=actors[i]!;if(comparison?a.side!==side:i!==0)continue;box.union(a.creature.headBounds().translate(a.offset));}
+  return box;
  }
  const focus=():ComposerFocus=>focusSelect.value==="head"?"head":focusSelect.value==="eyes"?"eyes":"body";
  const shownActor=()=>compareBox.checked?actors.find(x=>x.side===editing()):actors[0];
  // posed visible-eye vertices, reused between calls (the frame is refit every frame while the eye close-up follows)
- let eyePool:THREE.Vector3[]=[];
+ let eyePool:THREE.Vector3[]=[],eyePointActive:THREE.Vector3[]=[];
+ let eyeRestZ:number[]=[];
  function eyePoints(a:Actor){
-  const ids=eyeVertexIndices(a.creature);if(!ids.length)return [];
+  const ids=eyeVertexIndices(a.creature);eyePointActive.length=ids.length;if(!ids.length)return eyePointActive;
   const mesh=a.creature.mesh;a.creature.group.updateMatrixWorld(true);
   while(eyePool.length<ids.length)eyePool.push(new THREE.Vector3());
-  return ids.map((i,k)=>mesh.localToWorld(mesh.getVertexPosition(i,eyePool[k]!)));
+  for(let k=0;k<ids.length;k++)eyePointActive[k]=mesh.getVertexPosition(ids[k]!,eyePool[k]!).applyMatrix4(mesh.matrixWorld);
+  return eyePointActive;
  }
  function eyeFrame():ComposerEyeFrame|null{
   const a=shownActor();if(!a)return null;
   const points=eyePoints(a);if(!points.length)return null;
   // near/far about the posed HEAD's midline (a swaying head leaves the animal's offset midline)
-  const pos=a.creature.skin.positions,midZ=composerEyeMidlineZ(points,eyeVertexIndices(a.creature).map(i=>pos[i*3+2]!));
+  const ids=eyeVertexIndices(a.creature),pos=a.creature.skin.positions;eyeRestZ.length=ids.length;
+  for(let k=0;k<ids.length;k++)eyeRestZ[k]=pos[ids[k]!*3+2]!;
+  const midZ=composerEyeMidlineZ(points,eyeRestZ);
   return composerEyeFrameOf(points,midZ,viewDirection(viewSelect.value as View),eyeGazeOf(a.creature));
  }
  function eyeView(camera:THREE.PerspectiveCamera){
   const a=shownActor(),frame=eyeFrame();if(!a||!frame)return null;
   // the framed vertices again (the frame keeps only the count): near side or all, as composerEyeFrameOf chose
-  const all=eyePoints(a).map(p=>p.clone()),sgn=viewDirection(viewSelect.value as View).z<0?-1:1;
+  const all=eyePoints(a),sgn=viewDirection(viewSelect.value as View).z<0?-1:1;
   const framed=frame.side==="near"?all.filter(p=>(p.z-frame.midZ)*sgn>0):all;
   camera.updateMatrixWorld();
   // the posed animal as a static triangle soup (only triangles in front of the eye and inside the view can occlude it)
   const mesh=a.creature.mesh,skin=a.creature.skin,cam=camera.getWorldPosition(new THREE.Vector3()),far=cam.distanceTo(frame.centre)+4*frame.eyeRadius;
-  const posed=new Float32Array(skin.vertexCount*3),v=new THREE.Vector3();
-  for(let i=0;i<skin.vertexCount;i++){mesh.localToWorld(mesh.getVertexPosition(i,v));posed[i*3]=v.x;posed[i*3+1]=v.y;posed[i*3+2]=v.z;}
-  const keep:number[]=[],P=(i:number)=>v.set(posed[i*3]!,posed[i*3+1]!,posed[i*3+2]!);
+  const posed=new Float32Array(skin.vertexCount*3),v=new THREE.Vector3(),projection=new THREE.Vector3();
+  mesh.updateWorldMatrix(true,false);
+  for(let i=0;i<skin.vertexCount;i++){mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld);posed[i*3]=v.x;posed[i*3+1]=v.y;posed[i*3+2]=v.z;}
+  const keep:number[]=[],vertexFlags=new Uint8Array(skin.vertexCount),P=(i:number)=>v.set(posed[i*3]!,posed[i*3+1]!,posed[i*3+2]!);
   for(let t=0;t<skin.index.length;t+=3){let inView=false,close=false;
-   for(let k=0;k<3;k++){const p=P(skin.index[t+k]!);if(p.distanceTo(cam)<far)close=true;const n=p.clone().project(camera);if(Math.abs(n.x)<1.1&&Math.abs(n.y)<1.1&&n.z<1)inView=true;}
+   for(let k=0;k<3;k++){const vertex=skin.index[t+k]!;let flags=vertexFlags[vertex]!;if(!(flags&1)){const p=P(vertex);flags=1;if(p.distanceTo(cam)<far)flags|=2;const n=projection.copy(p).project(camera);if(Math.abs(n.x)<1.1&&Math.abs(n.y)<1.1&&n.z<1)flags|=4;vertexFlags[vertex]=flags;}if(flags&2)close=true;if(flags&4)inView=true;if(close&&inView)break;}
    if(inView&&close)keep.push(t);}
-  const ray=new THREE.Ray(),hit=new THREE.Vector3(),eps=.02*frame.eyeRadius;
-  const corner=(i:number)=>new THREE.Vector3(posed[i*3]!,posed[i*3+1]!,posed[i*3+2]!);
+  const ray=new THREE.Ray(),hit=new THREE.Vector3(),direction=new THREE.Vector3(),eps=.02*frame.eyeRadius;
+  const corners:Array<THREE.Vector3|undefined>=new Array(skin.vertexCount),corner=(i:number)=>corners[i]??(corners[i]=new THREE.Vector3(posed[i*3]!,posed[i*3+1]!,posed[i*3+2]!));
   const tris=keep.map(t=>[corner(skin.index[t]!),corner(skin.index[t+1]!),corner(skin.index[t+2]!)] as const);
   let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,visible=0,inside=true;
   for(const p of framed){
-   const n=p.clone().project(camera);if(Math.abs(n.x)>1.001||Math.abs(n.y)>1.001)inside=false;
-   const dist=cam.distanceTo(p);ray.set(cam,p.clone().sub(cam).normalize());
+   const n=projection.copy(p).project(camera);if(!Number.isFinite(n.x)||!Number.isFinite(n.y)||!Number.isFinite(n.z)||Math.abs(n.x)>1.001||Math.abs(n.y)>1.001||Math.abs(n.z)>1.001)inside=false;
+   const dist=cam.distanceTo(p),occlusionDistance=dist-eps;ray.set(cam,direction.copy(p).sub(cam).normalize());
    let blocked=false;
-   for(const [A,B,C] of tris){if(ray.intersectTriangle(A,B,C,false,hit)&&cam.distanceTo(hit)<dist-eps){blocked=true;break;}}
+   for(const [A,B,C] of tris){if(ray.intersectTriangle(A,B,C,false,hit)&&cam.distanceTo(hit)<occlusionDistance){blocked=true;break;}}
    if(blocked)continue;
    visible++;x0=Math.min(x0,n.x);x1=Math.max(x1,n.x);y0=Math.min(y0,n.y);y1=Math.max(y1,n.y);
   }
   return {heightFraction:visible?(y1-y0)/2:0,widthFraction:visible?(x1-x0)/2:0,visibleVertices:visible,vertices:framed.length,inside};
  }
  const v3=(v:THREE.Vector3)=>v.toArray();
- const totals=()=>actors.reduce((t,a)=>{const d=a.creature.details();return {vertices:t.vertices+d.vertices,triangles:t.triangles+d.triangles,buildMs:t.buildMs+d.buildMs,maxBuildMs:Math.max(t.maxBuildMs,d.buildMs)};},{vertices:0,triangles:0,buildMs:0,maxBuildMs:0});
+ const totals=()=>{const total={vertices:0,triangles:0,buildMs:0,maxBuildMs:0};for(const a of actors){const d=a.creature.details();total.vertices+=d.vertices;total.triangles+=d.triangles;total.buildMs+=d.buildMs;total.maxBuildMs=Math.max(total.maxBuildMs,d.buildMs);}return total;};
  const thousands=(n:number)=>n.toLocaleString("en-GB");
  return {
-  get playing(){return playing;},get error(){return error;},get building(){return building;},
-  setPlaying,
+  get playing(){return playing;},get error(){return error;},get hasPreview(){return actors.length>0;},get building(){return building;},get buildCancelled(){return buildCancelled;},
+   setPlaying,
   setActive(active){$("composer-controls").hidden=!active;if(active)showControls();},
-  build,disposeActors,update,syncTime,envelope,headEnvelope,focus,eyeFrame,eyeView,
+   build,cancelBuild,disposeActors,update,syncTime,envelope,headEnvelope,focus,eyeFrame,eyeView,
   viewDirection:()=>viewDirection(viewSelect.value as View),
-  state:()=>({recipe:encodeComposerRecipe(recipes.first),compareRecipe:compareBox.checked?encodeComposerRecipe(recipes.second):"",composerSeed:seedValue(),motion:motion(),compare:compareBox.checked,view:viewSelect.value as View,herd:herd()}),
+  state:()=>({recipe:encodeComposerRecipe(recipes.first),compareRecipe:compareBox.checked?encodeComposerRecipe(recipes.second):"",composerSeed:appliedSeed,composerGenerator:generator,motion:motion(),compare:compareBox.checked,view:viewSelect.value as View,herd:herd()}),
   text(){
    const cmp=compareBox.checked,herdView=herd()>1&&!cmp;
+   const herdCaption=herdView?herdSummary():"";
    const caption=(a:Actor|undefined,r:ComposerRecipe)=>[speciesLabel(r),...(a?individualPhrase(a):[])].join(" · ");
    const firstActor=actors.find(a=>a.side==="first"),secondActor=actors.find(a=>a.side==="second");
-   const detail=herdView?(()=>{const t=totals(),size=envelope().getSize(new THREE.Vector3());
-    return `<div><b>${esc(speciesLabel(recipes.first))}</b><br>${esc(herdSummary())}<br>Herd spread ${size.x.toFixed(1)} × ${size.z.toFixed(1)} m · ${thousands(t.triangles)} triangles (desktop preview)</div>`;})():
-    actors.map(a=>{const d=a.creature.details(),s=d.structure,size=a.envelope.getSize(new THREE.Vector3());
+   const detail=herdView?(()=>{const t=totals(),size=envelope().getSize(textSizeScratch);
+    return `<div><b>${esc(speciesLabel(recipes.first))}</b><br>${esc(herdCaption)}<br>Herd spread ${size.x.toFixed(1)} × ${size.z.toFixed(1)} m · ${thousands(t.triangles)} triangles (desktop preview)</div>`;})():
+    actors.map(a=>{const d=a.creature.details(),s=d.structure,size=a.envelope.getSize(textSizeScratch);
     const limbs=[s.legs?`${s.legs} legs`:"no legs",s.arms?`${s.arms} arms`:"",s.wings?`${s.wings} wings`:"",s.trunkBones?"trunk":"",s.tailBones?"tail":""].filter(Boolean).join(" · ");
     return `<div><b>${cmp?(a.side==="first"?"First (left): ":"Second (right): "):""}${esc(caption(a,a.recipe))}</b><br>${esc(VALUE[`layout:${s.layout}`]??s.layout)} · ${esc(limbs)}<br>${size.x.toFixed(2)} m long · ${size.y.toFixed(2)} m tall · ${s.bones} joints</div>`;}).join("");
    return {title:"Modular creature composer",
     description:"Build a creature from independent parts: start from an animal, swap body layout, face (a trunk is the Proboscis face), eyes, headgear, neck, legs, feet, arms, tail, shell or wings, set its coat, then step through individuals or show a herd. Random plausible species follow real body plans; wild hybrids mix anything.",
-    captionTitle:cmp?`${caption(firstActor,recipes.first)} | ${caption(secondActor,recipes.second)}`:herdView?`${speciesLabel(recipes.first)} · ${herdSummary()}`:caption(firstActor,recipes.first),
+    captionTitle:cmp?`${caption(firstActor,recipes.first)} | ${caption(secondActor,recipes.second)}`:herdView?`${speciesLabel(recipes.first)} · ${herdCaption}`:caption(firstActor,recipes.first),
     captionCopy:cmp?"Left: first animal. Right: second animal. Same metre scale, light and pose time. Each ground track scrolls with its own walk.":herdView?"Individuals of one species at true metre scale, sharing light and clock; each walks with its own gait and scrolls its own ground track. Desktop preview, not a headset scene.":"Experimental procedural shapes at true metre scale. The animal stays centred while the ground track scrolls under its feet.",
     detail};
   },
   metrics(){
    if(actors.length>1&&!compareBox.checked){const t=totals();
     return `<div><b>Herd</b> ${actors.length}${building?`/${herdTarget} (building)`:""} animals · ${thousands(t.vertices)} vertices · ${thousands(t.triangles)} triangles · built in ${t.buildMs.toFixed(0)} ms (slowest animal ${t.maxBuildMs.toFixed(0)} ms${buildFinished?`, ${(buildFinished-buildStarted).toFixed(0)} ms wall clock at one animal per frame`:""})</div>`;}
-   return actors.map(a=>{const d=a.creature.details(),p=a.creature.lastPose;const label=actors.length>1?(a.side==="first"?"First":"Second"):"Animal";
-    return `<div><b>${label}</b> ${d.vertices} vertices · ${d.triangles} triangles · ${d.bones} joints · built in ${d.buildMs.toFixed(0)} ms</div><div><b>${label} contacts</b> ${p?`${p.contacts.filter(c=>c.stance).length}/${p.contacts.length} feet planted · reach error ${(p.diagnostics.maxReachError*1000).toFixed(2)} mm`:"–"}</div>`;}).join("");
+   return actors.map(a=>{const d=a.creature.details(),p=a.creature.lastPose;const label=actors.length>1?(a.side==="first"?"First":"Second"):"Animal";let planted=0;if(p)for(const contact of p.contacts)if(contact.stance)planted++;
+    return `<div><b>${label}</b> ${d.vertices} vertices · ${d.triangles} triangles · ${d.bones} joints · built in ${d.buildMs.toFixed(0)} ms</div><div><b>${label} contacts</b> ${p?`${planted}/${p.contacts.length} feet planted · reach error ${(p.diagnostics.maxReachError*1000).toFixed(2)} mm`:"–"}</div>`;}).join("");
   },
   status(drawCalls){
    const base=`Modular composer (experimental) | ${compareBox.checked?"2 animals":herdTarget>1?`herd of ${herdTarget}`:"1 animal"}`;
-   if(building)return `${base} | Building ${actors.length}/${herdTarget}…`;
+   if(error)return `${base} | Build failed; ${actors.length?"previous preview retained":"no preview available"}: ${error}`;
+   if(building)return `${base} | Building ${stagedActors.length}/${herdTarget}…`;
+   if(buildCancelled)return `${base} | Build cancelled while leaving the page; ${actors.length?"previous preview retained":"no preview available"}`;
    if(herdTarget<=1||compareBox.checked)return base;
    const t=totals();return `${base} | ${thousands(t.triangles)} triangles · ${thousands(t.vertices)} vertices${drawCalls?` · ${drawCalls} draw calls`:""} | desktop preview`;
   },
-  shadowCasters:()=>actors.filter(a=>a.creature.mesh.castShadow&&a.creature.group.visible).length,
+  shadowCasters(){let count=0;for(const a of actors)if(a.creature.mesh.castShadow&&a.creature.group.visible)count++;return count;},
   details(){
    // the eye frame only in the eye close-up (it skins every visible-eye vertex)
    const box=envelope(),head=headEnvelope(),t=totals(),eye=focus()==="eyes"?eyeFrame():null;
    return {version:"creature-lab-composer-6",error,focus:focus(),builds,hintRenders,headEnvelope:head.isEmpty()?null:{min:v3(head.min),max:v3(head.max)},
-    eyeFrame:eye?{min:v3(eye.box.min),max:v3(eye.box.max),centre:v3(eye.centre),eyeRadius:eye.eyeRadius,vertices:eye.vertices,side:eye.side,direction:v3(eye.direction),yawed:eye.yawed,yawDeg:eye.yawDeg,half:{...eye.half},fill:{...eye.fill},pairSeparation:eye.pairSeparation,midZ:eye.midZ}:null,issues:[...issues],playing,motion:motion(),time:host.getTime(),view:viewSelect.value,compare:compareBox.checked,editTarget:editing(),seed:seedInput.value,
-    herd:herd(),building,herdBuilt:actors.length,generator,species:speciesLabel(recipes.first),
+    eyeFrame:eye?{min:v3(eye.box.min),max:v3(eye.box.max),centre:v3(eye.centre),eyeRadius:eye.eyeRadius,vertices:eye.vertices,side:eye.side,direction:v3(eye.direction),yawed:eye.yawed,yawDeg:eye.yawDeg,half:{...eye.half},fill:{...eye.fill},pairSeparation:eye.pairSeparation,midZ:eye.midZ}:null,issues:[...issues],playing,motion:motion(),time:host.getTime(),view:viewSelect.value,compare:compareBox.checked,editTarget:editing(),seed:appliedSeed,seedDraft:seedInput.value,seedPending:seedPending(),
+    herd:herd(),building,buildCancelled,herdBuilt:building?stagedActors.length:actors.length,generator,species:speciesLabel(recipes.first),
     herdStats:{animals:actors.length,vertices:t.vertices,triangles:t.triangles,buildMs:t.buildMs,maxBuildMs:t.maxBuildMs,wallMs:buildFinished?buildFinished-buildStarted:null},
     envelope:box.isEmpty()?null:{min:v3(box.min),max:v3(box.max)},
-    actors:actors.map(a=>{const p=a.creature.lastPose,b=a.creature.bounds(),ind=a.creature.individual;return {side:a.side,index:a.index,encoded:encodeComposerRecipe(a.recipe),recipe:{...a.recipe},preset:composerPresetOf(a.recipe),offset:v3(a.offset),envelope:{min:v3(a.envelope.min),max:v3(a.envelope.max)},skinDigest:a.skinDigest,colorDigest:a.colorDigest,details:a.creature.details(),
+    actors:actors.map(a=>{const p=a.creature.lastPose,b=a.creature.bounds(),ind=a.creature.individual;return {side:a.side,index:a.index,visible:a.creature.group.visible,encoded:encodeComposerRecipe(a.recipe),recipe:{...a.recipe},preset:composerPresetOf(a.recipe),offset:v3(a.offset),envelope:{min:v3(a.envelope.min),max:v3(a.envelope.max)},skinDigest:a.skinDigest,colorDigest:a.colorDigest,details:a.creature.details(),
      individual:{seed:ind.traits.individualSeed,sex:ind.traits.sex,maturity:ind.traits.maturity,condition:ind.traits.condition,neutral:ind.traits.neutral,deltas:ind.deltas,effectiveBodyLength:ind.effectiveRecipe.bodyLength,effectiveHeadSize:ind.effectiveRecipe.headSize,phrase:individualPhrase(a)},
      pose:p?{time:p.time,travel:p.travel,positions:Array.from(p.positions),contacts:structuredClone(p.contacts),diagnostics:{...p.diagnostics}}:null,bounds:{min:v3(b.min),max:v3(b.max)}};})};
   },

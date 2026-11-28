@@ -16,3 +16,6 @@
 @media(max-width:520px){.species-association-rows th,.species-association-rows td{padding:5px}.species-association-card{padding:8px}}
 .species-presentation-claims{max-height:24rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #species-planet-presentation-panel .species-specimen-canvas{display:block;max-width:100%;width:100%;height:300px;touch-action:none}
+#species-planet-presentation-panel .species-presentation-mapping{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px;margin:14px 0;padding:10px;border:1px solid #355565}
+#species-planet-presentation-panel .species-presentation-mapping legend{grid-column:1/-1;padding:0 5px}
+#species-planet-presentation-panel .species-presentation-mapping button,#species-planet-presentation-panel .species-presentation-mapping [role=status],#species-planet-presentation-panel .species-presentation-mapping>p{grid-column:1/-1}

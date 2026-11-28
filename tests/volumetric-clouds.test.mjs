@@ -49,6 +49,54 @@ test('desktop resolve exports opaque alpha after scene MSAA coverage is resolved
   }finally{clouds.dispose();}
 });
 
+function cloudRenderer(target,{captureScene,captureError}={}){
+  let cubeFace=3,mipmapLevel=2,scissorTest=true;
+  const viewport=new THREE.Vector4(3,4,5,6),scissor=new THREE.Vector4(7,8,9,10),renders=[];
+  return {
+    autoClear:false,xr:{enabled:true,isPresenting:false},info:{autoReset:true,reset(){}},
+    capabilities:{logarithmicDepthBuffer:false},renders,
+    getRenderTarget:()=>target,getActiveCubeFace:()=>cubeFace,getActiveMipmapLevel:()=>mipmapLevel,
+    setRenderTarget:(value,face=0,mip=0)=>{target=value;cubeFace=face;mipmapLevel=mip;},
+    getDrawingBufferSize:value=>value.set(64,64),
+    getViewport:value=>value.copy(viewport),setViewport:value=>viewport.copy(value),
+    getScissor:value=>value.copy(scissor),setScissor:value=>scissor.copy(value),
+    getScissorTest:()=>scissorTest,setScissorTest:value=>{scissorTest=value;},
+    render(scene){
+      renders.push({scene,target,cubeFace,mipmapLevel});
+      if(scene===captureScene&&captureError)throw captureError;
+    },
+  };
+}
+
+test('cloud resolve preserves the caller render target, cube face and mipmap level',()=>{
+  const clouds=new VolumetricClouds(terrestrial,new THREE.Group()),target=new THREE.WebGLCubeRenderTarget(64);
+  const renderer=cloudRenderer(target),scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+  try{
+    assert.equal(clouds.render(renderer,scene,camera),true);
+    assert.equal(renderer.renders.length,3);
+    assert.equal(renderer.renders[0].scene,scene);
+    assert.notEqual(renderer.renders[0].target,target,'scene capture uses its own target');
+    assert.notEqual(renderer.renders[1].target,target,'cloud integration uses its own target');
+    const resolve=renderer.renders[2];
+    assert.equal(resolve.scene,clouds.resolveScene);
+    assert.deepEqual([resolve.target,resolve.cubeFace,resolve.mipmapLevel],[target,3,2],'resolve writes into the caller attachment');
+    assert.deepEqual([renderer.getRenderTarget(),renderer.getActiveCubeFace(),renderer.getActiveMipmapLevel()],[target,3,2]);
+  }finally{clouds.dispose();target.dispose();}
+});
+
+test('cloud capture failure restores the caller render target attachment and propagates the error',()=>{
+  const clouds=new VolumetricClouds(terrestrial,new THREE.Group()),target=new THREE.WebGLCubeRenderTarget(64);
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),captureError=new Error('capture failure');
+  const renderer=cloudRenderer(target,{captureScene:scene,captureError});
+  try{
+    assert.throws(()=>clouds.render(renderer,scene,camera),error=>error===captureError);
+    assert.equal(renderer.renders.length,1,'capture failure prevents integration and resolve');
+    assert.equal(renderer.renders[0].scene,scene);
+    assert.notEqual(renderer.renders[0].target,target,'failure occurs after switching to the capture target');
+    assert.deepEqual([renderer.getRenderTarget(),renderer.getActiveCubeFace(),renderer.getActiveMipmapLevel()],[target,3,2]);
+  }finally{clouds.dispose();target.dispose();}
+});
+
 test('Beer-Lambert cloud extinction is bounded, monotonic and composable', () => {
   const sigma = 0.00018;
   assert.equal(cloudTransmittance(sigma, 0), 1);

@@ -119,8 +119,8 @@ export class PlanetCanopy {
   /** Persistent CPU-only host arrays and current rebase scratch. Map/set/
    * string/worker runtime heap is not a byte-exact measurable buffer. */
   memoryUsage(){return {hostPersistentCpuBytes:this.bodyPositions.byteLength+this.heights.byteLength+this.canonicalHeights.byteLength+
-      this.presentationVersions.byteLength+this.renderer.memorySidecarBytes(),
-    hostScratchCpuBytes:this.rebase?.positions.byteLength??0,hostScratchPeakCpuBytes:this.bodyPositions.length*4};}
+      this.presentationVersions.byteLength+this.seenStamp.byteLength+this.renderer.memorySidecarBytes(),
+    hostScratchCpuBytes:this.rebase?.positions.byteLength??0,hostScratchPeakCpuBytes:this.renderer.positions.array.byteLength};}
   canonicalHeightBytes(){return this.canonicalHeights.byteLength;}
   /** The near owner supplies its existing dated catalogue and adopted library.
    * Replacement touches bounded parameter slices, never population identity. */

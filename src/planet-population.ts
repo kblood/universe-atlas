@@ -37,6 +37,7 @@ export function populationCellAt(seed:string,face:number,n:number,ix:number,iy:n
 export function populationCells(seed:string,center:V3,radiusM:number,rangeM:number,cellM:number,farSubset?:{fullRangeM:number;probability:number}):PopulationCell[]{
   const n=Math.ceil(2*radiusM/cellM),result:PopulationCell[]=[];
   const angular=rangeM/radiusM,limit=angular*angular;
+  const fullRangeLimit=farSubset?(farSubset.fullRangeM/radiusM)**2:0;
   const component=[center[0],-center[0],center[1],-center[1],center[2],-center[2]];
   for(let face=0;face<6;face++){
     const axis=component[face];if(axis<.5-angular*2)continue;
@@ -57,7 +58,7 @@ export function populationCells(seed:string,center:V3,radiusM:number,rangeM:numb
       const representative=farSubset?random(key+'/far-crown')<farSubset.probability:undefined;
       // Reject sparse far cells before allocating/jittering/sorting them.
       // At 4.5 km this avoids ~180,000 temporary objects per selection.
-      if(farSubset&&!representative&&d2>(farSubset.fullRangeM/radiusM)**2)continue;
+      if(farSubset&&!representative&&d2>fullRangeLimit)continue;
       const cell=cellAt(key,id,face,n,ix,iy,Math.sqrt(d2)*radiusM);
       if(farSubset)cell.canopyRepresentative=representative;
       result.push(cell);

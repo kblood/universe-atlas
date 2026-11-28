@@ -100,8 +100,12 @@ export function whiten(spec, exclude = () => false) {
 }
 
 /** Lattice wavevectors (cycles/m in raster coordinates) of a rhythm of `wavelengthM` along `angleRad` from raster
- * x, harmonics 1..harmonics. Labels carry the harmonic. */
+ * x, harmonics 1..harmonics. Requires positive finite numeric wavelength, finite numeric angle and nonnegative
+ * safe-integer harmonics (zero returns no targets). Labels carry the harmonic. */
 export function latticeTargets(label, wavelengthM, {angleRad = 0, harmonics = 1} = {}) {
+  if (!Number.isFinite(wavelengthM) || wavelengthM <= 0) throw new RangeError('wavelengthM must be a positive finite number');
+  if (!Number.isFinite(angleRad)) throw new RangeError('angleRad must be a finite number');
+  if (!Number.isSafeInteger(harmonics) || harmonics < 0) throw new RangeError('harmonics must be a nonnegative safe integer');
   const out = [];
   for (let m = 1; m <= harmonics; m++) out.push({label: `${label} h${m}`, family: label, harmonic: m, wavelengthM: wavelengthM / m,
     kx: m * Math.cos(angleRad) / wavelengthM, ky: m * Math.sin(angleRad) / wavelengthM});
@@ -172,7 +176,7 @@ export function latticeStats(W, n, stepM, targets, P = null) {
     const toneRmsM = P && bk ? Math.sqrt(Math.max(0, 2 * (rp - pk * rb / bk))) : null;
     return {...base, inRange: true, ratio, peakDb: ratio ? 10 * Math.log10(ratio) : null, lineDb, toneRmsM};
   });
-  const families = {};
+  const families = Object.create(null);
   for (const p of peaks) {if (!p.inRange || p.ratio === null) continue;(families[p.family] ??= []).push(p.ratio);}
   const comb = Object.fromEntries(Object.entries(families).map(([f, r]) => [f, {harmonics: r.length, combDb: 10 * Math.log10(r.reduce((a, v) => a + v, 0) / r.length)}]));
   return {peaks, comb};
@@ -212,6 +216,7 @@ export function octaveAnisotropy(spec, {minBins = 24} = {}) {
 /** Radial log-log slope of the ring-mean 2-D spectrum between loM and hiM wavelength: P2(k) ~ k^-beta2D. For an
  * isotropic field the 1-D transect exponent of mountain-metrics.mjs is beta2D - 1 (reported as beta1D). INFO. */
 export function radialBeta(spec, {loM = 500, hiM = 8000} = {}) {
+  if (!Number.isFinite(loM) || !Number.isFinite(hiM) || loM <= 0 || hiM <= 0 || hiM < loM) throw new RangeError('radialBeta wavelength bounds must be finite positive numbers with hiM >= loM');
   const {P, n, stepM} = spec, sum = new Float64Array(n), cnt = new Float64Array(n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const r = Math.round(Math.hypot(freqIndex(x, n), freqIndex(y, n)));if (r < 1 || r > n / 2) continue;sum[r] += P[y * n + x];cnt[r]++;

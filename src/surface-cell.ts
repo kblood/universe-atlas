@@ -7,13 +7,14 @@ export type SurfaceCell={id:string;direction:V3};
 export function surfaceCellAt(direction:V3,radiusM:number,cellSizeM=32):SurfaceCell {
   const [x,y,z]=direction;
   const ax=Math.abs(x),ay=Math.abs(y),az=Math.abs(z);
-  if(!(radiusM>0)||!Number.isFinite(radiusM)||!(cellSizeM>0)||Math.max(ax,ay,az)===0)
+  if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||!(radiusM>0)||!Number.isFinite(radiusM)||!(cellSizeM>0)||!Number.isFinite(cellSizeM)||Math.max(ax,ay,az)===0)
     throw new RangeError('surfaceCellAt requires a valid direction and positive sizes');
   let face:string,u:number,v:number;
   if(ax>=ay&&ax>=az){face=x>=0?'x+':'x-';u=(x>=0?z:-z)/ax;v=y/ax;}
   else if(ay>=az){face=y>=0?'y+':'y-';u=x/ay;v=(y>=0?z:-z)/ay;}
   else {face=z>=0?'z+':'z-';u=(z>=0?x:-x)/az;v=y/az;}
   const n=Math.max(1,Math.ceil(2*radiusM/cellSizeM));
+  if(!Number.isSafeInteger(n))throw new RangeError('Surface cell grid size exceeds safe integer range');
   const ix=Math.max(0,Math.min(n-1,Math.floor((u+1)*n/2)));
   const iy=Math.max(0,Math.min(n-1,Math.floor((v+1)*n/2)));
   const cu=(ix+.5)*2/n-1,cv=(iy+.5)*2/n-1;
@@ -31,6 +32,7 @@ export function surfaceCellsWithin(direction:V3,radiusM:number,rangeM:number,cel
   if(!(radiusM>0)||!Number.isFinite(radiusM)||!(cellSizeM>0)||!Number.isFinite(cellSizeM)||rangeM<0||!Number.isFinite(rangeM))throw new RangeError('Invalid surface cell region');
   const length=Math.hypot(...direction);if(!length||!Number.isFinite(length))throw new RangeError('Invalid surface direction');
   const [x,y,z]=direction.map(v=>v/length),n=Math.max(1,Math.ceil(2*radiusM/cellSizeM));
+  if(!Number.isSafeInteger(n))throw new RangeError('Surface cell grid size exceeds safe integer range');
   const angular=Math.min(2,rangeM/radiusM),out:SurfaceCell[]=[];
   const faces=[{id:'x+',axis:x,u:z,v:y},{id:'x-',axis:-x,u:-z,v:y},
     {id:'y+',axis:y,u:x,v:z},{id:'y-',axis:-y,u:x,v:-z},

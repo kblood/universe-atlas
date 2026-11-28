@@ -1,7 +1,7 @@
 // Mountain element metrics (design/mountains prototype, docs/mountains-design-2026-10-04.md).
 // Pure geometry, Node only, no browser, no GPU. Not part of npm test.
 //
-//   node scripts/mountain-metrics.mjs [--root <checkout>] [--out <file.json>] [--png <dir>] [--sites 8]
+//   node scripts/mountain-metrics.mjs [--root <checkout>] [--out <file.json>] [--png <dir>] [--sites 8] [--synthetic alpine|dome]
 //
 // --root defaults to this checkout. Point it at another checkout (read-only import) to compare
 // a candidate field, e.g. the held RELIEF-PRESENT worktree.
@@ -30,18 +30,30 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {dirname,resolve,join} from 'node:path';
 
 const argv=process.argv.slice(2);
-const arg=(k,def)=>{const i=argv.indexOf('--'+k);return i<0?def:(argv[i+1]&&!argv[i+1].startsWith('--')?argv[i+1]:'1');};
+const flags=new Set(['--root','--out','--png','--sites','--synthetic']);
+const options=new Map();
+for(let i=0;i<argv.length;i++){
+  const flag=argv[i];
+  if(flag.startsWith('--')&&flag.includes('='))throw new Error(`Use ${flag.split('=')[0]} <value>, not --flag=value syntax`);
+  if(!flags.has(flag))throw new Error(flag.startsWith('--')?`Unknown flag: ${flag}`:`Unexpected positional argument: ${flag}`);
+  if(options.has(flag))throw new Error(`Repeated flag: ${flag}`);
+  const value=argv[++i];
+  if(value===undefined||value.trim().length===0||value.startsWith('--'))throw new Error(`${flag} requires a nonempty operand that does not begin with -- (use ./ for a flag-looking path)`);
+  options.set(flag,value);
+}
+const SYN=options.get('--synthetic')??null;
+if(SYN!==null&&SYN!=='alpine'&&SYN!=='dome')throw new Error('--synthetic must be exactly alpine or dome');
+const K=Number(options.get('--sites')??8);
+if(!Number.isSafeInteger(K)||K<=0)throw new Error('--sites must be a positive safe integer');
 const here=dirname(fileURLToPath(import.meta.url));
-const ROOT=resolve(arg('root',join(here,'..')));
+const ROOT=resolve(options.get('--root')??join(here,'..'));
+const PNG_DIR=options.get('--png')??null;
+const OUT=options.get('--out')??null;
 const imp=p=>import(pathToFileURL(join(ROOT,p)).href);
 const {terrainSampler,bodyHeightBoundM,tectonicReliefOf,TERRAIN_VERSION}=await imp('src/terrain.ts');
 const {fib,waterWorlds}=await imp('tests/terrain-climate-fixtures.mjs');
-const K=Number(arg('sites',8));
-const PNG_DIR=arg('png',null);
-const OUT=arg('out',null);
 
 import { measureSites, syntheticSampler, hillshade, writePng, q, r0, r1, r3, deg } from '../tests/helpers/mountain-metrics.mjs';
-const SYN=arg('synthetic',null);
 
 // ---------- per world ----------
 const out={root:ROOT,terrainVersion:TERRAIN_VERSION,sites:K,worlds:{}};
@@ -60,7 +72,7 @@ for(const body of SYN?waterWorlds().slice(0,1):waterWorlds()){
     if(PNG_DIR&&si<2){for(const [grid,km] of [[r,48],[reg,384]])writePng(join(PNG_DIR,`${SYN?"synthetic-"+SYN:body.name}-site${si}-${km}km.png`),grid.n,grid.n,hillshade(grid,bound.maxM));}
   }});
   out.worlds[SYN?"synthetic-"+SYN:body.name]={radiusM:r0(R),envelope,
-    sites:sites.map(s=>({h:r0(s.h),lat:r1(Math.asin(s.d[1])/deg)})),
+    sites:sites.map(s=>({h:r0(s.h),lat:r1(Math.asin(s.d[1])/deg),direction:[...s.d],groundHeightM:s.h})),
     ...measured,seconds:r1((Date.now()-t0)/1000)};
   console.error(body.name,JSON.stringify(out.worlds[SYN?"synthetic-"+SYN:body.name]));}
 const json=JSON.stringify(out,null,1);

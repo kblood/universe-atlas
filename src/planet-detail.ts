@@ -36,8 +36,8 @@ export function forestLod(distanceM: number): 0 | 1 | -1 {
  * reaches `exitM`. With `exitM > enterM`, hovering anywhere in the band keeps
  * the previous state, so a flight holding the threshold no longer flickers.
  * `exitM === enterM` is the old memoryless gate (`altitudeM < enterM`).
- * A non-finite altitude is off, as `altitudeM < enterM` was. */
+ * A non-finite altitude is off. */
 export function altitudeGate(prevOn: boolean, altitudeM: number, enterM: number, exitM: number): boolean {
   if (!(exitM >= enterM)) throw new RangeError(`altitude gate exit ${exitM} must not be below enter ${enterM}`);
-  return altitudeM < (prevOn ? exitM : enterM);
+  return Number.isFinite(altitudeM) && altitudeM < (prevOn ? exitM : enterM);
 }

@@ -13,6 +13,7 @@ const output = process.env.ATLAS_RESULTS || 'test-results/fauna-variation-corpus
 await mkdir(output, { recursive: true });
 const lock = await acquireGpuLock({ owner: 'fauna-variation-corpus', timeoutMs: 45000, retryMs: 5000 });
 let browser;
+let operationFailed = false;
 const specimens = [], errors = [];
 try {
   browser = await chromium.launch({ headless: true, args: browserArgs });
@@ -85,6 +86,25 @@ try {
   }
   await writeFile(path.join(output, 'report.json'), JSON.stringify({ ok: true, url: url.href, browserArgs, count: specimens.length, errors, specimens }, null, 2));
   console.log(JSON.stringify({ ok: true, specimens: specimens.length, output }));
+} catch (error) {
+  operationFailed = true;
+  throw error;
 } finally {
-  await browser?.close(); await lock.release();
+  let cleanupFailed = false;
+  let cleanupError;
+  try {
+    await browser?.close();
+  } catch (error) {
+    cleanupFailed = true;
+    cleanupError = error;
+  }
+  try {
+    await lock.release();
+  } catch (error) {
+    if (!cleanupFailed) {
+      cleanupFailed = true;
+      cleanupError = error;
+    }
+  }
+  if (!operationFailed && cleanupFailed) throw cleanupError;
 }

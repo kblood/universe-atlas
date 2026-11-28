@@ -1,5 +1,5 @@
 // Node-only M2 integration. Unwired replica; no production terrain modifications.
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync,rmSync,writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {performance} from 'node:perf_hooks';
 import assert from 'node:assert/strict';
@@ -80,7 +80,7 @@ function profilePng(file,rows){
   }writePng(file,w,h,rgb);return {file,yMaxM:top,xMinM:rows[0][0],xMaxM:rows.at(-1)[0],series:{blue:'U * radius scale',red:'composed floor',gray:'main floor'}};
 }
 async function run(){
-  const start=performance.now(),dir='test-results/mountains/M2';mkdirSync(dir,{recursive:true});
+  const start=performance.now(),dir='test-results/mountains/M2';mkdirSync(dir,{recursive:true});rmSync(`${dir}/report.json`,{force:true});
   assert.equal(C.RIDGE_EQUIVALENT_WATER_M,RC.KB*2800,'R-CAL-1 ridge amplitude identity');
   const gains=[.6,.8,1],rows=[],renders=[];
   const synR=6e6,synW=C.MIN_HALF_WIDTH_M;

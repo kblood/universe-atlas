@@ -70,6 +70,16 @@ function buildingDefinition(b:any):Row{
  for(const s of scenarios.values()){fields(s,['id','profileRefs','conditions','capacity','evidenceRefs']);refs(s.profileRefs,profiles,256,1);text(s.conditions);if(s.capacity?.status==='unknown'){unknown(s.capacity);refs(s.evidenceRefs,evidence);}else{fields(s.capacity,['status','maximumOccupants','basis']);need(s.capacity.status==='declared'&&typeof s.capacity.maximumOccupants==='string'&&/^(?:0|[1-9][0-9]{0,127})(?![\s\S])/.test(s.capacity.maximumOccupants),'invalid capacity declaration');text(s.capacity.basis);refs(s.evidenceRefs,evidence,1024,1);}}
  return b;
 }
+/** Reopens a Building original with Atlas's complete v1 declaration reader and
+ * returns only the authored level/space envelopes needed by the reference
+ * preview. Geometry assets and evidence are deliberately not interpreted. */
+export async function decodeAtlasSettlementBuildingEnvelopeOriginal(input:Uint8Array){
+ const originalBytes=snapshot(input,ATLAS_PLAN_OCCUPANT_LIMITS.building),building=buildingDefinition(json(originalBytes,ATLAS_PLAN_OCCUPANT_LIMITS.building));
+ const sha256=await atlasSettlementSha256(originalBytes);
+ return {id:building.id,revision:building.revision,sha256,byteLength:originalBytes.length,
+  levels:building.levels.map((row:any)=>({id:row.id,elevationM:row.elevationM})),
+  spaces:building.spaces.map((row:any)=>({id:row.id,levelRef:row.levelRef,minM:[...row.bounds.min],maxM:[...row.bounds.max]}))};
+}
 function profileDefinition(p:any):Row{
  const speciesId=(v:any)=>need(typeof v==='string'&&/^[A-Za-z][A-Za-z0-9._:-]{0,255}(?![\s\S])/.test(v),'invalid Species identifier');
  fields(p,['version','id','revision','integrationStatus','species','vocabulary','designEnvelope','requirements','provenance']);need(p.version==='species-occupant-profile-1'&&p.integrationStatus==='proposal-only','unsupported profile');speciesId(p.id);positive(p.revision);fields(p.species,['id','revision','bundleSha256']);speciesId(p.species.id);positive(p.species.revision);digest(p.species.bundleSha256);need(equal(p.vocabulary,{id:'species-lab-occupant-requirements',version:'1'}),'unsupported requirements vocabulary');fields(p.designEnvelope,['kind','applicability','conditions']);need(p.designEnvelope.kind==='authored-species-design-envelope','unsupported design envelope');text(p.designEnvelope.applicability);text(p.designEnvelope.conditions);

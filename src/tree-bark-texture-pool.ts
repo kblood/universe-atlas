@@ -30,20 +30,25 @@ export class TreeBarkTexturePool {
     const state=this.state(texture),sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(png))),b=>b.toString(16).padStart(2,'0')).join('');
     if(texture.image!==image||this.state(texture)!==state)throw new Error('Bark texture changed during verification');
     const key=JSON.stringify([role,sha,state]);let entry=this.entries.get(key);
+    if([...this.entries].some(([ownedKey,owned])=>owned.texture===texture&&ownedKey!==key))throw new Error('One texture cannot acquire conflicting bark roles/state');
     if(this.leases>=this.maxLeases)throw new Error('Bark texture lease capacity exceeded');
     if(entry){
       if(entry.texture.image!==entry.image||this.state(entry.texture)!==entry.state)throw new Error('Leased bark texture state changed');
-      if(texture!==entry.texture){texture.dispose();if(texture.image!==entry.texture.image&&!this.images.has(texture.image as object))this.closeImage(texture.image as object);this.duplicates++;}
+      if(texture!==entry.texture){
+        const duplicateImage=texture.image as object;let failed=false,firstError:unknown;
+        try{texture.dispose();}catch(error){failed=true;firstError=error;}
+        try{if(duplicateImage!==entry.image&&!this.images.has(duplicateImage))this.closeImage(duplicateImage);}catch(error){if(!failed){failed=true;firstError=error;}}
+        if(failed)throw firstError;this.duplicates++;
+      }
     }else{
       if(this.entries.size>=this.maxEntries)throw new Error('Bark texture entry capacity exceeded');
-      if([...this.entries.values()].some(e=>e.texture===texture))throw new Error('One texture cannot acquire conflicting bark roles/state');
       entry={texture,image:texture.image as object,refs:0,state};this.entries.set(key,entry);const image=texture.image as object;this.images.set(image,(this.images.get(image)??0)+1);
     }
     entry.refs++;this.leases++;const owned=entry;let released=false;
     return {texture:entry.texture,key,release:()=>{
       if(released)return;released=true;owned.refs--;this.leases--;if(owned.refs)return;
-      this.entries.delete(key);owned.texture.dispose();const image=owned.image,refs=this.images.get(image)!-1;
-      if(refs)this.images.set(image,refs);else{this.images.delete(image);this.closeImage(image);}
+      this.entries.delete(key);const image=owned.image;
+      try{owned.texture.dispose();}finally{const refs=this.images.get(image)!-1;if(refs)this.images.set(image,refs);else{this.images.delete(image);this.closeImage(image);}}
     }};
   }
   diagnostics(){return {entries:this.entries.size,leases:this.leases,imageSources:this.images.size,duplicatesDisposed:this.duplicates,maxEntries:this.maxEntries,maxLeases:this.maxLeases};}

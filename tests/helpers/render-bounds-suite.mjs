@@ -37,14 +37,17 @@ const percentile=(v,p)=>{const s=[...v].sort((a,b)=>a-b);return s[Math.min(s.len
  * level), poses (false-cull poses per world), poolLevels/poolRepeats (false-cull
  * tile pool), landingEyes, descent (run the two-renderer open-ocean descent). */
 export function renderBoundsSuite({tiles,ratioTiles,poses,poolLevels,poolRepeats,landingEyes,descent}){
+  // RENDER_BOUNDS_SEED selects an out-of-sample stream: integer 1..0xffffffff; absent defaults to 0x2545f491.
+  const seedOverride=process.env.RENDER_BOUNDS_SEED;
+  let seed=seedOverride===undefined?0x2545f491:Number(seedOverride);
+  if(seedOverride!==undefined&&(!seedOverride.trim()||!Number.isInteger(seed)||seed<1||seed>0xffffffff))throw new Error('RENDER_BOUNDS_SEED must convert to an integer in 1..0xffffffff');
   const report=globalThis.__renderBoundsReport={};
   let M,RB,THREE;
   before(async()=>{M=await rendererModule({prefix:'atlas-render-bounds-'});RB=M.module.rendererExports;THREE=M.module.THREE;});
   after(async()=>{await M?.cleanup();if(process.env.RENDER_BOUNDS_REPORT)console.log('RENDER_BOUNDS_REPORT '+JSON.stringify(report));});
 
-  // RENDER_BOUNDS_SEED: an out-of-sample stream (the margins were measured on
-  // the default one).
-  let seed=Number(process.env.RENDER_BOUNDS_SEED||0x2545f491);const rnd=()=>{seed^=seed<<13;seed>>>=0;seed^=seed>>>17;seed^=seed<<5;seed>>>=0;return seed/4294967296;};
+  // The margins were measured on the default stream.
+  const rnd=()=>{seed^=seed<<13;seed>>>=0;seed^=seed>>>17;seed^=seed<<5;seed>>>=0;return seed/4294967296;};
   const randDir=()=>{const z=rnd()*2-1,a=rnd()*2*Math.PI,q=Math.sqrt(1-z*z);return [q*Math.cos(a),q*Math.sin(a),z];};
   const tileCache=new Map();
   function tile(body,t,water=0){const k=`${body.id}|${tileKey(t)}|${water}`;let d=tileCache.get(k);if(!d){d=buildTile(body,t,1,water);tileCache.set(k,d);if(tileCache.size>3000)tileCache.delete(tileCache.keys().next().value);}return d;}
@@ -61,9 +64,9 @@ export function renderBoundsSuite({tiles,ratioTiles,poses,poolLevels,poolRepeats
   }
   function sitesFor(body){
     const ts=terrainSampler(body),pick=statisticSampler(body),dirs=Array.from({length:4096},(_,i)=>fibonacciDirection(i,4096)),h=dirs.map(d=>pick(d).groundHeightM);
-    let summit=0,deep=0,coast=0,land=0;
-    for(let i=0;i<dirs.length;i++){if(h[i]>h[summit])summit=i;if(h[i]<h[deep])deep=i;if(Math.abs(h[i])<Math.abs(h[coast]))coast=i;if(h[i]>2000&&h[i]<6000&&!land)land=i;}
-    return {ts,summit:dirs[summit],deep:dirs[deep],coast:dirs[coast],land:dirs[land||summit],random:randDir()};
+    let summit=0,deep=0,coast=0,land=-1;
+    for(let i=0;i<dirs.length;i++){if(h[i]>h[summit])summit=i;if(h[i]<h[deep])deep=i;if(Math.abs(h[i])<Math.abs(h[coast]))coast=i;if(h[i]>2000&&h[i]<6000&&land<0)land=i;}
+    return {ts,summit:dirs[summit],deep:dirs[deep],coast:dirs[coast],land:dirs[land>=0?land:summit],random:randDir()};
   }
   /** main.ts exploreTerrain's site loop (no sun term), over `height(d)` with
    * the walkable test "land at the dated sea". Returns the picked height. */

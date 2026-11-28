@@ -1,11 +1,12 @@
 import {chromium} from 'playwright';
 import {browserArgs} from './browser-options.mjs';
 import assert from 'node:assert/strict';
-import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 const base=process.env.ATLAS_URL||'http://127.0.0.1:5186/creature-lab.html';
 const out=process.env.ATLAS_RESULTS||'test-results/creature-lab';
 await mkdir(out,{recursive:true});
+await rm(path.join(out,'report.json'),{force:true});
 const browser=await chromium.launch({headless:true,args:browserArgs});
 const errors=[];
 const inspect=p=>p.evaluate(()=>{
@@ -15,19 +16,34 @@ const inspect=p=>p.evaluate(()=>{
     terrain:d.terrain,actorCount:d.actorCount,poses:d.poses,renderer:d.renderer,
     cpuMs:d.cpuMs,displayedSpeciesIds:d.displayedSpeciesIds};
 });
+async function assertLabLabels(p,mode){
+  const archive=p.locator('#archive-notice');
+  assert.ok(await archive.isVisible(),'archive warning remains visible');
+  assert.match(await archive.innerText(),/ARCHIVED ATLAS LAB/);
+  const currentLab=archive.getByRole('link',{name:'OPEN CURRENT ANIMAL LAB',exact:true});
+  assert.ok(await currentLab.isVisible(),'current Animal Lab link remains visible and accessible');
+  assert.equal(await currentLab.getAttribute('href'),'./animal-lab/');
+  assert.equal(await p.locator('#experiment-label').innerText(),mode==='composer'
+    ?'MODULAR CREATURE EXPERIMENT':'RIGGED QUADRUPED EXPERIMENT');
+}
 async function settle(p){
   await p.waitForFunction(()=>window.__creatureLab?.ready,undefined,{timeout:30000});
   await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-  const d=await inspect(p);assert.ok(!d.error,d.error);return d;
+  const d=await inspect(p);assert.ok(!d.error,d.error);await assertLabLabels(p,d.mode);return d;
 }
 const shot=(p,name)=>p.screenshot({path:path.join(out,name+'.png')});
 async function select(p,id,value){await p.locator('#'+id).selectOption(String(value));return settle(p);}
 async function number(p,id,value){await p.locator('#'+id).fill(String(value));await p.locator('#'+id).press('Tab');return settle(p);}
+let operationFailed=false;
 try{
   const context=await browser.newContext({viewport:{width:1500,height:1000},recordVideo:{dir:path.join(out,'video'),size:{width:1200,height:800}}});
   const p=await context.newPage();p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await p.goto(base,{waitUntil:'networkidle'});let d=await settle(p);
-  assert.equal(d.mode,'gallery');assert.equal(d.actorCount,12);
+  assert.equal(d.mode,'skin');
+  const currentLab=p.locator('#archive-notice').getByRole('link',{name:'OPEN CURRENT ANIMAL LAB',exact:true});
+  await currentLab.focus();assert.ok(await currentLab.evaluate(el=>el===document.activeElement),'current Animal Lab link is keyboard focusable');
+  d=await select(p,'mode','composer');assert.equal(d.mode,'composer');
+  d=await select(p,'mode','gallery');assert.equal(d.mode,'gallery');assert.equal(d.actorCount,12);
   assert.equal(new Set(d.displayedSpeciesIds).size,12);await shot(p,'01-gallery');
   const firstId=d.displayedSpeciesIds[0];
   await p.locator('#creature-labels button').first().click();d=await settle(p);
@@ -88,4 +104,9 @@ try{
   assert.deepEqual(errors,[]);
   await writeFile(path.join(out,'report.json'),JSON.stringify({ok:true,base,samples,motion,crowd,resources,errors},null,2));
   await context.close();console.log(JSON.stringify({ok:true,base,crowd,resources,errors}));
-}finally{await browser.close();}
+}catch(error){
+  operationFailed=true;
+  throw error;
+}finally{
+  try{await browser.close();}catch(error){if(!operationFailed)throw error;}
+}

@@ -1,5 +1,7 @@
 import {readFile,writeFile} from 'node:fs/promises';
-const out=process.env.ATLAS_RESULTS||'test-results/fauna-lod-review',report=JSON.parse(await readFile(out+'/report.json','utf8')),groups=new Map();
+const out=process.env.ATLAS_RESULTS||'test-results/fauna-lod-review',report=JSON.parse(await readFile(out+'/report.json','utf8'));
+if(report===null||typeof report!=='object'||report.ok!==true)throw new Error('Cannot summarize incomplete or failed Fauna LOD review: report must be an object with ok === true.');
+const groups=new Map();
 for(const review of report.reviews)for(const panel of review.panels){
   const key=panel.method+'/'+panel.target;if(!groups.has(key))groups.set(key,[]);groups.get(key).push({...panel,id:review.id,pose:review.pose,view:review.view});
 }

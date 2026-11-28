@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {importGraph, selectTests, registeredTests} from './helpers/test-selection.mjs';
 import {classify} from './helpers/test-runner.mjs';
@@ -91,4 +91,25 @@ test('scripts/**/*.test.mjs is a registered test path: registry, argument list, 
     assert.deepEqual(validateKnown(entry('scripts/tool/x.test.mjs')), []);
     assert.equal(validateKnown(entry('tests/perf/x.perf.test.mjs')).length > 0, true, 'perf is never allowlisted');
   } finally { rmSync(root, {recursive: true, force: true}); }
+});
+
+test('all ordinary tests are registered; separate perf and evidence tests have explicit runners', () => {
+  const walk = dir => readdirSync(dir, {withFileTypes: true}).flatMap(entry => {
+    const path = `${dir}/${entry.name}`;
+    return entry.isDirectory() ? walk(path) : path.endsWith('.test.mjs') ? [path] : [];
+  });
+  const files = ['tests', 'scripts'].flatMap(walk).sort();
+  const registered = new Set(registeredTests());
+  const perf = files.filter(path => path.startsWith('tests/perf/'));
+  assert.ok(perf.every(path => path.endsWith('.perf.test.mjs')), 'tests/perf only contains separately gated perf tests');
+  const packageScripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts;
+  assert.match(packageScripts['test:perf'], /test-runner\.mjs perf$/);
+  const standalone = new Map([['tests/render-bounds-evidence.test.mjs', 'test:render-bounds-evidence']]);
+  for (const [path, script] of standalone) {
+    assert.ok(files.includes(path), `${path} exists`);
+    assert.ok(packageScripts[script]?.includes(path), `${path} has an explicit ${script} runner`);
+  }
+  const separatelyRun = new Set([...perf, ...standalone.keys()]);
+  assert.deepEqual(files.filter(path => !registered.has(path) && !separatelyRun.has(path)), [], 'ordinary test files must be in scripts.test');
+  assert.deepEqual([...separatelyRun].filter(path => registered.has(path)), [], 'separate long-running tests must stay out of the default suite');
 });

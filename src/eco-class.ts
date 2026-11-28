@@ -166,7 +166,7 @@ export const ECO_NPP_REL: readonly number[] = Object.freeze([
 ]);
 
 export function npp01Of(ecoClass: number): number {
-  return ecoClass >= 0 && ecoClass < ECO_CLASS_COUNT ? ECO_NPP_REL[ecoClass]! : 0;
+  return Number.isInteger(ecoClass) && ecoClass >= 0 && ecoClass < ECO_CLASS_COUNT ? ECO_NPP_REL[ecoClass]! : 0;
 }
 
 /**
@@ -177,7 +177,7 @@ export function npp01Of(ecoClass: number): number {
  */
 export function life01Of(ecoClass: number, warmestK: number, annualK: number): number {
   // npp01Of and both ecoRamp calls written out: the same operations in the same order (module header "Allocation").
-  let life = ecoClass >= 0 && ecoClass < CLASS_COUNT ? NPP_REL[ecoClass]! : 0;
+  let life = Number.isInteger(ecoClass) && ecoClass >= 0 && ecoClass < CLASS_COUNT ? NPP_REL[ecoClass]! : 0;
   if (life === 0) return 0;
   let t = 0;
   if (warmestK > LIFE_HEAT_LO_K) {
@@ -202,7 +202,7 @@ const NIVAL_LIFE_LO_K = K.NIVAL_LIFE_LO_K, NIVAL_LIFE_SPAN = K.NIVAL_LIFE_HI_K -
 export const ECO_ECOTYPE: readonly number[] = Object.freeze([1, 1, 4, 1, 0, 0, 0, 3, 3, 2, 2, 5, 0, 0]);
 export const ECOTYPE_LABELS: readonly string[] = Object.freeze(['neutral', 'cold', 'arid', 'humid-warm', 'alpine', 'coast']);
 export function ecotypeOf(ecoClass: number): number {
-  return ecoClass >= 0 && ecoClass < ECO_CLASS_COUNT ? ECO_ECOTYPE[ecoClass]! : 0;
+  return Number.isInteger(ecoClass) && ecoClass >= 0 && ecoClass < ECO_CLASS_COUNT ? ECO_ECOTYPE[ecoClass]! : 0;
 }
 
 /** groundLookOf output channels, in order. */

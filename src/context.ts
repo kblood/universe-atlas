@@ -58,7 +58,11 @@ export function systemContext(
   ref: SystemRef,
   galaxies: Galaxy[],
 ) {
-  const data = sectorView(g, coords, galaxies);
+  const data = {
+    ...sector(g, coords),
+    surroundings: sectorSurroundings(g, coords),
+    galaxyClouds: galaxyClouds(galaxies.filter((n) => n.id !== g.id)),
+  };
   const positions: number[] = [],
     colors: number[] = [],
     sizes: number[] = [],

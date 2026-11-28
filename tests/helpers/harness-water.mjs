@@ -15,6 +15,7 @@ export const HARNESS_OCEAN_LOSS=0.6;
 export const WATER_BUCKET_M=25;
 
 const snap=levelM=>{const s=Math.round(levelM/WATER_BUCKET_M)*WATER_BUCKET_M;return s===0?0:s;};
+const finiteLevelAt=(levelAt,dateNs)=>{const value=levelAt(dateNs);if(typeof value!=='number'||!Number.isFinite(value))throw new Error('levelAt must return a finite numeric sea level');return value;};
 
 /** `lowM`: the snapped level at `lossFraction`; `highM`: one bucket higher
  * (the "sea-level seek" partner). Maithea at 0.6: -2425 / -2400 m. */
@@ -27,12 +28,15 @@ export function loweredSeaLevels(body,lossFraction=HARNESS_OCEAN_LOSS){
  * (snapped) sea is at or below `targetM`, by bisection on the year count. The
  * dated sea only falls after the catalogue epoch, and a whole number of the
  * body's orbital years keeps the sun direction of `fromNs`. Returns null if
- * the sea never gets that low before `untilNs`. */
+ * the sea never gets that low before `untilNs`. The target and each queried sea
+ * level must be finite numbers; invalid evidence throws rather than selecting a date. */
 export function firstDateAtOrBelow(levelAt,targetM,fromNs,yearNs,untilNs){
+  if(typeof targetM!=='number'||!Number.isFinite(targetM))throw new Error('targetM must be a finite number');
   let lo=0n,hi=(untilNs-fromNs)/yearNs;
-  if(hi<=0n||levelAt(fromNs+hi*yearNs)>targetM)return null;
-  if(levelAt(fromNs)<=targetM)return fromNs;
-  while(hi-lo>1n){const mid=(lo+hi)/2n;if(levelAt(fromNs+mid*yearNs)<=targetM)hi=mid;else lo=mid;}
+  if(hi===0n&&yearNs>0n&&untilNs>=fromNs)return finiteLevelAt(levelAt,fromNs)<=targetM?fromNs:null;
+  if(hi<=0n||finiteLevelAt(levelAt,fromNs+hi*yearNs)>targetM)return null;
+  if(finiteLevelAt(levelAt,fromNs)<=targetM)return fromNs;
+  while(hi-lo>1n){const mid=(lo+hi)/2n;if(finiteLevelAt(levelAt,fromNs+mid*yearNs)<=targetM)hi=mid;else lo=mid;}
   return fromNs+hi*yearNs;
 }
 
@@ -46,7 +50,7 @@ export function datedLoweredSea(body,levelAt,fromNs,yearNs,untilNs,lossFraction=
   const dateHighNs=firstDateAtOrBelow(levelAt,highM,fromNs,yearNs,untilNs);
   const dateLowNs=firstDateAtOrBelow(levelAt,lowM,fromNs,yearNs,untilNs);
   if(dateHighNs===null||dateLowNs===null)return null;
-  const levelLowM=levelAt(dateLowNs),levelHighM=levelAt(dateHighNs);
+  const levelLowM=finiteLevelAt(levelAt,dateLowNs),levelHighM=finiteLevelAt(levelAt,dateHighNs);
   if(levelLowM!==lowM||levelHighM!==highM)return null;
   return {lossFraction,lowM,highM,dateLowNs,dateHighNs,levelLowM,levelHighM};
 }

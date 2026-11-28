@@ -19,6 +19,12 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const phaseNames = ['wide', 'pine', 'oak', 'small', 'turn'];
+const only = process.env.ATLAS_PHASES ? new Set(process.env.ATLAS_PHASES.split(',')) : null;
+if (only && [...only].some(phase => !phaseNames.includes(phase))) {
+  throw new Error(`ATLAS_PHASES must be a comma list of: ${phaseNames.join(',')}`);
+}
+
 if (process.env.ATLAS_HARDWARE === undefined) process.env.ATLAS_HARDWARE = '1';
 const { browserArgs } = await import('./browser-options.mjs');
 // Node-side identity/recipe helpers come from a src tree. Default: this checkout; for a
@@ -585,6 +591,7 @@ async function warmedTurnPhase(pose) {
 
 // ------------------------------------------------------------------ main
 let pose;
+let operationFailed = false;
 try {
   if (poseFile) {
     pose = JSON.parse(await readFile(poseFile, 'utf8'));
@@ -607,7 +614,6 @@ try {
   if (!legacyTarget) report.warnings.push('no legacy (below-envelope) target candidate available');
 
   // ATLAS_PHASES (comma list of wide, pine, oak, small, turn) restricts a debugging run; default is everything.
-  const only = process.env.ATLAS_PHASES ? new Set(process.env.ATLAS_PHASES.split(',')) : null;
   const want = k => !only || only.has(k);
   if (want('wide')) { await widePhase(pose); await save(); }
   for (const t of targets) { if (want(t.label.replace(/\d+$/, ''))) { await targetPhase(pose, t); await save(); } }
@@ -624,13 +630,18 @@ try {
   await save();
   log(`done ok=${report.ok} shots=${report.shots.length} errors=${errors.length}`);
 } catch (error) {
+  operationFailed = true;
   report.ok = false; report.failure = String(error?.stack ?? error);
   if (pose) await writeFile(`${out}/pose.json`, stringifySafe(pose)).catch(() => {});
   await page?.screenshot({ path: `${out}/failure.png` }).catch(() => {});
-  await save();
+  await save().catch(() => {});
   console.error(error);
   process.exitCode = 1;
 } finally {
   await page?.keyboard.up('w').catch(() => {}); await page?.keyboard.up('s').catch(() => {}); await page?.keyboard.up('Shift').catch(() => {});
-  await browser.close();
+  try {
+    await browser.close();
+  } catch (error) {
+    if (!operationFailed) throw error;
+  }
 }

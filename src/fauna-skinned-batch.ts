@@ -26,7 +26,7 @@ export class FaunaBonePaletteWriter {
   private readonly rotation=new THREE.Quaternion();
   private readonly scale=new THREE.Vector3(1,1,1);
   write(plan:QuadrupedPlan,pose:QuadrupedPose,out:Float32Array,offset=0):void {
-    if(plan.bones.length!==FAUNA_PALETTE_BONES||out.length<offset+FAUNA_PALETTE_BONES*16)throw new Error('Invalid fauna palette size');
+    if(!Number.isSafeInteger(offset)||offset<0||plan.bones.length!==FAUNA_PALETTE_BONES||out.length<offset+FAUNA_PALETTE_BONES*16)throw new Error('Invalid fauna palette size');
     for(let i=0;i<FAUNA_PALETTE_BONES;i++){
       this.position.fromArray(pose.positions,i*3);this.rotation.fromArray(pose.quaternions,i*4);
       this.local.compose(this.position,this.rotation,this.scale);
@@ -248,11 +248,11 @@ export class FaunaSkinnedBatch {
   submit(memberId:string,root:THREE.Matrix4,bones:Float32Array,options?:{roughness?:number;coverage?:number;coverageStart?:number}):boolean{
     const slot=this.members.get(memberId);if(slot===undefined||this.disposed||bones.length!==FAUNA_PALETTE_BONES*16)return false;
     if(this.seen[slot]===this.frame)return false;
+    const roughness=options?.roughness??this.slots[slot]!.roughness,coverage=options?.coverage??1,coverageStart=options?.coverageStart??0;
+    if(!Number.isFinite(coverage)||coverage<0||coverage>1||!Number.isFinite(coverageStart)||coverageStart<0||coverage+coverageStart>1+1e-7)return false;
     const p=slot*20,b=slot*FAUNA_PALETTE_BONES*16;
     for(let i=0;i<16;i++){const n=Math.fround(root.elements[i]);if(!Object.is(this.rootMatrices[p+i],n)){this.rootMatrices[p+i]=n;this.rootDirty=true;this.rootDirtyRows[slot]=1;}}
     for(let i=0;i<bones.length;i++)if(!Object.is(this.boneMatrices[b+i],bones[i])){this.boneMatrices[b+i]=bones[i];this.boneDirty=true;this.boneDirtyRows[slot]=1;}
-    const roughness=options?.roughness??this.slots[slot]!.roughness,coverage=options?.coverage??1,coverageStart=options?.coverageStart??0;
-    if(!Number.isFinite(coverage)||coverage<0||coverage>1||!Number.isFinite(coverageStart)||coverageStart<0||coverage+coverageStart>1+1e-7)return false;
     for(let i=0;i<4;i++){const n=Math.fround(i===0?1:i===1?roughness:i===2?faunaCoverageEnd(coverageStart,coverage):coverageStart);if(!Object.is(this.rootMatrices[p+16+i],n)){this.rootMatrices[p+16+i]=n;this.rootDirty=true;this.rootDirtyRows[slot]=1;}}
     this.seen[slot]=this.frame;this.active++;this.actualTriangles+=this.cache.get(this.slots[slot]!.key)!.indices/3;return true;
   }

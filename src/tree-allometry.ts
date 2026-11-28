@@ -34,7 +34,7 @@ export const TREE_FAMILY_ALLOMETRY_ENVELOPE=Object.freeze({
 export const TREE_ALLOMETRY_CARD=Object.freeze({min:.2,max:1});
 export type TreeAllometryCrownReference={trunkRadiusM:number;crownRadiusM:number;cardExtentM:number};
 const validCrownReference=(r:TreeAllometryCrownReference|null|undefined):r is TreeAllometryCrownReference=>
-  !!r&&[r.trunkRadiusM,r.crownRadiusM,r.cardExtentM].every(finite)&&r.crownRadiusM>r.trunkRadiusM&&r.trunkRadiusM>=0&&r.cardExtentM>=0;
+  !!r&&finite(r.trunkRadiusM)&&finite(r.crownRadiusM)&&finite(r.cardExtentM)&&r.crownRadiusM>r.trunkRadiusM&&r.trunkRadiusM>=0&&r.cardExtentM>=0;
 /** Card scale per unit height scale (u = c/s) that keeps the authored side-view
  * leaf-area density. The family has a fixed clump count, so card area (c^2)
  * must follow the drawn side area (s^2 x stretch), where the stretch (drawn
@@ -49,7 +49,7 @@ function cardScalePerHeight(r:TreeAllometryCrownReference,crownRatio:number,trun
  * reference, rendered height and both ratio codes, so no channel is added.
  * Without a reference (legacy, unpresented) cards keep their authored size. */
 export function treeAllometryCardScale(reference:TreeAllometryCrownReference|null,heightM:number,crownRatio:number,trunkRatio:number){
-  if(![heightM,crownRatio,trunkRatio].every(finite)||heightM<=0||crownRatio<=0||trunkRatio<=0)throw new Error('Invalid tree card scale input');
+  if(!finite(heightM)||!finite(crownRatio)||!finite(trunkRatio)||heightM<=0||crownRatio<=0||trunkRatio<=0)throw new Error('Invalid tree card scale input');
   if(!validCrownReference(reference))return 1;
   return clamp(heightM/TREE_ALLOMETRY_REFERENCE_HEIGHT_M*cardScalePerHeight(reference,crownRatio,trunkRatio),TREE_ALLOMETRY_CARD.min,TREE_ALLOMETRY_CARD.max);
 }
@@ -313,7 +313,7 @@ export function legacyTreeBoundSphere(dimensions:{heightM:number;crownRatio:numb
  * analytic bands apply after allometry (unscaled) and the atlas scales by the
  * crown ratio. */
 export function treeAllometryBox(center:readonly number[],extent:readonly number[],crownRatio:number,trunkRatio:number,lean=0){
-  if(![...center,...extent,crownRatio,trunkRatio,lean].every(finite)||crownRatio<=0||trunkRatio<=0||lean<0||lean>Math.min(extent[0],extent[2])+1e-12)
+  if(center.length!==3||extent.length!==3||![...center,...extent,crownRatio,trunkRatio,lean].every(finite)||crownRatio<=0||trunkRatio<=0||lean<0||lean>Math.min(extent[0],extent[2])+1e-12)
     throw new Error('Invalid tree allometry box');
   const m=Math.max(crownRatio,trunkRatio),f=Math.min(crownRatio,trunkRatio),grow=(e:number,c:number)=>(e-lean)*m+lean*Math.max(m,1)+Math.abs(c)*(m-f);
   return {center:[center[0]*m,center[1],center[2]*m] as [number,number,number],

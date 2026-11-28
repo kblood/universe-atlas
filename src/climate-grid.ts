@@ -131,14 +131,14 @@ function windRow(p: ClimateGridParams, y: number, itcz: number, dy: number, ocea
     // First revolution encounters every ocean; the second is start-independent.
     for (let n = 0; n < 2 * NX; n++) {
       const x = wind > 0 ? n % NX : NX - 1 - n % NX, k = y * NX + x;
-      if (ocean[k]) { w = sat; rain[k] = 1; }
+      if (ocean[k]) { w = sat; if(n>=NX)rain[k] = 1; }
       else {
         const up = y * NX + ((x - wind + NX) % NX);
         const rise = Math.max(0, height[k] - (ocean[up] ? 0 : height[up]));
         const amount = w * Math.min(0.9, base + 0.35 * rise / 1500);
         w -= amount;
         // Largest Float32 below 1.6 keeps the stored field inside the bound.
-        rain[k] = Math.max(0.15, Math.min(1.5999999046325684, ref > 0 ? amount / ref : 0));
+        if(n>=NX)rain[k] = Math.max(0.15, Math.min(1.5999999046325684, ref > 0 ? amount / ref : 0));
       }
     }
 }

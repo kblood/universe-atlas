@@ -66,7 +66,7 @@ async function prepare(linkBytes:Uint8Array,biologicalFile:Blob,context:AtlasSet
   const packet=await readSpeciesCompositionPacket(context.compositionPacketZip,{universeSeed:supplied.universeSeed,bodyAddress:supplied.bodyAddress,dateNs:BigInt(supplied.dateNs)});
   const biological=await readBiologicalPackage(biologicalFile,new Set([link.sources.speciesBundle.sha256]));
   const bundle=packet.sourceBytes.get('sources/species-bundle.json'),originalBundle=biological.entries.get('bundle.json');
-  if(!bundle||!originalBundle||!exactBytes(originalBundle,bundle))fail('biological bundle.json differs from exact composition sources/species-bundle.json bytes');
+  if(!bundle||!originalBundle||!exactBytes(originalBundle,bundle))throw new TypeError('Atlas settlement Species presentation: biological bundle.json differs from exact composition sources/species-bundle.json bytes');
   const sources={settlementSpeciesLink:{sha256:decoded.originalSha256,byteLength:decoded.originalBytes.length},
     compositionZip:{sha256:await atlasSettlementSha256(packet.originalZip),byteLength:packet.originalZip.length},
     speciesBundle:{sha256:biological.bundleSha256,byteLength:originalBundle.length},

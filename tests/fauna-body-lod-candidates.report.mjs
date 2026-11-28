@@ -1,8 +1,15 @@
 // Disposable evidence from a supplied, frozen corpus. Does not rebuild genomes.
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,realpathSync,statSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {buildFaunaBodyLodCandidates} from '../src/fauna-body-lod-candidates.ts';
 const [input,output]=process.argv.slice(2);if(!input||!output)throw new Error('usage: node report.mjs corpus.json output.json');
+const inputPath=realpathSync(input),inputStat=statSync(inputPath,{bigint:true});
+let outputStat;
+try{outputStat=statSync(output,{bigint:true});}catch(error){if(error.code!=='ENOENT')throw error;}
+if(inputPath===resolve(output)||outputStat&&(inputPath===realpathSync(output)||inputStat.dev===outputStat.dev&&inputStat.ino===outputStat.ino)){
+  throw new Error('Report output must not overwrite the frozen input corpus (including file aliases)');
+}
 const corpus=JSON.parse(readFileSync(input,'utf8'));
 const rows=[];
 for(const row of corpus.rows){

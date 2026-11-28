@@ -314,15 +314,15 @@ test('resource accounting includes canopy host arrays and canonical far-instance
   const {f}=fixture(),canopy=new PlanetCanopy(body,64);f.fullCanopy=canopy;
   try{
     const memory=f.diagnostics().memoryAccounting,canopyBytes=canopy.memoryUsage();
-    // Body positions, ground heights, canonical census heights, presentation versions.
-    assert.equal(memory.canopyHostPersistentCpuBytes,64*3*8+64*8+64*4+64*4+canopy.renderer.memorySidecarBytes());
+    // Body positions, ground heights, canonical census heights, presentation versions and owner stamps.
+    assert.equal(memory.canopyHostPersistentCpuBytes,64*3*8+64*8+64*4+64*4+64*4+canopy.renderer.memorySidecarBytes());
     // One Float32 ratio code per legacy slot (near 192, mid 4096, canopy 8192); far ratios reuse an existing float.
     assert.deepEqual(f.diagnostics().detailedTrees.allometry.channelBytes,{legacyRatios:(192+4096+8192)*4,detailedTreeParameters:{},farPacked:0,canopyCanonicalHeights:64*4});
     assert.equal(memory.canopyCurrentScratchCpuBytes,0);
     assert.equal(memory.legacyBufferCpuBytes,forestMeshBufferFootprint([...f.meshes,f.canopy,canopy.renderer.mesh]).totalBytes,
       'far instance attributes are in the same shared-buffer accounting pass');
     assert.deepEqual(memory.allocationCaps.legacyInstanceSlots,[192,4096,8192]);
-    assert.equal(canopyBytes.hostScratchPeakCpuBytes,64*3*4);
+    assert.equal(canopyBytes.hostScratchPeakCpuBytes,64*4*Float32Array.BYTES_PER_ELEMENT);
   }finally{f.dispose();}
 });
 

@@ -370,10 +370,10 @@ const forcingCache=new Map<string,ClimateForcing>();
  */
 export function climateForcingFor(body:Body,opts?:{anchorTempK?:number;lapseKPerM?:number}):ClimateForcing {
   const anchorTempK=opts?.anchorTempK??body.temperatureK;
-  // Every body field the forcing reads is in the key (water/type feed frozen and
-  // habitat, mass/radius feed gravity), so a derived body that shares a seed and
-  // temperature with a catalogue body never reads that body's forcing.
-  const key=[body.seed,body.kind,anchorTempK,body.water,body.type,body.massKg,body.radiusM].join('|')+(opts?.lapseKPerM===undefined?'':'|lapse='+opts.lapseKPerM);
+  const anchorSource=opts?.anchorTempK===undefined?'catalogue':'override';
+  // The original temperature remains in the key because it determines habitat
+  // eligibility even when an override supplies the climate anchor.
+  const key=[body.seed,body.kind,anchorTempK,anchorSource,body.temperatureK,body.water,body.type,body.massKg,body.radiusM].join('|')+(opts?.lapseKPerM===undefined?'':'|lapse='+opts.lapseKPerM);
   const hit=forcingCache.get(key);
   if(hit)return hit;
   // surface-climate-1.1-geo-g: surface physics gravity (planet-geophysics-1),
@@ -384,7 +384,7 @@ export function climateForcingFor(body:Body,opts?:{anchorTempK?:number;lapseKPer
     frozen:body.type==='Ice world',habitat:temperateHabitat(body),
     moistureSeed:Number(hash64(body.seed+'/macro-v1')&0xffffffffn),
     surfaceGravityMS2:g,lapseKPerM:opts?.lapseKPerM,
-    provenance:{anchorTempK:opts?.anchorTempK===undefined?'catalogue':'override',obliquityRad:'catalogue',
+    provenance:{anchorTempK:anchorSource,obliquityRad:'catalogue',
       surfaceGravityMS2:'geophysics',lapseKPerM:opts?.lapseKPerM===undefined?'derived-heuristic':'override'},
   });
   if(forcingCache.size>=FORCING_CACHE_CAP){const oldest=forcingCache.keys().next().value;if(oldest!==undefined)forcingCache.delete(oldest);}

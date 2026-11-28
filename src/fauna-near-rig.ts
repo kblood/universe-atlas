@@ -117,7 +117,7 @@ export class FaunaNearRigs {
   private readonly failed = new Set<string>();
   private build: { id: string; steps: Generator<void, QuadrupedBodyData, void> } | null = null;
   /** Attribute-free stand-in for idle slots; it owns no GPU buffers. */
-  private readonly placeholder = new THREE.BufferGeometry();
+  private readonly placeholder: THREE.BufferGeometry;
   private frame = 0;
   private disposed = false;
   /** Candidates of the last update that wanted a body not yet built. */
@@ -127,8 +127,11 @@ export class FaunaNearRigs {
   constructor(options: FaunaNearOptions = {}) {
     this.presentation=options.presentation??'legacy-v4';
     if(this.presentation!=='legacy-v4'&&this.presentation!=='sculpted-v1')throw new Error('Unsupported near animal presentation');
-    this.capacity = Math.max(0, Math.floor(options.capacity ?? FAUNA_NEAR_RIG_CAPACITY));
-    this.cacheSize = Math.max(this.capacity, Math.floor(options.cacheSize ?? FAUNA_NEAR_GEOMETRY_CACHE));
+    const requestedCapacity=options.capacity??FAUNA_NEAR_RIG_CAPACITY,requestedCacheSize=options.cacheSize??FAUNA_NEAR_GEOMETRY_CACHE;
+    if(!Number.isFinite(requestedCapacity)||!Number.isFinite(requestedCacheSize))throw new Error('Near fauna pool sizes must be finite');
+    this.capacity = Math.max(0, Math.floor(requestedCapacity));
+    this.cacheSize = Math.max(this.capacity, Math.floor(requestedCacheSize));
+    this.placeholder = new THREE.BufferGeometry();
     this.budgetMs = options.buildBudgetMs ?? FAUNA_NEAR_BUILD_BUDGET_MS;
     this.enterM = options.enterM ?? FAUNA_NEAR_RIG_ENTER_M;
     this.exitM = Math.max(this.enterM, options.exitM ?? FAUNA_NEAR_RIG_EXIT_M);

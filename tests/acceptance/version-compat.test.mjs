@@ -75,7 +75,7 @@ test('WorldVersions bundle round-trips through JSON (the persisted save/bookmark
 test('pinned current package versions include the released rivers-off surface contract', () => {
   assert.equal(TIME_VERSION, 'atlas-time-2', 'was atlas-time-1: origin moved from catalogue epoch to Big Bang');
   assert.equal(HISTORY_VERSION, 'atlas-history-3-remnant-cooling', 'current authoritative lifecycle algorithm includes remnant cooling');
-  assert.equal(BIOSPHERE_VERSION, 'biosphere-lab-3', 'was biosphere-lab-2: reseeded by body address + rekeyed to planet age');
+  assert.equal(BIOSPHERE_VERSION, 'biosphere-lab-4', 'v4 uses an unambiguous JSON tuple for seed and body address');
   assert.equal(SURFACE_VERSION, 'atlas-surface-8-ocean-volume', 'was atlas-surface-7-no-inland-rivers: the dated sea is an ocean-volume level on the body seabed (relief round, P2; re-pinned by P6); rivers stay off');
   assert.equal(CATALOG_VERSION, 'atlas-2.0.0', 'was atlas-1.0.0: address space gains cluster/group hierarchy levels');
   assert.equal(ADDRESS_VERSION, 'atlas-address-1', 'new module');
@@ -272,7 +272,7 @@ test('GALAXY_HISTORY_VERSION is pinned to its exact contractual value — a chan
   // ever changes without the change being reviewed here too — the same
   // pattern the §6.2 version-bump table test above uses for the other seven
   // module versions.
-  assert.equal(GALAXY_HISTORY_VERSION, 'atlas-galaxy-history-2');
+  assert.equal(GALAXY_HISTORY_VERSION, 'atlas-galaxy-history-3');
 });
 
 test('GALAXY_HISTORY_VERSION has a dedicated WorldVersions.galaxyHistory slot (§1.3 gap closed)', () => {
@@ -375,7 +375,7 @@ test('relief model versions are pinned and part of the model manifest; build ver
   assert.equal(LOD_LADDER_VERSION, 'lod-ladder-4', 'lod-ladder-4 adds the M5 riser reduction (docs/mountain-riser-lod-2026-10-07.md); was lod-ladder-1, new in P3 (mountains cost plan T3: declared M3 carving reduction; tolerances unchanged)');
   assert.equal(PLACE_QUERY_VERSION, 'place-query-2', 'was place-query-1 (new in P2); backlog task 16: coastAt, altitude pressure, rung answer, versions.lodLadder (docs/place-query-v2.md)');
   assert.equal(TERRAIN_VERSION, 'terrain-1.10.1-forest-colour', 'was terrain-1.9.1-carving-c1 (BIOME2-CLIMATE M1: land colour reads surface-climate-2); was terrain-1.9.0-mountains (carving C1: mountain-carving-3 + mountain-assembly-4); was terrain-1.8.1-grain (mountains cost plan T6: M1-M5 wired); was terrain-1.8.0-relief (step G: reduced 800 m land colour grain)');
-  assert.equal(BUILD_VERSION, 'atlas-client-2026-10-round2-1', 'was atlas-client-2026-10-relief-1 (round 2: landing-site-1, ocean-present)');
+  assert.equal(BUILD_VERSION, 'atlas-client-2026-10-observed-emission-light-1', 'was atlas-client-2026-10-round2-1 (observed galaxy light now fades at emission time)');
   const parts = MODEL_MANIFEST_ID.split('|');
   for (const v of [GEOPHYSICS_VERSION, LANDFORM_SHAPE_VERSION, OCEAN_VOLUME_VERSION, LOD_LADDER_VERSION, PLACE_QUERY_VERSION])
     assert.ok(parts.includes(v), `${v} missing from MODEL_MANIFEST_ID`);

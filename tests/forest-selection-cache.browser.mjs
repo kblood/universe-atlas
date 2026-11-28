@@ -12,13 +12,10 @@ const params = new URLSearchParams({
   date: '435084631200000032044300000', wv: encodeVersions(CURRENT_VERSIONS),
 });
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ headless: true, args: browserArgs });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+let browser;
+let page;
+let primaryFailure = false;
 const errors = [];
-page.on('pageerror', error => errors.push(`page: ${error.message}`));
-page.on('console', message => {
-  if (message.type() === 'error' && !message.text().startsWith('[vite] failed to connect to websocket.')) errors.push(`console: ${message.text()}`);
-});
 const waitFor = (predicate, timeout = 180000, arg) => page.waitForFunction(predicate, arg, { timeout });
 const read = () => page.evaluate(() => ({
   date: window.__atlas.date,
@@ -44,6 +41,12 @@ let movedM = null;
 let groundMovedM = null;
 
 try {
+  browser = await chromium.launch({ headless: true, args: browserArgs });
+  page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+  page.on('pageerror', error => errors.push(`page: ${error.message}`));
+  page.on('console', message => {
+    if (message.type() === 'error' && !message.text().startsWith('[vite] failed to connect to websocket.')) errors.push(`console: ${message.text()}`);
+  });
   await page.addInitScript(() => {
     const NativeWorker = window.Worker;
     window.__forestSelectionWorkerResponses = [];
@@ -158,10 +161,21 @@ try {
   await writeFile(`${out}/report.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {
-  report = { ok: false, base, bodyId, errors, failure: String(error), before, beforePosition, beforeCache, responseCount, movedPosition, movedM, groundMovedM, state: await read().catch(() => null) };
-  await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2));
-  await page.screenshot({ path: `${out}/failure.png` }).catch(() => {});
+  primaryFailure = true;
+  let state = null;
+  if (page) {
+    try { state = await read(); } catch {}
+    try { await page.screenshot({ path: `${out}/failure.png` }); } catch {}
+  }
+  try {
+    report = { ok: false, base, bodyId, errors, failure: String(error), before, beforePosition, beforeCache, responseCount, movedPosition, movedM, groundMovedM, state };
+    await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2));
+  } catch {}
   throw error;
 } finally {
-  await browser.close();
+  if (browser) {
+    try { await browser.close(); } catch (error) {
+      if (!primaryFailure) throw error;
+    }
+  }
 }

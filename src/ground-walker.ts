@@ -25,6 +25,7 @@ export class GroundWalker {
   private jumpRequested=false;
   private idleFrames=0;
   requestJump(){this.jumpRequested=true;}
+  cancelInput(){this.jumpRequested=false;this.jumpHeld=false;}
   grounded=false;
   waiting=false;
   speed=0;
@@ -59,6 +60,7 @@ export class GroundWalker {
     return changed;
   }
   update(dt:number,heading:THREE.Quaternion,keys:Set<string>,getPatches:(p:V3,o:V3)=>ContactPatch[]|null) {
+    if(!Number.isFinite(dt)||dt<0)throw new Error('Invalid walking timestep');
     if(this.position.distanceTo(this.origin)>64){
       const shift=this.position.clone().sub(this.origin);
       this.origin.copy(this.position);
@@ -67,7 +69,7 @@ export class GroundWalker {
     }
     const patches=getPatches(this.position.toArray() as V3,this.origin.toArray() as V3);
     this.waiting=!patches;
-    if(!patches){this.accumulator=0;this.speed=0;this.idleFrames=0;return;}
+    if(!patches){this.accumulator=0;this.speed=0;this.idleFrames=0;this.mismatchM=null;return;}
     const topologyChanged=this.sync(patches);
     const jump=keys.has(' ');this.jumpRequested ||= jump&&!this.jumpHeld;this.jumpHeld=jump;
     const movementInput=keys.has('w')||keys.has('a')||keys.has('s')||keys.has('d');
@@ -119,7 +121,7 @@ export class GroundWalker {
     }
     const up=this.position.clone().normalize(),rayStart=this.position.clone().sub(this.origin).addScaledVector(up,3);
     const hit=this.world.castRay(new RAPIER.Ray(rayStart,up.clone().negate()),10,true,undefined,undefined,this.capsule);
-    if(hit){const meshHeight=this.position.length()+3-hit.timeOfImpact-this.body.radiusM;this.mismatchM=Math.abs(meshHeight-this.sample(up.toArray() as V3,this.date).visibleHeightM);}
+    if(hit){const meshHeight=this.position.length()+3-hit.timeOfImpact-this.body.radiusM;this.mismatchM=Math.abs(meshHeight-this.sample(up.toArray() as V3,this.date).visibleHeightM);}else this.mismatchM=null;
   }
   eye():V3 {return this.position.clone().addScaledVector(this.position.clone().normalize(),EYE_OFFSET).toArray() as V3;}
   diagnostics(){return {active:true,grounded:this.grounded,waiting:this.waiting,position:this.position.toArray(),originM:this.origin.toArray(),speed:this.speed,steps:this.steps,travelledM:this.travelled,colliders:this.terrain.size,rawColliderBytes:this.rawColliderBytes,contactMismatchM:this.mismatchM};}

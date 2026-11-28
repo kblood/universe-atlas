@@ -11,11 +11,13 @@ export function createFaunaComposerWorkerProvider<D>(factory: () => Worker, time
   options: {maxJobsPerWorker?: number; onProgress?: (progress: ComposerWorkerProgress) => void} = {}): FaunaComposerSourceProvider<D> {
   const maxJobs = options.maxJobsPerWorker ?? 1;
   if (!Number.isSafeInteger(maxJobs) || maxJobs < 1 || maxJobs > 64) throw new Error('Composer worker reuse cap must be 1..64 jobs');
-  let active: {cancel: () => void} | null = null, worker: Worker | null = null, disposed = false, workerJobs = 0, jobSequence = 0;
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) throw new Error('Composer worker timeout must be finite and within 0..2147483647 ms');
+  let active: {cancel: () => void} | null = null, worker: Worker | null = null, disposed = false, starting = false, workerJobs = 0, jobSequence = 0;
   return {
     build(job, signal) {
-      if (disposed || active) return Promise.reject(new Error('Composer worker unavailable or busy'));
-      return new Promise((resolve, reject) => {
+      if (disposed || active || starting) return Promise.reject(new Error('Composer worker unavailable or busy'));
+      starting = true;
+      try{return new Promise((resolve, reject) => {
         const jobId = ++jobSequence, started = performance.now(); let lastPhase: ComposerWorkerPhase = 'startup';
         const emit = (phase: ComposerWorkerPhase, detail: Partial<ComposerWorkerProgress> = {}) => {
           if (phase !== 'failure' && phase !== 'cancelled') lastPhase = phase;
@@ -24,12 +26,14 @@ export function createFaunaComposerWorkerProvider<D>(factory: () => Worker, time
         };
         if (job.diagnosticRetry) emit('retry', {retry: job.diagnosticRetry});
         emit('startup');
+        if (disposed || signal.aborted) {emit('cancelled', {failedPhase: lastPhase}); reject(new Error('Composer worker cancelled')); return;}
         try {worker ??= factory();} catch (error) {emit('failure', {failedPhase: lastPhase, error: String(error)}); reject(error); return;}
+        if (disposed || signal.aborted) {worker?.terminate(); worker = null; workerJobs = 0; emit('cancelled', {failedPhase: lastPhase}); reject(new Error('Composer worker cancelled')); return;}
         const current = worker; let finished = false;
         const finish = (terminate = false) => {if (finished) return; finished = true; clearTimeout(timer); signal.removeEventListener('abort', abort); current.onmessage = current.onerror = current.onmessageerror = null;
           if (terminate) {current.terminate(); if (worker === current) {worker = null; workerJobs = 0;}} active = null;};
-        const fail = (error: unknown) => {if (finished) return; emit('failure', {failedPhase: lastPhase, error: error instanceof Error ? error.message : String(error)}); finish(true); reject(error);};
-        const abort = () => {if (finished) return; emit('cancelled', {failedPhase: lastPhase}); finish(true); reject(new Error('Composer worker cancelled'));};
+        const fail = (error: unknown) => {if (finished) return; finish(true); emit('failure', {failedPhase: lastPhase, error: error instanceof Error ? error.message : String(error)}); reject(error);};
+        const abort = () => {if (finished) return; finish(true); emit('cancelled', {failedPhase: lastPhase}); reject(new Error('Composer worker cancelled'));};
         const timer = setTimeout(() => {fail(new Error(`Composer worker exceeded build deadline during ${lastPhase} (job ${jobId})`));}, timeoutMs);
         active = {cancel: abort}; signal.addEventListener('abort', abort, {once: true});
         if (signal.aborted) {abort(); return;}
@@ -42,14 +46,15 @@ export function createFaunaComposerWorkerProvider<D>(factory: () => Worker, time
           }
           if (data?.key !== job.key || data.error || !data.result) {fail(new Error(data?.error ?? 'Composer worker returned wrong source')); return;}
           emit('main-receive');
-          try {emit('main-receipt'); await verifyComposerBuildReceipt(job, data.result); if (finished || signal.aborted || disposed) return; workerJobs++; emit('complete'); finish(workerJobs >= maxJobs); resolve(data.result);}
+          if (finished || signal.aborted || disposed) return;
+          try {emit('main-receipt'); if (finished || signal.aborted || disposed) return; await verifyComposerBuildReceipt(job, data.result); if (finished || signal.aborted || disposed) return; workerJobs++; finish(workerJobs >= maxJobs); emit('complete'); resolve(data.result);}
           catch (error) {fail(error);}
         };
         current.onerror = event => {event.preventDefault(); fail(new Error(event.message || 'Composer worker failed'));};
         current.onmessageerror = () => {fail(new Error('Composer worker result decode failed'));};
         // Structured clone preserves the resident original. It is never passed as a transferable.
         try {current.postMessage({job});} catch (error) {fail(error);}
-      });
+      });}finally{starting=false;}
     },
     dispose() {disposed = true; active?.cancel(); worker?.terminate(); worker = null;},
   };

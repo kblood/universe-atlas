@@ -13,9 +13,9 @@ if(!process.env.HABITAT_REPLAY)throw new Error('HABITAT_REPLAY must name the pre
 const fixture=JSON.parse(await readFile(process.env.HABITAT_REPLAY,'utf8')).worlds[Number(process.env.HABITAT_WORLD_INDEX??0)];
 await mkdir(out,{recursive:true});
 await withGpuLock({owner:'Composer actual planet visibility diagnostic',capture:true},async()=>{
- const server=await startDistPreview({root,dist:root+'/dist'}),browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
- let page,heartbeat,phase='load';
+ let server,browser,page,heartbeat,phase='load',operationFailed=false;
  try{
+ server=await startDistPreview({root,dist:root+'/dist'});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
  page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text());}});
  heartbeat=setInterval(async()=>{const status=await page.evaluate(position=>{const p=window.__atlas?.renderDebug().planet;if(!p)return null;return {backlog:p.backlog(),ground:p.renderedGroundHeightM(position),composer:p.faunaComposer?{active:p.faunaComposer.diagnostics().active,pending:p.faunaComposer.diagnostics().pending,error:p.faunaComposer.diagnostics().lastError}:null};},fixture.target.position).catch(()=>null);console.log(JSON.stringify({phase,status}));},10000);
@@ -55,6 +55,17 @@ await withGpuLock({owner:'Composer actual planet visibility diagnostic',capture:
  report.errors=errors;await writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify({bounds:report.bounds,renderedGroundGapM:report.renderedGroundGapM,whollyBelowRenderedGround:report.whollyBelowRenderedGround,draws:report.draws,errors}));
  assert.equal(errors.length,0);assert.ok(report.draws>0,'selected Composer mesh actually reaches the main camera');
  if(process.env.COMPOSER_REQUIRE_ABOVE_TERRAIN==='1')assert.equal(report.whollyBelowRenderedGround,false,'canonical animal is wholly occluded by the drawn terrain approximation');
- }catch(error){await page?.screenshot({path:out+'/failure.png'}).catch(()=>{});const status=await page?.evaluate(()=>{const a=window.__atlas,p=a?.renderDebug().planet;return {status:a?.travel,terrain:p?.diagnostics(),backlog:p?.backlog()};}).catch(()=>null);await writeFile(out+'/failure.json',JSON.stringify({phase,error:String(error),status},null,2));throw error;
- }finally{clearInterval(heartbeat);await browser.close();await stopServer(server.child);}
+ }catch(error){
+  operationFailed=true;
+  try{await page?.screenshot({path:out+'/failure.png'});}catch{}
+  let status;try{status=await page?.evaluate(()=>{const a=window.__atlas,p=a?.renderDebug().planet;return {status:a?.travel,terrain:p?.diagnostics(),backlog:p?.backlog()};});}catch{status=null;}
+  try{await writeFile(out+'/failure.json',JSON.stringify({phase,error:String(error),status},null,2));}catch{}
+  throw error;
+ }finally{
+  clearInterval(heartbeat);
+  let cleanupFailed=false,cleanupError;
+  try{await browser?.close();}catch(error){cleanupFailed=true;cleanupError=error;}
+  try{if(server)await stopServer(server.child);}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+  if(!operationFailed&&cleanupFailed)throw cleanupError;
+ }
 });

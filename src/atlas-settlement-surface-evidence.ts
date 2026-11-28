@@ -39,9 +39,10 @@ export function freezeAtlasSettlementData<T>(value:T):T {
 }
 /** An authored direction is checked as supplied; no normalization is performed. */
 export function reviewAtlasSettlementDirection(value:unknown):asserts value is AtlasSettlementDirection {
-  if(!Array.isArray(value)||value.length!==3)fail('direction requires exactly three coordinates');
-  value.forEach(coordinate=>number(coordinate,'direction coordinate',-1,1));
-  if(Math.abs(Math.hypot(...value)-1)>ATLAS_SETTLEMENT_UNIT_TOLERANCE)fail('direction must already be a unit vector');
+  if(!Array.isArray(value)||value.length!==3)throw new TypeError('Atlas settlement surface evidence: direction requires exactly three coordinates');
+  const coordinates=value as unknown[];
+  coordinates.forEach((coordinate:unknown)=>number(coordinate,'direction coordinate',-1,1));
+  if(Math.abs(Math.hypot(...coordinates as number[])-1)>ATLAS_SETTLEMENT_UNIT_TOLERANCE)fail('direction must already be a unit vector');
 }
 export function reviewAtlasSettlementDate(value:unknown):asserts value is string {
   if(typeof value!=='string'||!/^(0|[1-9][0-9]{0,199})(?![\s\S])/.test(value)||BigInt(value)>UNIVERSE_END_NS)fail('date must be a canonical nanosecond value inside the Atlas universe');
@@ -104,7 +105,8 @@ export function reviewAtlasSettlementSurfaceEvidence(value:unknown):AtlasSettlem
   const source=closed(row.resolvedSource,['systemAddress','systemSeed','systemVersion','bodyId','bodySeed','hostBodyId','parentBodyId'],'resolved source');
   for(const key of ['systemAddress','systemSeed','systemVersion','bodyId','bodySeed','hostBodyId'])text(source[key],key);
   const suffix=/\/planet\/(0|[1-9][0-9]*)(?:\/moon\/(0|[1-9][0-9]*))?(?![\s\S])/.exec(row.bodyAddress);
-  if(!suffix||source.bodyId!==row.bodyAddress||source.systemAddress!==row.bodyAddress.slice(0,suffix.index)||
+  if(!suffix)throw new TypeError('Atlas settlement surface evidence: resolved body/system/primary host identity mismatch');
+  if(source.bodyId!==row.bodyAddress||source.systemAddress!==row.bodyAddress.slice(0,suffix.index)||
     source.hostBodyId!==source.systemAddress+'/star/0')fail('resolved body/system/primary host identity mismatch');
   const parent=suffix[2]===undefined?null:source.systemAddress+'/planet/'+suffix[1];
   if(source.parentBodyId!==parent)fail('resolved parent identity mismatch');

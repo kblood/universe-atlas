@@ -45,14 +45,22 @@ export class ForestSelectionCache {
     return entry;
   }
   select(center:V3,nearRangeM:number,farRangeM:number):PopulationCell[]{
-    if(!center.every(Number.isFinite)||Math.abs(Math.hypot(...center)-1)>1e-10||
+    if(center.length!==3||!Number.isFinite(center[0])||!Number.isFinite(center[1])||!Number.isFinite(center[2])||Math.abs(Math.hypot(...center)-1)>1e-10||
       !Number.isFinite(nearRangeM)||nearRangeM<0||!Number.isFinite(farRangeM)||farRangeM<=0||nearRangeM>farRangeM)throw new Error('Invalid forest selection query');
     this.hits=0;this.misses=0;this.visited=0;
     const n=this.n,angular=farRangeM/this.radiusM,limit=angular*angular,nearLimit=(nearRangeM/this.radiusM)**2;
     const [cx,cy,cz]=center,components=[cx,-cx,cy,-cy,cz,-cz],result:PopulationCell[]=[];
     for(let face=0;face<6;face++){
       const axis=components[face];if(axis<.5-angular*2)continue;
-      const [u,v]=[[-cz/axis,cy/axis],[cz/axis,cy/axis],[cx/axis,-cz/axis],[cx/axis,cz/axis],[cx/axis,cy/axis],[-cx/axis,cy/axis]][face];
+      let u:number,v:number;
+      switch(face){
+        case 0:u=-cz/axis;v=cy/axis;break;
+        case 1:u=cz/axis;v=cy/axis;break;
+        case 2:u=cx/axis;v=-cz/axis;break;
+        case 3:u=cx/axis;v=cz/axis;break;
+        case 4:u=cx/axis;v=cy/axis;break;
+        case 5:default:u=-cx/axis;v=cy/axis;break;
+      }
       const span=angular*3,loX=Math.max(0,Math.floor((u-span+1)*n/2)),hiX=Math.min(n-1,Math.ceil((u+span+1)*n/2));
       const loY=Math.max(0,Math.floor((v-span+1)*n/2)),hiY=Math.min(n-1,Math.ceil((v+span+1)*n/2));
       for(let by=Math.floor(loY/SIDE);by<=Math.floor(hiY/SIDE);by++)for(let bx=Math.floor(loX/SIDE);bx<=Math.floor(hiX/SIDE);bx++){

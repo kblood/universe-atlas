@@ -7,7 +7,7 @@ import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {samplePlanetCpuWindow} from './helpers/planet-frame-window.mjs';
 import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav.ts';
 const out=process.env.ATLAS_RESULTS;await mkdir(out,{recursive:true});const world=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8')).worlds[1],pose=world.views.find(v=>v.clearance===30);
-let server,lock,browser;const pages=[],report={ok:false,errors:[],runs:[],scope:'Same build generic versus opt-in plain float; Anitar30 high quality; exact paused main/shadow before timing. Moving wall-clock windows include real cold churn.'};
+let server,lock,browser,operationFailed=false;const pages=[],report={ok:false,errors:[],runs:[],scope:'Same build generic versus opt-in plain float; Anitar30 high quality; exact paused main/shadow before timing. Moving wall-clock windows include real cold churn.'};
 try{
  server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=server.build;lock=await acquireGpuLock({owner:'plain float Anitar parity and timings',capture:true,retryMs:30000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
  for(const enabled of [false,true]){
@@ -22,4 +22,12 @@ try{
   for(const phase of ['paused','first-moving','continued-moving']){const state=()=>page.evaluate(()=>{const a=window.__atlas,r=a.renderDebug().renderer;return {date:a.date.offsetNs,lod:a.faunaLodTrace(),quality:a.qualitySettings().renderQuality,pixelRatio:r.getPixelRatio(),canvas:[r.domElement.width,r.domElement.height]};});const before=await state();if(phase==='first-moving')await page.evaluate(()=>window.__atlas.setExplorationPaused(false));await page.evaluate(()=>{const c=window.__atlas.renderDebug().planet.faunaLod,s=window.__stream={frames:0,workerFrames:0,pendingFrames:0,stopped:false};const tick=()=>{if(s.stopped)return;s.frames++;if(c.running)s.workerFrames++;if(c.pending)s.pendingFrames++;requestAnimationFrame(tick);};requestAnimationFrame(tick);});const timing=await samplePlanetCpuWindow(page,{frames:180});const streaming=await page.evaluate(()=>{window.__stream.stopped=true;return window.__stream;});const after=await state();report.runs[i].windows.push({phase,before,after,streaming,timing});assert.equal(timing.profile.disjointQueries,0);assert.equal(timing.profile.skippedQueries,0);console.log(JSON.stringify({enabled:report.runs[i].enabled,phase,streaming,cpu:timing.profile.statistics['cpu/frameWorkMs'],gpu:timing.profile.statistics['gpu/framePassSumMs']}));await writeFile(out+'/report.json',JSON.stringify(report,null,2));
   }await page.evaluate(()=>window.__atlas.setExplorationPaused(true));await cdp.send('Page.setWebLifecycleState',{state:'frozen'});
  }assert.deepEqual(report.errors,[]);report.ok=true;
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){operationFailed=true;report.ok=false;throw error;}finally{
+ let finalizationFailed=false,finalizationError;
+ const finalize=async action=>{try{await action();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}};
+ await finalize(()=>browser?.close());
+ await finalize(()=>lock?.release());
+ await finalize(()=>server?stopServer(server.child):undefined);
+ await finalize(()=>writeFile(out+'/report.json',JSON.stringify(report,null,2)));
+ if(!operationFailed&&finalizationFailed)throw finalizationError;
+}

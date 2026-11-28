@@ -243,9 +243,11 @@ export class FloraLodBucket {
   /** Per-instance coverage in [0,1] (F7 range fade), read by the dither. */
   readonly fade: THREE.InstancedBufferAttribute;
   private writeCount = 0;
-  private readonly scratchMatrix = new THREE.Matrix4();
+  private readonly scratchMatrix: THREE.Matrix4;
 
   constructor(geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number) {
+    if(!Number.isSafeInteger(capacity)||capacity<0)throw new RangeError('Flora bucket capacity must be a nonnegative safe integer');
+    this.scratchMatrix = new THREE.Matrix4();
     this.capacity = capacity;
     // The fade is per bucket; a geometry that already carries another
     // bucket's fade attribute is shared, so this bucket gets its own copy.

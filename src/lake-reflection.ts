@@ -38,14 +38,15 @@ export class LakeReflection {
     const forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion).reflect(plane.normal),up=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion).reflect(plane.normal);
     this.camera.up.copy(up);this.camera.lookAt(this.camera.position.clone().add(forward));this.camera.updateMatrixWorld();this.camera.projectionMatrix.copy(camera.projectionMatrix);this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
     this.matrix.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse).multiply(group.matrixWorld);
-    const oldTarget=renderer.getRenderTarget(),oldAuto=renderer.autoClear,oldVisible=this.waterGroup.visible,oldClipping=renderer.clippingPlanes,oldLocal=renderer.localClippingEnabled,oldXR=renderer.xr.enabled,viewport=new THREE.Vector4(),scissor=new THREE.Vector4(),scissorTest=renderer.getScissorTest();
+    const oldTarget=renderer.getRenderTarget(),oldCubeFace=renderer.getActiveCubeFace(),oldMipmapLevel=renderer.getActiveMipmapLevel(),oldAuto=renderer.autoClear,oldVisible=this.waterGroup.visible,oldClipping=renderer.clippingPlanes,oldLocal=renderer.localClippingEnabled,oldXR=renderer.xr.enabled,viewport=new THREE.Vector4(),scissor=new THREE.Vector4(),scissorTest=renderer.getScissorTest();
     renderer.getViewport(viewport);renderer.getScissor(scissor);
     // Three supplies vClipPosition=-mvPosition, so an upward lake plane clips
     // the negative signed (sub-water) half-space.
     try{this.waterGroup.visible=false;renderer.autoClear=true;renderer.xr.enabled=false;renderer.clippingPlanes=[plane];renderer.localClippingEnabled=true;renderer.setRenderTarget(this.target);renderer.setViewport(0,0,SIZE,SIZE);renderer.setScissor(0,0,SIZE,SIZE);renderer.setScissorTest(false);renderer.clear();capture(()=>renderer.render(scene,this.camera));this.captures++;this.lastCaptureCalls=renderer.info.render.calls;this.lastPose.copy(localMetres);this.lastQuat.copy(localQuat);this.lastScene=sceneKey;this.valid=true;this.active=true;}
-    finally{renderer.setRenderTarget(oldTarget);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=oldAuto;renderer.xr.enabled=oldXR;renderer.clippingPlanes=oldClipping;renderer.localClippingEnabled=oldLocal;this.waterGroup.visible=oldVisible;}
+    catch(error){this.valid=false;this.active=false;try{this.setFrame(this.frame(0));}catch{/* Preserve the capture error. */}throw error;}
+    finally{renderer.setRenderTarget(oldTarget,oldCubeFace,oldMipmapLevel);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=oldAuto;renderer.xr.enabled=oldXR;renderer.clippingPlanes=oldClipping;renderer.localClippingEnabled=oldLocal;this.waterGroup.visible=oldVisible;}
     this.updateMs=this.now()-start;this.setFrame(this.frame());
   }
   diagnostics(){return {active:this.active,captures:this.captures,lastCaptureCalls:this.lastCaptureCalls,updateMs:this.updateMs,bytes:this.target?BYTES:0,budgetBytes:1024*1024};}
-  dispose(){if(this.disposed)return;this.disposed=true;this.target?.dispose();this.target=null;this.budget.setBytes(0);this.valid=false;}
+  dispose(){if(this.disposed)return;this.disposed=true;this.target?.dispose();this.target=null;this.budget.setBytes(0);this.disable();}
 }

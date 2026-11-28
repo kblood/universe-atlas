@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,readFileSync,readdirSync,writeFileSync,rmSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,writeFileSync,rmSync} from 'node:fs';
 import {join,resolve,dirname,basename} from 'node:path';
 import {tmpdir} from 'node:os';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {writeVendor,VENDORED_PATHS,vendorDrift} from '../scripts/sync-creature-kit.mjs';
+import {applyKitUpdate,kitPackageDrift} from '../scripts/creature-kit-package.mjs';
+import {kitLabDrift} from '../scripts/creature-kit-lab.mjs';
 const ROOT=fileURLToPath(new URL('..',import.meta.url));
 const realTs=join(ROOT,'node_modules/typescript/lib/typescript.js');
 const write=(root,path,text)=>{const target=join(root,path);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,text);};
@@ -47,6 +49,7 @@ function enableLab(f){
   write(f.kit,'node_modules/vite/package.json','{"version":"7.3.6"}');
   write(f.kit,'node_modules/vite/bin/vite.js',`const fs=require('fs'),path=require('path'),mode=process.env.KIT_LAB_FIXTURE;
     if(mode==='failed')process.exit(7);if(mode==='stale')process.exit(0);
+    if(mode==='untracked-during')fs.writeFileSync('apps/creature-lab/src/new-during-build.ts','export const late=1;\\n');
     const out=process.argv[process.argv.indexOf('--outDir')+1];fs.mkdirSync(path.join(out,'assets'),{recursive:true});
     for(const p of ['planet-skin.html','creature-lab.html'])fs.writeFileSync(path.join(out,p),'<html>'+String.fromCharCode(13,13,10)+'<script type="module" src="./assets/lab.js"></script></html>');
     if(mode!=='missingasset')fs.writeFileSync(path.join(out,'assets/lab.js'),mode==='malformed'?'const = ;':fs.readFileSync('apps/creature-lab/src/planet-main.ts'));
@@ -59,9 +62,9 @@ test('Kit 0.7 primary Composer entry is required and recorded without losing arc
     enableLab(f);
     const pkg=JSON.parse(readFileSync(join(f.kit,'package.json'),'utf8'));pkg.version='0.7.0';write(f.kit,'package.json',JSON.stringify(pkg));commit(f.kit);
     const before=snapshot(f.repo);
-    assert.throws(()=>writeVendor(f.repo,f.kit),/primary entry/);assert.equal(snapshot(f.repo),before);
+    assert.throws(()=>writeVendor(f.repo,f.kit),/missing committed Kit Lab source apps\/creature-lab\/index\.html/);assert.equal(snapshot(f.repo),before);
     write(f.kit,'apps/creature-lab/index.html','export const fixturePrimary=1;\n');commit(f.kit);
-    assert.throws(()=>writeVendor(f.repo,f.kit),/index.html/);assert.equal(snapshot(f.repo),before);
+    assert.throws(()=>writeVendor(f.repo,f.kit),/missing fresh Kit Lab entry index\.html/);assert.equal(snapshot(f.repo),before);
     const builder=join(f.kit,'node_modules/vite/bin/vite.js');
     writeFileSync(builder,readFileSync(builder,'utf8').replace("['planet-skin.html','creature-lab.html']","['index.html','planet-skin.html','creature-lab.html']").replace("'<html>'+","'<html><a href=\"./\">Animal Lab</a>'+"));
     writeVendor(f.repo,f.kit);
@@ -91,6 +94,21 @@ test('Kit 0.3 standalone Lab updates with the runtime release and fails closed o
     write(f.repo,'public/animal-lab/assets/lab.js','export const drift=1;');assert.ok(vendorDrift(f.repo).some(row=>row.includes('animal-lab/assets/lab.js: artifact hash drift')));
   }finally{f.clean();}
 });
+test('Kit Lab update rejects hidden untracked app sources before and during the build',()=>{
+  for(const stage of ['before','during']){
+    const f=fixture();try{
+      enableLab(f);writeVendor(f.repo,f.kit);const before=snapshot(f.repo);
+      git(f.kit,'config','status.showUntrackedFiles','no');
+      if(stage==='before')write(f.kit,'apps/creature-lab/src/new-before-build.ts','export const early=1;\\n');
+      else process.env.KIT_LAB_FIXTURE='untracked-during';
+      assert.throws(()=>writeVendor(f.repo,f.kit),stage==='before'
+        ?/Kit Lab sources must be committed before updating/
+        :/Kit Lab sources changed during build; retry from committed source/,
+      `${stage}: Git's hidden-untracked preference cannot bypass the provenance guard`);
+      assert.equal(snapshot(f.repo),before,`${stage}: rejected update preserves every Atlas byte`);
+    }finally{delete process.env.KIT_LAB_FIXTURE;f.clean();}
+  }
+});
 test('one committed kit update changes the actual factory consumed through the built package seam',()=>{
   const f=fixture();try{
     writeVendor(f.repo,f.kit);assert.deepEqual(vendorDrift(f.repo,f.kit),[]);
@@ -115,6 +133,23 @@ test('missing, dirty, failed, stale and malformed inputs preserve every current 
     }finally{delete process.env.KIT_BUILD_FIXTURE;f.clean();}
   }
 });
+test('a filesystem failure during commit restores prior files and removes new staged outputs',()=>{
+  const f=fixture();try{
+    write(f.repo,'owned.txt','original bytes\n');
+    write(f.repo,'blocked','preserved blocker\n');
+    assert.throws(()=>applyKitUpdate(f.repo,[
+      {path:'owned.txt',text:'partial update\n'},
+      {path:'new-owned.txt',text:'new output\n'},
+      {path:'blocked/child.txt',text:'cannot commit\n'},
+    ]),'a mid-commit filesystem failure is surfaced');
+    assert.equal(readFileSync(join(f.repo,'owned.txt'),'utf8'),'original bytes\n',
+      'every prior owned file is restored after a later write fails');
+    assert.equal(existsSync(join(f.repo,'new-owned.txt')),false,
+      'new owned outputs are removed during rollback');
+    assert.equal(readFileSync(join(f.repo,'blocked'),'utf8'),'preserved blocker\n',
+      'rollback does not overwrite unrelated filesystem entries');
+  }finally{f.clean();}
+});
 test('artifact edits and peer-version mismatch are detected rather than hidden by a new pin',()=>{
   const f=fixture();try{
     writeVendor(f.repo,f.kit);write(f.repo,'vendor/creature-kit/package/dist/planet-v1/index.js','export const drift=1;\n');
@@ -122,5 +157,169 @@ test('artifact edits and peer-version mismatch are detected rather than hidden b
     writeVendor(f.repo,f.kit);const before=snapshot(f.repo);
     const pkg=JSON.parse(readFileSync(join(f.kit,'package.json'),'utf8'));pkg.peerDependencies.three='npm:super-three@0.999.0';write(f.kit,'package.json',JSON.stringify(pkg));commit(f.kit);
     assert.throws(()=>writeVendor(f.repo,f.kit),/peer Three/);assert.equal(snapshot(f.repo),before);
+  }finally{f.clean();}
+});
+
+test('offline package drift requires the core committed source identity rows',()=>{
+  const f=fixture();try{
+    writeVendor(f.repo,f.kit);
+    const manifestPath=join(f.repo,'vendor/creature-kit/PACKAGE.json');
+    const manifest=JSON.parse(readFileSync(manifestPath,'utf8'));
+    assert.ok(manifest.sources.some(row=>row.path==='src/planet-v1/index.ts'));
+    manifest.sources=manifest.sources.filter(row=>row.path!=='src/planet-v1/index.ts');
+    writeFileSync(manifestPath,JSON.stringify(manifest,null,2)+'\n');
+    const rows=vendorDrift(f.repo);
+    assert.ok(rows.some(row=>row.includes('src/planet-v1/index.ts')&&row.includes('source provenance')),
+      'offline drift must reject a package receipt that omits the entry source identity');
+  }finally{f.clean();}
+});
+
+test('package source receipts reject malformed, unsafe and case-colliding rows without throwing',()=>{
+  const f=fixture();try{
+    writeVendor(f.repo,f.kit);
+    const manifestPath=join(f.repo,'vendor/creature-kit/PACKAGE.json');
+    const original=JSON.parse(readFileSync(manifestPath,'utf8'));
+    const first=original.sources.find(row=>row.path==='package.json');
+    const cases=[
+      ['missing source list',undefined,/source provenance missing/],
+      ['non-array source list',{},/source provenance missing/],
+      ['empty source list',[],/source provenance missing/],
+      ['null source row',[null],/source provenance row malformed/],
+      ['non-record source row',[...original.sources,'source'],/source provenance row malformed/],
+      ['malformed hash',[...original.sources,{...first,sha256:'g'.repeat(64)}],/source provenance row malformed/],
+      ['unsafe path',[...original.sources,{...first,path:'../outside.ts'}],/source provenance row malformed/],
+      ['duplicate path',[...original.sources,{...first}],/source provenance duplicate or case-colliding path/],
+      ['case-colliding path',[...original.sources,{...first,path:'PACKAGE.JSON'}],/source provenance duplicate or case-colliding path/],
+    ];
+    for(const [name,sources,expected] of cases){
+      const manifest={...original};
+      if(sources===undefined)delete manifest.sources;else manifest.sources=sources;
+      writeFileSync(manifestPath,JSON.stringify(manifest,null,2)+'\n');
+      let rows;
+      assert.doesNotThrow(()=>{rows=kitPackageDrift(f.repo,f.kit);},name);
+      assert.ok(rows.some(row=>expected.test(row)),`${name}: ${rows.join('; ')}`);
+    }
+  }finally{f.clean();}
+});
+
+test('offline package drift rejects malformed, unsafe and case-colliding artifact rows without throwing',()=>{
+  const f=fixture();try{
+    writeVendor(f.repo,f.kit);
+    const manifestPath=join(f.repo,'vendor/creature-kit/PACKAGE.json');
+    const original=JSON.parse(readFileSync(manifestPath,'utf8'));
+    const first=original.files[0];
+    const caseVariant=first.path===first.path.toLowerCase()?first.path.toUpperCase():first.path.toLowerCase();
+    const cases=[
+      ['missing artifact list',undefined,/artifact provenance missing or malformed/],
+      ['non-array artifact list',{},/artifact provenance missing or malformed/],
+      ['empty artifact list',[],/artifact provenance missing or malformed/],
+      ['null artifact row',[null],/artifact receipt row malformed/],
+      ['malformed hash',[{...first,sha256:'g'.repeat(64)}],/artifact receipt row malformed/],
+      ['unsafe path',[{...first,path:'../outside.txt'}],/artifact receipt row malformed/],
+      ['duplicate path',[first,{...first}],/artifact receipt duplicate or case-colliding path/],
+      ['case-colliding path',[first,{...first,path:caseVariant}],/artifact receipt duplicate or case-colliding path/],
+    ];
+    for(const [name,files,expected] of cases){
+      const value={...original};
+      if(files===undefined)delete value.files;else value.files=files;
+      writeFileSync(manifestPath,JSON.stringify(value,null,2)+'\n');
+      let rows;
+      assert.doesNotThrow(()=>{rows=kitPackageDrift(f.repo);},name);
+      assert.ok(rows.some(row=>expected.test(row)),`${name}: ${rows.join('; ')}`);
+    }
+  }finally{f.clean();}
+});
+
+function offlineLabFixture(version,entries){
+  const repo=resolve(mkdtempSync(join(tmpdir(),'kit-lab-ledger-test-')));
+  const kit={name:'creature-kit',version,commit:'1'.repeat(40),license:'UNLICENSED'};
+  const sourcePaths=['apps/creature-lab/vite.config.mjs','apps/creature-lab/src/planet-main.ts',...entries.map(entry=>`apps/creature-lab/${entry}`)];
+  const receipt={schema:'creature-kit-lab-1',kit,entry:entries.includes('index.html')?'index.html':entries[0],
+    sources:sourcePaths.map(path=>({path,sha256:'a'.repeat(64)})),files:[]};
+  for(const path of [...entries,'assets/lab.js']){
+    const text=path.endsWith('.html')?'<html><script type="module" src="./assets/lab.js"></script></html>\n':'export const fixture=1;\n';
+    write(repo,`public/animal-lab/${path}`,text);
+    receipt.files.push({path,sha256:createHash('sha256').update(text).digest('hex')});
+  }
+  write(repo,'vendor/creature-kit/PACKAGE.json',JSON.stringify({kit}));
+  write(repo,'vendor/creature-kit/package/package.json',JSON.stringify(kit));
+  const save=value=>write(repo,'vendor/creature-kit/LAB.json',JSON.stringify(value));save(receipt);
+  const clean=()=>{if(dirname(repo)!==resolve(tmpdir())||!basename(repo).startsWith('kit-lab-ledger-test-'))throw new Error('unsafe ledger fixture cleanup');rmSync(repo,{recursive:true,force:true});};
+  return {repo,receipt,save,clean};
+}
+
+test('offline Lab source provenance validates version-required entries without a source checkout',()=>{
+  const versions=[
+    ['0.2.9',[]],
+    ['0.3.0',['planet-skin.html','creature-lab.html']],
+    ['0.7.0',['planet-skin.html','creature-lab.html','index.html']],
+    ['0.9.0',['planet-skin.html','creature-lab.html','index.html','benchmark.html']],
+    ['1.0.0',['planet-skin.html','creature-lab.html','index.html','benchmark.html']],
+  ];
+  for(const [version,entries] of versions){
+    const f=offlineLabFixture(version,entries);try{
+      assert.equal(existsSync(join(f.repo,'apps/creature-lab')),false);
+      assert.deepEqual(kitLabDrift(f.repo),[],`${version}: valid ledger needs no source checkout`);
+      for(const source of f.receipt.sources){
+        f.save({...f.receipt,sources:f.receipt.sources.filter(row=>row!==source)});
+        assert.deepEqual(kitLabDrift(f.repo),[`Kit Lab source provenance missing required path ${source.path}`],`${version}: ${source.path}`);
+      }
+    }finally{f.clean();}
+  }
+});
+
+test('offline Lab source provenance rejects missing, empty, malformed, unsafe and duplicate rows',()=>{
+  const f=offlineLabFixture('0.9.0',['planet-skin.html','creature-lab.html','index.html','benchmark.html']);try{
+    const first=f.receipt.sources[0],valid=f.receipt.sources;
+    const cases=[
+      ['missing',undefined,'source provenance missing'],
+      ['null',null,'source provenance missing'],
+      ['non-array',{},'source provenance missing'],
+      ['empty',[],'source provenance missing'],
+      ['null row',[...valid,null],'source provenance row malformed'],
+      ['non-record row',[...valid,'source'],'source provenance row malformed'],
+      ['missing hash',[...valid,{path:'apps/creature-lab/src/extra.ts'}],'source provenance row malformed'],
+      ['short hash',[...valid,{...first,path:'apps/creature-lab/src/extra.ts',sha256:'a'.repeat(63)}],'source provenance row malformed'],
+      ['newline hash',[...valid,{...first,path:'apps/creature-lab/src/extra.ts',sha256:'a'.repeat(64)+'\n'}],'source provenance row malformed'],
+      ['uppercase hash',[...valid,{...first,path:'apps/creature-lab/src/extra.ts',sha256:'A'.repeat(64)}],'source provenance row malformed'],
+      ['non-hex hash',[...valid,{...first,path:'apps/creature-lab/src/extra.ts',sha256:'g'.repeat(64)}],'source provenance row malformed'],
+      ['non-string hash',[...valid,{...first,path:'apps/creature-lab/src/extra.ts',sha256:['a'.repeat(64)]}],'source provenance row malformed'],
+      ['non-string path',[...valid,{...first,path:42}],'source provenance row malformed'],
+      ...['src/extra.ts','apps/creature-lab-other/extra.ts','/apps/creature-lab/extra.ts','apps/creature-lab/../extra.ts','apps/creature-lab/./extra.ts','apps/creature-lab//extra.ts','apps/creature-lab/extra.ts/','apps/creature-lab/extra:stream','apps/creature-lab/extra\\file.ts','apps/creature-lab/extra\0.ts'].map(path=>[path,[...valid,{...first,path}],'source provenance row malformed']),
+      ['duplicate',[...valid,{...first}],`source provenance duplicate path ${first.path}`],
+    ];
+    for(const [name,sources,message] of cases){
+      f.save({...f.receipt,sources});
+      assert.ok(kitLabDrift(f.repo).some(row=>row.includes(message)),name);
+    }
+  }finally{f.clean();}
+});
+
+test('Creature Kit CLI identifies a missing source checkout when local delivery drift fails',()=>{
+  const f=fixture();try{
+    enableLab(f);writeVendor(f.repo,f.kit);
+    write(f.repo,'public/animal-lab/assets/lab.js','export const localDrift=1;\n');
+    mkdirSync(join(f.repo,'scripts'),{recursive:true});
+    for(const name of ['sync-creature-kit.mjs','creature-kit-package.mjs','creature-kit-lab.mjs','unique-json.mjs'])
+      copyFileSync(join(ROOT,'scripts',name),join(f.repo,'scripts',name));
+    const checkout=join(dirname(f.repo),'creature-kit');
+    assert.equal(existsSync(checkout),false,'the fixture has no default sibling Kit checkout');
+    const result=spawnSync(process.execPath,[join(f.repo,'scripts/sync-creature-kit.mjs')],{
+      cwd:f.repo,env:{...process.env,CREATURE_KIT_DIR:''},encoding:'utf8',
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status,1,'the changed public delivery still fails its receipt check');
+    assert.match(result.stderr,/creature-kit vendor drift \(/,'offline artifact drift remains visible');
+    assert.ok(result.stderr.includes(`Kit source checkout unavailable at ${checkout}; source comparison was skipped`),
+      'failure feedback distinguishes absent authoring checkout from local receipt drift');
+  }finally{f.clean();}
+});
+
+test('legacy pre-0.3 packages keep the offline no-Lab-receipt exemption',()=>{
+  const f=offlineLabFixture('0.2.9',[]);try{
+    rmSync(join(f.repo,'vendor/creature-kit/LAB.json'));
+    assert.deepEqual(kitLabDrift(f.repo),[]);
+    write(f.repo,'vendor/creature-kit/package/package.json',JSON.stringify({...f.receipt.kit,version:'0.3.0'}));
+    assert.deepEqual(kitLabDrift(f.repo),['standalone Kit Lab receipt missing']);
   }finally{f.clean();}
 });

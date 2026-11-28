@@ -12,6 +12,12 @@ import {FAUNA_REVIEW_SHADOWS} from '../src/fauna-review-lighting.ts';
 const base = new URL('.', process.env.ATLAS_URL || 'http://127.0.0.1:5193/');
 const output = process.env.ATLAS_RESULTS || 'test-results/fauna-coat-review';
 const shadowReviewOptions = {depthBiasM: process.env.ATLAS_SHADOW_BIAS_MM ? Number(process.env.ATLAS_SHADOW_BIAS_MM) / 1000 : FAUNA_REVIEW_SHADOWS.depthBiasM};
+const shadowMapSize = Number(process.env.ATLAS_SHADOW_MAP_SIZE ?? FAUNA_REVIEW_SHADOWS.mapSize);
+// Match fitFaunaReviewShadow bounds and createFaunaPerformanceScene's measured map sizes.
+if (!Number.isFinite(shadowReviewOptions.depthBiasM) || shadowReviewOptions.depthBiasM < 0 || shadowReviewOptions.depthBiasM > .005)
+  throw new Error('ATLAS_SHADOW_BIAS_MM must convert to a finite depth bias from 0 through 5 mm');
+if (![1024, 2048].includes(shadowMapSize))
+  throw new Error('ATLAS_SHADOW_MAP_SIZE must convert to 1024 or 2048');
 const expectedHash = process.env.ATLAS_ASSET_HASH || createHash('sha256').update(await readFile(new URL('../public/assets/fauna/deer-doe-v1/deer-doe.glb', import.meta.url))).digest('hex');
 await mkdir(output, {recursive: true});
 const errors = [], report = {ok: false, expectedHash, cases: [], errors,
@@ -19,8 +25,9 @@ const errors = [], report = {ok: false, expectedHash, cases: [], errors,
 try {
   await withGpuLock({owner: 'fauna-coat-browser', timeoutMs: 60000, staleMs: Infinity}, async () => {
     const browser = await chromium.launch({headless: true, args: browserArgs});
-    const page = await browser.newPage({viewport: {width: 1440, height: 900}, deviceScaleFactor: 1});
+    let page, operationFailed = false;
     try {
+      page = await browser.newPage({viewport: {width: 1440, height: 900}, deviceScaleFactor: 1});
       page.on('pageerror', error => errors.push(error.message));
       page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
       const url = new URL('__fauna-coat-review.html', base).href;
@@ -29,7 +36,7 @@ try {
       await page.goto(url, {waitUntil: 'networkidle'});
       await page.waitForFunction(() => typeof window.createCoatScene === 'function');
       report.fixture = await page.evaluate(async options => { window.coatScene = await window.createCoatScene(options); return window.coatScene.metadata; }, {
-        expectedHash, shadowMapSize: Number(process.env.ATLAS_SHADOW_MAP_SIZE ?? FAUNA_REVIEW_SHADOWS.mapSize), glbUrl: new URL('assets/fauna/deer-doe-v1/deer-doe.glb', base).href,
+        expectedHash, shadowMapSize, glbUrl: new URL('assets/fauna/deer-doe-v1/deer-doe.glb', base).href,
         sidecarUrl: new URL('assets/fauna/deer-doe-v1/fauna-template.json', base).href,
       });
       assert.equal(report.fixture.sourceHash, expectedHash);
@@ -59,9 +66,16 @@ try {
         report.cases.push({diagnostic: 'Isolate self-shadow artifacts from material and geometry', ...result});
       }
       report.teardown = await page.evaluate(() => window.coatScene.dispose());
-      assert.deepEqual(errors, []); report.ok = true;
-    } finally { await page.evaluate(() => window.coatScene?.dispose()).catch(() => {}); await browser.close(); }
+      assert.deepEqual(errors, []);
+    } catch (error) {
+      operationFailed = true;
+      throw error;
+    } finally {
+      if (page) { try { await page.evaluate(() => window.coatScene?.dispose()); } catch { /* Fixture cleanup remains best effort. */ } }
+      try { await browser.close(); } catch (error) { if (!operationFailed) throw error; }
+    }
   });
+  report.ok = true;
 } catch (error) { report.error = error.stack ?? String(error); process.exitCode = 1; }
 await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify({ok: report.ok, expectedHash, cases: report.cases.length, output, error: report.error}));

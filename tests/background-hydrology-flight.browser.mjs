@@ -39,6 +39,7 @@ const snapshot = () => page.evaluate(() => ({
   released: window.__backgroundSurfaceGate?.released,
 }));
 let report = { ok: false, base, bodyId, action, errors };
+let operationFailed = false;
 try {
   await page.addInitScript(() => {
     const NativeWorker = window.Worker;
@@ -141,11 +142,18 @@ try {
   await writeFile(`${out}/report.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {
-  report = { ...report, failure: String(error), state: await snapshot().catch(() => null) };
-  await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2));
-  await page.screenshot({ path: `${out}/failure.png` }).catch(() => {});
+  operationFailed = true;
+  let state = null;
+  try { state = await snapshot(); } catch {}
+  try {
+    report = { ...report, failure: String(error), state };
+    await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2));
+  } catch {}
+  try { await page.screenshot({ path: `${out}/failure.png` }); } catch {}
   throw error;
 } finally {
-  await page.evaluate(() => window.__backgroundSurfaceGate?.release()).catch(() => {});
-  await browser.close();
+  try { await page.evaluate(() => window.__backgroundSurfaceGate?.release()); } catch {}
+  try { await browser.close(); } catch (error) {
+    if (!operationFailed) throw error;
+  }
 }

@@ -1,12 +1,13 @@
 import {chromium} from 'playwright';
 import {browserArgs} from './browser-options.mjs';
 import assert from 'node:assert/strict';
-import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 
 const base=process.env.ATLAS_URL||'http://127.0.0.1:5186/biome-lab.html';
 const out=process.env.ATLAS_RESULTS||'test-results/biome-lab';
 await mkdir(out,{recursive:true});
+await rm(path.join(out,'report.json'),{force:true});
 const browser=await chromium.launch({headless:true,args:browserArgs});
 const errors=[];
 const inspect=page=>page.evaluate(()=>window.__biomeLab&&({
@@ -32,6 +33,7 @@ const assertHealthy=async page=>{
 };
 const changeSelect=async(page,selector,value)=>{await page.locator(selector).selectOption(value);};
 
+let operationFailed=false;
 try {
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
   page.on('pageerror',error=>errors.push(error.message));
@@ -104,6 +106,10 @@ try {
   await writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));
   console.log(JSON.stringify(report));
 } catch(error) {
+  operationFailed=true;
   console.log(JSON.stringify({base,errors}));
   throw error;
-} finally { await browser.close(); }
+} finally {
+  try { await browser.close(); }
+  catch(error) { if(!operationFailed)throw error; }
+}

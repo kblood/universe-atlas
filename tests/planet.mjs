@@ -6,12 +6,14 @@ const base=process.env.ATLAS_URL||'http://127.0.0.1:5186/';
 const out=process.env.ATLAS_RESULTS||'test-results/planet';
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:browserArgs});
-const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
+let page,read,operationFailed=false;
+const errors=[];
+try {
+page=await browser.newPage({viewport:{width:1440,height:1000}});
+read=()=>page.evaluate(()=>({terrain:window.__atlas.terrain,travel:window.__atlas.travel,sys:window.__atlas.state.sys,body:window.__atlas.state.body,stats:window.__atlas.stats}));
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const wait=fn=>page.waitForFunction(fn,undefined,{timeout:90000});
-const read=()=>page.evaluate(()=>({terrain:window.__atlas.terrain,travel:window.__atlas.travel,sys:window.__atlas.state.sys,body:window.__atlas.state.body,stats:window.__atlas.stats}));
-try {
   const query=new URLSearchParams({seed:'LETHRA-001',g:'G001',system:'G001/C2128,0,1/0',body:'G001/C2128,0,1/0/planet/1'});
   await page.goto(base+'?'+query);
   await wait(()=>window.__atlas?.ready&&window.__atlas.terrain?.tiles?.ready);
@@ -90,5 +92,5 @@ try {
   const report={ok:true,base,planet:far.body.id,moon:moon.id,north,south,radiusDriftM:Math.max(...radii)-Math.min(...radii),far:far.terrain.tiles,low:low.terrain.tiles,descent:descent.terrain.tiles,moonTiles:lunar.terrain.tiles,peakCache:Math.max(...track.map(t=>t.resident)),errors};
   await writeFile(out+'/report.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify(report));
-}catch(e){await page.screenshot({path:out+'/failure.png'});console.log(JSON.stringify(await read()));console.log(errors);throw e;}
-finally{await browser.close();}
+}catch(e){operationFailed=true;if(page){try{await page.screenshot({path:out+'/failure.png'});}catch{}try{console.log(JSON.stringify(await read()));console.log(errors);}catch{}}throw e;}
+finally{try{await browser.close();}catch(e){if(!operationFailed)throw e;}}

@@ -6,7 +6,7 @@ import {startDistPreview,stopServer} from './helpers/free-port.mjs';
 import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav.ts';
 const out=process.env.ATLAS_RESULTS||'test-results/fauna-lod-placement';await mkdir(out,{recursive:true});const fixture=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8'));
-let server,lock,browser;const report={ok:false,errors:[],scenes:[],scope:'world placement and nonzero isolated actual main-camera LOD fragments; isolation removes occluders, screenshots remain full scene'};
+let server,lock,browser,operationFailed=false;const report={ok:false,errors:[],scenes:[],scope:'world placement and nonzero isolated actual main-camera LOD fragments; isolation removes occluders, screenshots remain full scene'};
 try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=server.build;lock=await acquireGpuLock({owner:'actual LOD world placement and pixel proof',capture:true,retryMs:30000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
  for(const world of fixture.worlds.filter(w=>!process.env.FAUNA_WORLD_INDICES||process.env.FAUNA_WORLD_INDICES.split(',').map(Number).includes(w.index))){const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',e=>report.errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
   const params=new URLSearchParams({seed:'LETHRA-001',g:'G001',system:world.bodyId.split('/planet/')[0],body:world.bodyId,date:world.date,wv:encodeVersions(CURRENT_VERSIONS),mv:MODEL_MANIFEST_ID,'fauna-lod-prototype':process.env.FAUNA_LOD_MODE||'float'});
@@ -46,4 +46,13 @@ try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=se
    report.scenes.push({world:world.bodyId,clearance:pose.clearance,...proof});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));await page.screenshot({path:out+`/world${world.index}-${pose.clearance}.png`});await writeFile(out+'/report.json',JSON.stringify(report,null,2));
   }await page.close();}
  assert.deepEqual(report.errors,[]);report.ok=true;
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){operationFailed=true;report.ok=false;throw error;}
+finally{
+ let finalizationFailed=false,firstFinalizationError;
+ const finalize=async action=>{try{await action();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;firstFinalizationError=error;}}};
+ await finalize(()=>browser?.close());
+ await finalize(()=>lock?.release());
+ await finalize(()=>server&&stopServer(server.child));
+ await finalize(()=>writeFile(out+'/report.json',JSON.stringify(report,null,2)));
+ if(!operationFailed&&finalizationFailed)throw firstFinalizationError;
+}

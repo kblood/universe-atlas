@@ -30,6 +30,17 @@ test('determinism: same (seed, address) -> same lifecycle digest across repeated
   for (const addr of shuffled) assert.equal(digestOf(addr), byOrdinal.get(addr.galaxyOrdinal), 'visit order must not affect a given address');
 });
 
+test('lifecycle identity is isolated from later mutation of the caller address', () => {
+  const input=legacyAddress(2),expected={...input,clusterCell:[...input.clusterCell],groupCell:[...input.groupCell]};
+  const lifecycle=galaxyLifecycle(SEED,input);
+  input.clusterCell[0]=99n;input.groupCell[1]=-7n;input.galaxyOrdinal=999;
+  assert.deepEqual(lifecycle.address,expected);
+  if(lifecycle.mergedIntoAddress){
+    assert.deepEqual(lifecycle.mergedIntoAddress.clusterCell,expected.clusterCell);
+    assert.deepEqual(lifecycle.mergedIntoAddress.groupCell,expected.groupCell);
+  }
+});
+
 test('at least 32 galaxies exercise birth, some merge, and merge pairing is symmetric', () => {
   let merging = 0;
   for (const addr of ADDRESSES) {
@@ -70,34 +81,42 @@ test('existence gating: unformed before birth, merged forever after mergeNs, act
   assert.equal(galaxyStateAt(merged, UNIVERSE_END_NS - 1n).stage, 'merged');
 });
 
-test('proper position at birth (zero elapsed time, zero peculiar drift) is exactly comoving * a(birthNs)', () => {
-  // Isolates the a(t)-scaling term from the peculiar-motion term: at t=birthNs,
-  // elapsed-since-birth is 0, so peculiarOffsetAt is exactly [0,0,0] and
-  // properPosition must equal comovingPosition * a(birthNs) with no drift term.
-  // (Peculiar drift is NOT expected to be small at CATALOGUE_EPOCH_NS — a few
-  // hundred km/s sustained for Gyr-scale time genuinely displaces a galaxy by
-  // an order-Mpc distance, which is the astrophysically correct magnitude.)
+test('proper position at birth includes peculiar drift accumulated over absolute cosmic time', () => {
+  // Contract §4.2 integrates min(t, peculiarFreezeNs), including at birth.
+  // Birth gates existence; it does not reset the peculiar-motion clock.
   for (const addr of ADDRESSES.slice(0, 8)) {
     const lifecycle = galaxyLifecycle(SEED, addr);
     const state = galaxyStateAt(lifecycle, lifecycle.birthNs);
     assert.equal(state.stage, 'active');
     const a = scaleFactorAt(lifecycle.birthNs);
-    for (let k = 0; k < 3; k++)
-      assert.ok(Math.abs(state.properPosition[k] - lifecycle.comovingPosition[k]*a) < 1e-9);
+    const driftNs = lifecycle.birthNs < lifecycle.peculiarFreezeNs ? lifecycle.birthNs : lifecycle.peculiarFreezeNs;
+    const seconds = Number(driftNs) / 1e9;
+    for (let k = 0; k < 3; k++) {
+      const expected = lifecycle.comovingPosition[k]*a + lifecycle.peculiarVelocityKmS[k]*seconds/3.0856775814913673e19;
+      assert.ok(Math.abs(state.properPosition[k] - expected) < 1e-9);
+    }
   }
 });
 
 test('peculiar motion freezes: offset stops growing past peculiarFreezeNs', () => {
-  const lifecycle = galaxyLifecycle(SEED, legacyAddress(2));
-  const tAtFreeze = lifecycle.birthNs + lifecycle.peculiarFreezeNs;
+  // Keep this lifecycle active across the cutoff to isolate peculiar motion.
+  const source = galaxyLifecycle(SEED, legacyAddress(2));
+  const lifecycle = {...source, birthNs: source.peculiarFreezeNs/2n, mergeNs: null, mergedIntoAddress: null};
+  const tAtFreeze = lifecycle.peculiarFreezeNs;
   const tPastFreeze = tAtFreeze + 50_000_000_000n*YEAR_NS; // 50 Gyr further, still tiny next to UNIVERSE_END_NS
   const cap = tPastFreeze < UNIVERSE_END_NS ? tPastFreeze : UNIVERSE_END_NS - 1n;
-  if (lifecycle.mergeNs === null || lifecycle.mergeNs > cap) {
-    const atFreeze = galaxyStateAt(lifecycle, tAtFreeze);
-    const pastFreeze = galaxyStateAt(lifecycle, cap);
-    for (let k = 0; k < 3; k++)
-      assert.ok(Math.abs(atFreeze.properPosition[k] - pastFreeze.properPosition[k]) < 1e-6 + Math.abs(atFreeze.properPosition[k]*1e-6),
-        'peculiar drift must be frozen (only a(t) may still move the proper position)');
+  const atFreeze = galaxyStateAt(lifecycle, tAtFreeze);
+  const pastFreeze = galaxyStateAt(lifecycle, cap);
+  assert.equal(atFreeze.stage, 'active');
+  assert.equal(pastFreeze.stage, 'active');
+  const seconds = Number(tAtFreeze) / 1e9;
+  for (let k = 0; k < 3; k++) {
+    const expectedOffset = lifecycle.peculiarVelocityKmS[k]*seconds/3.0856775814913673e19;
+    const atFreezeOffset = atFreeze.properPosition[k] - lifecycle.comovingPosition[k]*scaleFactorAt(tAtFreeze);
+    const pastFreezeOffset = pastFreeze.properPosition[k] - lifecycle.comovingPosition[k]*scaleFactorAt(cap);
+    assert.ok(Math.abs(atFreezeOffset - expectedOffset) < 1e-9);
+    assert.ok(Math.abs(pastFreezeOffset - expectedOffset) < 1e-9,
+      'peculiar drift must freeze at the absolute cutoff while a(t) may still change');
   }
 });
 

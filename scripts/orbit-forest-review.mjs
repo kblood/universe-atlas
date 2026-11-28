@@ -1,13 +1,17 @@
 // CPU review of actual planetSurface texture bytes, without competing for GPU.
 // Explicit output directory keeps review artifacts out of source folders.
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync,unlinkSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {planetSurface,ORBIT_FOREST_COLOUR} from '../src/terrain.ts';
 import {waterWorlds} from '../tests/terrain-climate-fixtures.mjs';
 import {writePng} from '../tests/helpers/mountain-metrics.mjs';
-const arg=process.argv.indexOf('--output');
-if(arg<0||!process.argv[arg+1])throw new Error('usage: node scripts/orbit-forest-review.mjs --output <review directory>');
-const out=resolve(process.argv[arg+1]);mkdirSync(out,{recursive:true});
+const argv=process.argv.slice(2);
+if(argv.length!==2||argv[0]!=='--output'||!argv[1].trim()||argv[1].trimStart().startsWith('-'))throw new Error('usage: node scripts/orbit-forest-review.mjs --output <review directory>');
+const out=resolve(argv[1]);mkdirSync(out,{recursive:true});
+// Invalidate only aggregate review outputs before generation can fail.
+for(const name of ['report.json','comparison.png']){
+  try{unlinkSync(resolve(out,name));}catch(error){if(error?.code!=='ENOENT')throw error;}
+}
 const W=512,H=256,S=384,rows=[];
 const sheet=Buffer.alloc(S*2*S*4*3,9);
 function globe(data){

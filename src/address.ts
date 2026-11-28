@@ -194,6 +194,7 @@ export function parseAddress(s: string): AnyAddress | null {
   const galaxyAddress: GalaxyAddress = { clusterCell, groupCell, galaxyOrdinal };
   if (m[8] === undefined) return galaxyAddress;
   const genCell: CellV3 = [BigInt(m[8]), BigInt(m[9]), BigInt(m[10])];
+  if (genCell.some((value) => !Number.isSafeInteger(Number(value)))) return null;
   const systemOrdinal = Number(m[11]);
   if (!Number.isSafeInteger(systemOrdinal)) return null;
   const sectorCell = floorDivCell(genCell, 8n);

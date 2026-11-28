@@ -39,6 +39,6 @@ export function createFaunaPlanetComposerRenderer(options:{onReady:()=>void;onMe
   nearM:p.nearM,middleM:p.middleM,maxDistanceM:p.visibleM,
   mergedTiers:{middle:{maxVertices:p.middleVertices,maxIndices:p.middleIndices,maxBytes:5*1024*1024,storage:'packed-1'},far:{maxVertices:p.farVertices,maxIndices:p.farIndices,activeIndexPasses:true,maxBytes:35*1024*1024,storage:'packed-1'}},
  });
- if(options.renderer)renderer.assertCapabilities(options.renderer);
+ if(options.renderer)try{renderer.assertCapabilities(options.renderer);}catch(error){try{renderer.dispose();}catch{/* Preserve the capability failure after best-effort cleanup. */}throw error;}
  return renderer;
 }

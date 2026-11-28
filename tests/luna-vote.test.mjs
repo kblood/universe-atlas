@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseVerdict, tally, parseDiagnosis, aggregateDiagnoses, voteImage, runControls, applyCalibration,
-  validateManifest, calibrationFor, LunaUnavailable } from '../scripts/luna-vote.mjs';
+  validateManifest, calibrationFor, LunaUnavailable, DEFAULT_ELEMENTS } from '../scripts/luna-vote.mjs';
 
 /** Scripted judge: per image a queue of vote answers; diagnosis prompts get the image's diagnosis queue. */
 function fakeJudge(script) {
@@ -55,6 +55,37 @@ test('PASS asks no diagnosis; FAIL and UNSTABLE are diagnosed and aggregated', a
   assert.deepEqual(split.diagnosis.flags, []);
 });
 
+test('custom elements matching inherited object names retain numeric counts and JSON output', async () => {
+  const elements = ['constructor', 'toString', 'hasOwnProperty'];
+  const { judge } = fakeJudge({ custom: {
+    votes: [V('FAIL'), V('FAIL'), V('FAIL')],
+    diag: [D('constructor'), D('toString'), D('hasOwnProperty'), D('toString'), D('constructor'), D('toString')],
+  } });
+  const result = await voteImage({ judge, question: 'Custom elements?', image: 'custom', elements, diagnoseAsks: 6 });
+  assert.equal(result.diagnosis.mostCommonElement, 'toString');
+  assert.deepEqual(result.diagnosis.elementCounts, { constructor: 2, toString: 3, hasOwnProperty: 1 });
+  for (const element of elements) {
+    assert.equal(Object.hasOwn(result.diagnosis.elementCounts, element), true);
+    assert.equal(typeof result.diagnosis.elementCounts[element], 'number');
+  }
+  assert.deepEqual(result.diagnosis.flags, ['element disagreement: toString x3, constructor x2, hasOwnProperty x1']);
+  const saved = JSON.parse(JSON.stringify(result));
+  assert.deepEqual(saved.diagnosis, result.diagnosis);
+
+  const tied = aggregateDiagnoses(['toString', 'constructor'].map((element) => parseDiagnosis(D(element), elements)));
+  assert.equal(tied.mostCommonElement, 'constructor');
+  assert.deepEqual(tied.elementCounts, { toString: 1, constructor: 1 });
+  assert.deepEqual(tied.flags, ['element disagreement: constructor x1, toString x1', 'no single most common element']);
+
+  const proto = aggregateDiagnoses(['__proto__', 'constructor', '__proto__', 'toString']
+    .map((element) => ({ element, ambiguity: '' })));
+  assert.equal(proto.mostCommonElement, '__proto__');
+  assert.equal(Object.hasOwn(proto.elementCounts, '__proto__'), true);
+  assert.equal(proto.elementCounts.__proto__, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(proto)).elementCounts,
+    JSON.parse('{"__proto__":2,"constructor":1,"toString":1}'));
+});
+
 test('fewer than 3 answered asks = Luna unavailable (exit 2 path), never a verdict', async () => {
   const { judge } = fakeJudge({ x: { votes: [V('FAIL'), null, V('FAIL'), null], diag: [] } });
   await assert.rejects(voteImage({ judge, question: 'q', image: 'x' }), LunaUnavailable);
@@ -64,6 +95,41 @@ test('fewer than 3 answered asks = Luna unavailable (exit 2 path), never a verdi
   assert.equal(r.errors.length, 1);
   assert.equal(r.diagnosis.mostCommonElement, 'other: fog');
   await assert.rejects(voteImage({ judge: j2, question: 'q', image: 'x', asks: 2 }), /asks must be >= 3/);
+});
+
+test('manifest elements reject malformed containers and nonblank-string violations', () => {
+  const manifest = {
+    id: 'elements', questions: [{ id: 'q', prompt: 'Snowy peaks?' }],
+    controls: [{ image: 'good.png', expect: 'PASS' }, { image: 'bad.png', expect: 'FAIL' }],
+  };
+  for (const elements of ['snow line', 1, true, {}, null, [''], [' \t\n'], ['snow line', ' '], [null], [1], [{}], [[]]]) {
+    assert.deepEqual(validateManifest({ ...manifest, elements }),
+      ['elements must be an array of nonblank strings'], JSON.stringify(elements));
+  }
+});
+
+test('manifest elements accept custom names and preserve omitted and empty-array defaults', async () => {
+  for (const fields of [{}, { elements: [] }, { elements: ['custom detail', 'snow line'] }]) {
+    const expectedElements = fields.elements?.length ? fields.elements : DEFAULT_ELEMENTS;
+    const manifest = {
+      id: 'elements', ...fields, questions: [{ id: 'q', prompt: 'Snowy peaks?' }],
+      controls: [{ image: 'good.png', expect: 'PASS' }, { image: 'bad.png', expect: 'FAIL' }],
+    };
+    assert.deepEqual(validateManifest(manifest), []);
+    const diagnosisPrompts = [];
+    const judge = async (prompt, image) => {
+      if (prompt.includes('Answer in exactly these five lines')) {
+        diagnosisPrompts.push(prompt);
+        return { ok: true, text: D(expectedElements[0]) };
+      }
+      return { ok: true, text: V(image.endsWith('bad.png') ? 'FAIL' : 'PASS') };
+    };
+    const result = await runControls({ judge, manifest });
+    assert.equal(result.questions[0].status, 'CALIBRATED');
+    assert.equal(result.questions[0].rows[1].diagnosis.mostCommonElement, expectedElements[0]);
+    assert.equal(diagnosisPrompts.length, 1);
+    assert.ok(diagnosisPrompts[0].includes(`(choose one of: ${expectedElements.join(', ')}; or`));
+  }
 });
 
 test('controls: failing a known-good control marks the question UNCALIBRATED and its FAILs uncitable', async () => {

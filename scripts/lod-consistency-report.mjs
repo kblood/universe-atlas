@@ -11,7 +11,7 @@
 // > .5; biome name re-classified at the interpolated height; ocean by the sign of the interpolated height).
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
-import {writeFileSync} from 'node:fs';
+import {unlinkSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
 export const PLAN_LOD_SHIPPED={
@@ -113,8 +113,8 @@ export function crossPair(m,body,ts,cls,d,L,acc,{tileCache}={}){
   return {parent:pt,child:ct};
 }
 export const newCrossAcc=(colour=true)=>({colour,dh:[],rgb:[],n:0,land:0,ocean:0,snow:0,forest:0,name:0,carried:0,shared:0,sharedOcean:0});
-export function summariseCross(a){return {p50:quantile(a.dh,.5),p99:quantile(a.dh,.99),max:quantile(a.dh,1),rgbP50:quantile(a.rgb,.5),rgbP99:quantile(a.rgb,.99),
-  snow:100*a.snow/Math.max(1,a.land),forest:100*a.forest/Math.max(1,a.land),name:100*a.name/Math.max(1,a.land),carriedName:100*a.carried/Math.max(1,a.land),ocean:100*a.ocean/Math.max(1,a.n),sharedOceanMismatch:a.sharedOcean,shared:a.shared,samples:a.n};}
+export function summariseCross(a){const pct=(x,y)=>y===0?NaN:100*x/y;return {p50:quantile(a.dh,.5),p99:quantile(a.dh,.99),max:quantile(a.dh,1),rgbP50:quantile(a.rgb,.5),rgbP99:quantile(a.rgb,.99),
+  snow:pct(a.snow,a.land),forest:pct(a.forest,a.land),name:pct(a.name,a.land),carriedName:pct(a.carried,a.land),ocean:pct(a.ocean,a.n),sharedOceanMismatch:a.sharedOcean,shared:a.shared,samples:a.n,landSamples:a.land};}
 
 /** Coarse-retention metrics on one tile (plan coarse-retention-edges method): the coarse surface is the
  * stored lattice bilinear; the reference is a dense 97^2 sample inside the tile. */
@@ -134,9 +134,10 @@ export function retentionTile(m,body,ts,cls,d,L,acc,M=96){
     if(p.h>=p90){acc.peak++;if(ch>=p90)acc.peakKept++;}else if(ch>=p90)acc.peakFalse++;}
 }
 export const newRetentionAcc=()=>({land:0,snowTrue:0,snowKept:0,snowFalse:0,forestTrue:0,forestKept:0,forestFalse:0,peak:0,peakKept:0,peakFalse:0,summitLoss:[],metaSummitLoss:[],bias:[]});
-export function summariseRetention(a){const pct=(x,y)=>100*x/Math.max(1,y);return {snowKept:pct(a.snowKept,a.snowTrue),snowFalse:pct(a.snowFalse,a.land),forestKept:pct(a.forestKept,a.forestTrue),forestFalse:pct(a.forestFalse,a.land),
+export function summariseRetention(a){const pct=(x,y)=>y===0?NaN:100*x/Math.max(1,y);return {snowKept:pct(a.snowKept,a.snowTrue),snowFalse:pct(a.snowFalse,a.land),forestKept:pct(a.forestKept,a.forestTrue),forestFalse:pct(a.forestFalse,a.land),
   peakKept:pct(a.peakKept,a.peak),peakFalseOfPeakArea:pct(a.peakFalse,a.peak),summitP50:upperMedian(a.summitLoss),summitMax:quantile(a.summitLoss,1),
-  metaSummitP50:upperMedian(a.metaSummitLoss),metaSummitMax:quantile(a.metaSummitLoss,1),meanBiasM:a.bias.reduce((s,x)=>s+x,0)/Math.max(1,a.bias.length),tiles:a.summitLoss.length};}
+  metaSummitP50:upperMedian(a.metaSummitLoss),metaSummitMax:quantile(a.metaSummitLoss,1),meanBiasM:a.bias.length?a.bias.reduce((s,x)=>s+x,0)/a.bias.length:NaN,tiles:a.summitLoss.length,
+  samples:{land:a.land,referenceSnow:a.snowTrue,referenceForest:a.forestTrue,referencePeak:a.peak,bias:a.bias.length,metadataTiles:a.metaSummitLoss.length}};}
 
 /** Interleaved A/B build-time benchmark (same process, alternating, so machine load hits both). */
 export function benchBuild(mods,body,dirs,levels,rounds=3){
@@ -152,43 +153,77 @@ export function benchBuild(mods,body,dirs,levels,rounds=3){
 
 const fmt=(v,d=0)=>v===undefined||v===null||Number.isNaN(v)?'-':typeof v==='number'?v.toFixed(d):String(v);
 
+function parseArgs(argv){
+  const values=new Set(['--before','--k','--bench','--benchK','--rounds','--json']),args={};
+  for(let i=0;i<argv.length;i++){
+    const flag=argv[i];
+    if(!values.has(flag))throw new Error(`unknown or positional argument ${flag}`);
+    const name=flag.slice(2);
+    if(Object.hasOwn(args,name))throw new Error(`duplicate ${flag}`);
+    const value=argv[++i];
+    if(!value||value.startsWith('-'))throw new Error(`${flag} needs a value`);
+    if(flag==='--bench'){
+      if(value!=='1')throw new Error('--bench only accepts the documented value 1');
+      args.bench=true;
+    }else args[name]=value;
+  }
+  return args;
+}
+
 async function main(){
-  const args=Object.fromEntries(process.argv.slice(2).reduce((o,a,i,all)=>{if(a.startsWith('--'))o.push([a.slice(2),all[i+1]&&!all[i+1].startsWith('--')?all[i+1]:'1']);return o;},[]));
-  const K=Number(args.k||16),after=await loadCheckout(new URL('../',import.meta.url)),before=args.before?await loadCheckout(args.before):null;
+  const args=parseArgs(process.argv.slice(2));
+  const count=(name,fallback,max)=>{
+    if(!Object.hasOwn(args,name))return fallback;
+    const raw=args[name];
+    if(typeof raw!=='string'||!/^[0-9]+$/.test(raw))throw new Error(`--${name} must be a positive decimal safe integer at most ${max}`);
+    const value=Number(raw);
+    if(!Number.isSafeInteger(value)||value<1||value>max)throw new Error(`--${name} must be a positive safe integer at most ${max}`);
+    return value;
+  };
+  const K=count('k',16,4000),benchK=count('benchK',12,4000),rounds=count('rounds',3,100);
+  if(args.json){
+    try{unlinkSync(args.json);}catch(error){if(error.code!=='ENOENT')throw error;}
+  }
+  const after=await loadCheckout(new URL('../',import.meta.url)),before=args.before?await loadCheckout(args.before):null;
   const columns=before?[['BEFORE',before],['AFTER',after]]:[['AFTER',after]];
-  const report={plan:PLAN_LOD_SHIPPED,k:K,cross:{},retention:{},build:null,started:new Date().toISOString()};
+  const selection=before??after;
+  const report={plan:PLAN_LOD_SHIPPED,k:K,directionSelection:{checkout:before?'BEFORE':'AFTER',bodies:{}},cross:{},retention:{},build:null,buildContext:null,started:new Date().toISOString()};
   const bodies=after.waterWorlds().filter(b=>b.name==='Maithea'||b.name==='Lethuris');
   console.log(`LOD consistency report (K=${K}); PLAN = plan.measuredBasis.lodShipped`);
   for(const body of bodies){
+    const selectionTs=selection.terrainSampler(body),selectionCls=selection.biomeClassifier(body);
+    const crossDirs=crossDirections(selectionTs,K),retentionDirs=edgeDirections(selectionTs,selectionCls,K);
+    report.directionSelection.bodies[body.name]={cross:crossDirs,retention:retentionDirs};
     report.cross[body.name]={};report.retention[body.name]={};
     console.log(`\n== ${body.name}: cross-level, coarse lattice bilinear at the child lattice vs child (heights m, RGB, disagreement %)`);
-    console.log('pair     col    |dh| p50/p99/max      RGB p50/p99   snow%  name%(reclassified at coarse h) carried-name%  forest% ocean%  sharedOceanMismatch  tol p99/max(m) tol RGB');
+    console.log('pair     col    |dh| p50/p99/max      RGB p50/p99   snow%  name%(reclassified at coarse h) carried-name%  forest% ocean%  sharedOceanMismatch  tol p99/max(m) tol RGB  land/x-samples');
     for(const L of [6,8,10,12,14]){
       for(const [label,m] of columns){
         const ts=m.terrainSampler(body),cls=m.biomeClassifier(body),acc=newCrossAcc();
-        for(const d of crossDirections(ts,K))crossPair(m,body,ts,cls,d,L,acc);
+        for(const d of crossDirs)crossPair(m,body,ts,cls,d,L,acc);
         const s=summariseCross(acc);(report.cross[body.name][L]??={})[label]=s;
         const edge=after.tileEdgeM?after.tileEdgeM(body.radiusM,L):Math.PI/2*body.radiusM/2**L;
-        console.log(`L${L}->${L+1} ${label.padEnd(6)} ${fmt(s.p50)}/${fmt(s.p99)}/${fmt(s.max)}`.padEnd(40)+` ${fmt(s.rgbP50,1)}/${fmt(s.rgbP99,1)}`.padEnd(14)+` ${fmt(s.snow,2).padStart(5)}  ${fmt(s.name,2).padStart(5)}  ${fmt(s.carriedName,2).padStart(5)}  ${fmt(s.forest,2).padStart(6)}  ${fmt(s.ocean,2).padStart(5)}  ${String(s.sharedOceanMismatch).padStart(6)}/${s.shared}`.padEnd(40)+` ${fmt(Math.max(5,.03*edge))}/${fmt(.08*edge)}  ${L<=6?12:L<=9?4:1}`);
+        console.log(`L${L}->${L+1} ${label.padEnd(6)} ${fmt(s.p50)}/${fmt(s.p99)}/${fmt(s.max)}`.padEnd(40)+` ${fmt(s.rgbP50,1)}/${fmt(s.rgbP99,1)}`.padEnd(14)+` ${fmt(s.snow,2).padStart(5)}  ${fmt(s.name,2).padStart(5)}  ${fmt(s.carriedName,2).padStart(5)}  ${fmt(s.forest,2).padStart(6)}  ${fmt(s.ocean,2).padStart(5)}  ${String(s.sharedOceanMismatch).padStart(6)}/${s.shared}`.padEnd(40)+` ${fmt(Math.max(5,.03*edge))}/${fmt(.08*edge)}  ${L<=6?12:L<=9?4:1}  ${s.landSamples}/${s.samples}`);
       }
       const p=PLAN_LOD_SHIPPED.cross[body.name]?.[L];if(p)console.log(`L${L}->${L+1} PLAN   ${fmt(p.p50)}/${fmt(p.p99)}/${fmt(p.max)}`.padEnd(40)+` ${fmt(p.rgbP50,1)}/${fmt(p.rgbP99,1)}`.padEnd(14)+` ${fmt(p.snow,2).padStart(5)}  ${fmt(p.name,2).padStart(5)}          ${fmt(p.ocean,2).padStart(5)}`);
     }
     console.log(`\n== ${body.name}: coarse retention on edge tiles (dense 97^2 reference inside each tile)`);
-    console.log('level col    snow kept/false+  forest kept/false+  peak kept (false+ of peak area)  summit loss p50/max  metadata maxH loss p50/max  mean bias');
+    console.log('level col    snow kept/false+  forest kept/false+  peak kept (false+ of peak area)  summit loss p50/max  metadata maxH loss p50/max  mean bias  samples land/snow/forest/peak/bias/metaTiles');
     for(const L of [6,8,10]){
       for(const [label,m] of columns){
         const ts=m.terrainSampler(body),cls=m.biomeClassifier(body),acc=newRetentionAcc();
-        for(const d of edgeDirections(ts,cls,K))retentionTile(m,body,ts,cls,d,L,acc);
+        for(const d of retentionDirs)retentionTile(m,body,ts,cls,d,L,acc);
         const s=summariseRetention(acc);(report.retention[body.name][L]??={})[label]=s;
-        console.log(`L${L}    ${label.padEnd(6)} ${fmt(s.snowKept,1)}/${fmt(s.snowFalse,1)}`.padEnd(30)+`${fmt(s.forestKept,1)}/${fmt(s.forestFalse,1)}`.padEnd(20)+`${fmt(s.peakKept,1)}% (${fmt(s.peakFalseOfPeakArea,1)}%)`.padEnd(33)+`${fmt(s.summitP50)}/${fmt(s.summitMax)}`.padEnd(21)+`${fmt(s.metaSummitP50)}/${fmt(s.metaSummitMax)}`.padEnd(28)+fmt(s.meanBiasM));
+        console.log(`L${L}    ${label.padEnd(6)} ${fmt(s.snowKept,1)}/${fmt(s.snowFalse,1)}`.padEnd(30)+`${fmt(s.forestKept,1)}/${fmt(s.forestFalse,1)}`.padEnd(20)+`${fmt(s.peakKept,1)}% (${fmt(s.peakFalseOfPeakArea,1)}%)`.padEnd(33)+`${fmt(s.summitP50)}/${fmt(s.summitMax)}`.padEnd(21)+`${fmt(s.metaSummitP50)}/${fmt(s.metaSummitMax)}`.padEnd(28)+fmt(s.meanBiasM)+`  ${s.samples.land}/${s.samples.referenceSnow}/${s.samples.referenceForest}/${s.samples.referencePeak}/${s.samples.bias}/${s.samples.metadataTiles}`);
       }
       const p=PLAN_LOD_SHIPPED.retention[body.name]?.[L];if(p)console.log(`L${L}    PLAN   ${fmt(p.snowKept,1)}/${fmt(p.snowFalse,1)}`.padEnd(30)+`${fmt(p.forestKept,1)}`.padEnd(20)+`${fmt(p.peakKept,1)}%`.padEnd(33)+`${fmt(p.summitP50)}/${fmt(p.summitMax)}`);
     }
   }
   if(args.bench&&before){
-    const body=bodies[0],ts=after.terrainSampler(body),dirs=[];for(let i=0;dirs.length<(Number(args.benchK)||12)&&i<4000;i++){const d=fib(i*37%4000,4000);if(ts(d).groundHeightM>0)dirs.push(d);}
-    const levels=[4,6,8,9,10,12,14,16,18];report.build=benchBuild([before,after],body,dirs,levels,Number(args.rounds)||3);
-    console.log(`\n== build time, ${body.name}, interleaved A/B in one process (${dirs.length} tiles x ${Number(args.rounds)||3} rounds); plan shipped L4-L12 22.3-24.4 ms, L14-L18 9.2-10.1 ms`);
+    const body=bodies[0],ts=after.terrainSampler(body),dirs=[];for(let i=0;dirs.length<benchK&&i<4000;i++){const d=fib(i*37%4000,4000);if(ts(d).groundHeightM>0)dirs.push(d);}
+    const levels=[4,6,8,9,10,12,14,16,18];report.build=benchBuild([before,after],body,dirs,levels,rounds);
+    report.buildContext={body:{id:body.id,name:body.name},checkout:'AFTER',requestedBenchK:benchK,directionCount:dirs.length,directions:dirs,levels,rounds,columns:['BEFORE','AFTER']};
+    console.log(`\n== build time, ${body.name}, interleaved A/B in one process (${dirs.length} tiles x ${rounds} rounds); plan shipped L4-L12 22.3-24.4 ms, L14-L18 9.2-10.1 ms`);
     console.log('level  BEFORE mean/p50 ms  AFTER mean/p50 ms  growth(mean)  bytes BEFORE/AFTER');
     for(const L of levels){const [b,a]=report.build[L];console.log(`L${L}`.padEnd(7)+`${fmt(b.meanMs,1)}/${fmt(b.p50Ms,1)}`.padEnd(20)+`${fmt(a.meanMs,1)}/${fmt(a.p50Ms,1)}`.padEnd(19)+`${fmt(100*(a.meanMs/b.meanMs-1),1)}%`.padEnd(14)+`${fmt(b.bytesPerTile)}/${fmt(a.bytesPerTile)}`);}
   }

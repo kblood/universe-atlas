@@ -63,6 +63,8 @@ function scalar(v, file) {
 
 export function validate(d, file) {
   const errs = REQUIRED.filter(k => !(k in d.meta)).map(k => `${file}: missing ${k}`);
+  if (typeof d.meta.id !== 'string' || d.meta.id.length > 64 || !/^[A-Za-z0-9]/.test(d.meta.id) || /[^A-Za-z0-9_-]/.test(d.meta.id)) errs.push(`${file}: id must be 1 to 64 ASCII characters, start with a letter or digit and contain only letters, digits, underscores or hyphens`);
+  if (typeof d.meta.id === 'string' && /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(d.meta.id)) errs.push(`${file}: id is a reserved Windows device name`);
   for (const k of ['labels', 'depends_on', 'owned_files', 'acceptance']) if (k in d.meta && !Array.isArray(d.meta[k])) errs.push(`${file}: ${k} must be a list`);
   if (d.meta.title && d.meta.id && !d.meta.title.startsWith(`[${d.meta.id}] `)) errs.push(`${file}: title must start with "[${d.meta.id}] "`);
   return errs;
@@ -109,7 +111,12 @@ function main() {
   const drafts = readdirSync(DIR).filter(f => f.endsWith('.md')).sort().map(f => ({file: f, ...parseDraft(readFileSync(join(DIR, f), 'utf8'), f)}));
   const errs = drafts.flatMap(d => validate(d, d.file));
   const seen = new Map();
-  for (const d of drafts) { if (seen.has(d.meta.id)) errs.push(`${d.file}: duplicate id ${d.meta.id} (also ${seen.get(d.meta.id)})`); seen.set(d.meta.id, d.file); }
+  const filenames = new Map();
+  for (const d of drafts) {
+    const key = typeof d.meta.id === 'string' ? d.meta.id.replace(/[A-Z]/g, letter => letter.toLowerCase()) : d.meta.id;
+    if (filenames.has(key)) errs.push(`${d.file}: duplicate id ${d.meta.id} (also ${filenames.get(key)})`);
+    filenames.set(key, d.file);seen.set(d.meta.id, d.file);
+  }
   for (const d of drafts) for (const dep of [...(d.meta.depends_on || []), ...(d.meta.soft_depends_on || []), ...(d.meta.merge_after || [])]) if (!seen.has(dep)) errs.push(`${d.file}: unknown dependency ${dep}`);
   const only = opts['--only']?.split(',').map(s => s.trim()).filter(Boolean);
   for (const id of only || []) if (!seen.has(id)) errs.push(`--only: unknown id ${id}`);
@@ -139,8 +146,9 @@ function main() {
       for (const l of labels) cmds.push({args: ['label', 'create', l, '--repo', target, '--force', '--color', LABEL_COLOURS[l.split(':')[0]] || 'ededed']});
     }
     for (const d of selected) {
-      const bodyFile = join(tmp, `${d.meta.id}.md`);
-      writeFileSync(bodyFile, renderBody(d));
+      const bodyFile = resolve(tmp, `${d.meta.id}.md`);
+      if (dirname(bodyFile) !== tmp) throw new Error(`${d.file}: rendered body must remain directly inside the output directory`);
+      writeFileSync(bodyFile, renderBody(d), {flag: 'wx'});
       cmds.push({id: d.meta.id, args: ['issue', 'create', '--repo', target, '--title', d.meta.title, '--body-file', bodyFile, ...d.meta.labels.flatMap(l => ['--label', l])]});
     }
     if (!confirm) {

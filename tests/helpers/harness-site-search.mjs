@@ -71,6 +71,7 @@ export function searchSite(world,origin=SITE_A_LEGACY,search=SITE_SEARCH,rule=SI
 /** Ring of `n` directions at `radiusM` around `centre`, in the tangent basis of tests/eco-identity-site.test.mjs
  * (u = axis x centre with axis y unless |centre.y| >= 0.9, v = centre x u; point k at angle 2 pi k / n). */
 export function ecoRing(world,centre,radiusM,n){
+  if(!Number.isSafeInteger(n)||n<=0)throw new RangeError('ecoRing sample count must be a positive safe integer');
   const nrm=a=>{const l=Math.hypot(...a);return a.map(x=>x/l);};
   const ax=Math.abs(centre[1])<.9?[0,1,0]:[1,0,0],u=nrm(cross(ax,centre)),v=cross(centre,u),s=radiusM/world.body.radiusM,out=[];
   for(let k=0;k<n;k++){const a=k*2*Math.PI/n;out.push(nrm(centre.map((x,i)=>x+(u[i]*Math.cos(a)+v[i]*Math.sin(a))*s)));}

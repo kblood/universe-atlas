@@ -40,9 +40,9 @@ export class ForestTreeFamilyLibrary<T,S>{
   constructor(parent:Group,loader:ForestTreeLoader,key:(item:T)=>string,capacities:readonly[number,number],options:{shareBarkTextures?:boolean}={}){
     if(options.shareBarkTextures!==undefined&&typeof options.shareBarkTextures!=='boolean')throw new Error('Invalid bark sharing option');
     this.sharedBarkTextures=options.shareBarkTextures?new TreeBarkTexturePool():undefined;
-    this.parent=parent;this.loader=loader;this.key=key;this.capacities=capacities;
+    this.parent=parent;this.loader=loader;this.key=key;this.capacities=[capacities[0],capacities[1]];
   }
-  setDate(date:bigint){this.date=date;for(const entry of this.entries.values())entry.family.setDate(date);}
+  setDate(date:bigint){if(typeof date!=='bigint')throw new Error('Invalid forest date');for(const entry of this.entries.values())entry.family.setDate(date);this.date=date;}
   private release(entries:Iterable<ForestTreeFamilyEntry<T,S>>){
     for(const entry of entries){
       this.pendingEntries.delete(entry);
@@ -52,22 +52,24 @@ export class ForestTreeFamilyLibrary<T,S>{
   }
   async replace(inputs:readonly ForestTreeFamilyInput[],options:TreeAssetOptions={}):Promise<boolean>{
     if(this.disposed)throw new Error('Forest is disposed');
-    if(inputs.length<1||inputs.length>2||new Set(inputs.map(x=>x.kind)).size!==inputs.length||
-      inputs.some(x=>x.kind!=='branching'&&x.kind!=='spire'))throw new Error('Expected unique branching/spire families');
+    const inputSnapshot=inputs.map(input=>({...input}));
+    if(inputSnapshot.length<1||inputSnapshot.length>2||new Set(inputSnapshot.map(x=>x.kind)).size!==inputSnapshot.length||
+      inputSnapshot.some(x=>x.kind!=='branching'&&x.kind!=='spire'))throw new Error('Expected unique branching/spire families');
     const request=++this.request;this.loading=true;this.error='';
     const pending:ForestTreeFamilyEntry<T,S>[]=[];let adopted=false;
     try{
-      for(const input of inputs){
+      const optionsSnapshot={...options};
+      for(const input of inputSnapshot){
         // The game library always supplies the bounded per-family pool and the
         // silhouette-matched reduced foliage LOD; standalone labs opt in explicitly.
-        const sidecar=input.foliageMipSidecar??options.foliageMipSidecar;
-        const family=await this.loader(input.lod0,input.lod1,{...options,
+        const sidecar=input.foliageMipSidecar??optionsSnapshot.foliageMipSidecar;
+        const family=await this.loader(input.lod0,input.lod1,{...optionsSnapshot,
           foliageMipSidecar:sidecar,forestCoverage:true,sharedBarkTextures:this.sharedBarkTextures,
           // Mip-aware cutoff keeps LOD1 crowns (and the atlas they are captured
           // into) at base coverage; it needs the MASK sidecar chain.
-          foliageLodCutoff:options.foliageLodCutoff??(!!sidecar&&options.foliageCoverage!=='hash'),
+          foliageLodCutoff:optionsSnapshot.foliageLodCutoff??(!!sidecar&&optionsSnapshot.foliageCoverage!=='hash'),
           structuralVariants:forestStructuralVariants(input.kind),areaPreservingLod:true,silhouetteMatchedLod:true,
-          cardCompensation:options.cardCompensation??FOREST_CARD_COMPENSATION});
+          cardCompensation:optionsSnapshot.cardCompensation??FOREST_CARD_COMPENSATION});
         const entry:ForestTreeFamilyEntry<T,S>={kind:input.kind,family,batches:[],pools:[],wanted:[[],[]],coverage:[new Map(),new Map()],attachments:[]};
         pending.push(entry);this.pendingEntries.add(entry);
         if(this.disposed||request!==this.request)return false;

@@ -14,8 +14,10 @@
 //   away, eye 2.5 km inland at 120 m), polar (|lat|>62 land, eye 200 m 3 km away), seabed (approach:
 //   600 m above a lit 2.5-4.5 km-deep seabed, pitched down at a point 2.5 km ahead).
 //   node <this> --tag final --out <dir> [--bodies Maithea,Lethuris,Raiva,Selawyn] [--views ...]
-const MAIN=(process.argv.find((a,i,all)=>all[i-1]==='--root'))||'C:/LLM/IWSDK/universe-atlas';
-const ROOT='file:///'+MAIN+'/';
+import {resolve,sep} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const MAIN=resolve((process.argv.find((a,i,all)=>all[i-1]==='--root'))||'C:/LLM/IWSDK/universe-atlas');
+const ROOT=pathToFileURL(MAIN+sep).href;
 const {chromium}=await import(ROOT+'node_modules/playwright/index.mjs');
 const THREE=await import(ROOT+'node_modules/three/build/three.module.js');
 import {startDistPreview,parsePortOption,stopServer} from '../../tests/helpers/free-port.mjs';
@@ -27,7 +29,12 @@ const {terrainSampler}=await import(ROOT+'src/terrain.ts');
 const {biomeClassifier}=await import(ROOT+'src/surface-biomes.ts');
 
 const args=Object.fromEntries(process.argv.slice(2).reduce((o,a,i,all)=>{if(a.startsWith('--'))o.push([a.slice(2),all[i+1]&&!all[i+1].startsWith('--')?all[i+1]:'1']);return o;},[]));
+const supportedViews=['orbit','lowland','forest','mountainV3','mountain','beach','polar','seabed'];
+const requestedViews=args.views===undefined?null:args.views.split(',');
+if(requestedViews!==null&&(!requestedViews.length||requestedViews.some(view=>!supportedViews.includes(view))))
+  throw new Error(`--views must be a nonempty comma-separated list of supported views: ${supportedViews.join(', ')}`);
 const dist=args.dist||MAIN+'/dist',tag=args.tag||'final',outDir=args.out;
+if(/[\/\\]/.test(tag))throw new Error('--tag must not contain path separators (/ or \\)');
 const log=(...a)=>console.error(`[gate ${tag} ${new Date().toISOString().slice(11,19)}]`,...a);
 const seed='LETHRA-001',galaxyId='G001',DATE=435084631200000032044300000n;
 const g0=galaxies(seed)[0];
@@ -114,7 +121,7 @@ function posesFor(body,S){
 
 // --dry <report.json>: Node only, recompute the picks from the sun directions a previous run recorded.
 if(args.dry){const rep=JSON.parse(await readFile(args.dry,'utf8'));for(const name of wanted){const [addr,i]=FIXTURE[name],body=system(refByAddress(g0,addr)).planets[i],sun=rep.bodies[name]?.sunDir;if(!sun)continue;
-  const {picks}=posesFor(body,sun);console.log(name,JSON.stringify(args.views?Object.fromEntries(args.views.split(',').map(v=>[v,picks[v]])):picks));}process.exit(0);}
+  const {picks}=posesFor(body,sun);console.log(name,JSON.stringify(requestedViews!==null?Object.fromEntries(requestedViews.map(v=>[v,picks[v]])):picks));}process.exit(0);}
 // Free-port drop-in (docs/test-fixes-2026-10-07.md section 3): ephemeral port by default, never a fixed one; the child
 // exit is noticed at once; an answer from a server this script did not start (builtAt differs) is never accepted.
 const server=await startDistPreview({root:MAIN,dist,port:parsePortOption(args.port)});
@@ -143,7 +150,7 @@ try{
         planet.group.worldToLocal(p);planet.group.worldToLocal(t);const v=p.sub(t).normalize();return [v.x,v.y,v.z];});
       const plan=posesFor(body,row.sunDir);row.picks=plan.picks;row.poses=plan.poses;
       log(name,'views',Object.keys(plan.poses).join(','));
-      for(const [view,pose] of Object.entries(plan.poses).filter(([v])=>!args.views||args.views.split(',').includes(v))){
+      for(const [view,pose] of Object.entries(plan.poses).filter(([v])=>requestedViews===null||requestedViews.includes(v))){
         const t0=Date.now();let ok=true,err=null;
         try{await page.evaluate(p=>window.__atlas.setPose(p.position,p.heading,p.clearanceM??undefined),pose);}catch(e){ok=false;err=String(e.message||e);}
         let settledMs=-1;

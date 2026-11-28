@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -11,35 +11,64 @@ const sourceRoot=process.env.ATLAS_TREE_SOURCE?resolve(process.env.ATLAS_TREE_SO
 const baseURL=process.env.ATLAS_TREE_LAB_URL??'http://127.0.0.1:5197/tree-impostor-lab.html';
 const output=resolve(process.env.ATLAS_TREE_IMPOSTOR_RESULTS??'test-results/tree-impostor-render-v2-hardware');
 const fixtureConfigured=Boolean(captureRoot&&sourceRoot);
-const viewFile=/^view-\d+\/mip-\d+\.(colour|data|classification)\.f32$/;
+const viewFile=/^view-\d+\/mip-\d+\.(colour|data|classification|diffuse-transfer)\.f32$/;
 const referenceDirections=[[0,0,1],[1,0,0],[0,1,0],[0,-1,0],[0,0,-1],[-1,0,0],[1,.3,1],[1,1,0],[-1,0,1],[.01,1,.02],[.01,-1,.02]];
 const length=v=>Math.hypot(...v),normalize=v=>{const n=length(v);return v.map(x=>x/n);};
 
-async function routeFixture(page){
+test('tree capture candidates stay outside the live scene until identity preparation finishes',async()=>{
+  const source=await readFile(resolve('src/tree-impostor-lab.ts'),'utf8');
+  const digest=source.indexOf('const captureAttachmentIdentityDigest=await hash(captureAttachmentIdentityBytes.buffer as ArrayBuffer);');
+  const context=source.indexOf('nextLoadContextJson=JSON.stringify({',digest);
+  const attachmentStatements=[...source.matchAll(/scene\.add\(nextBatch\.group,nextImpostor\.mesh\);/g)];
+  const attach=attachmentStatements[0]?.index??-1;
+  const catchBlock=source.indexOf('}catch(error){',attach);
+  assert.equal(attachmentStatements.length,1,'candidate objects must have one live-scene attachment point');
+  assert.ok(digest>=0&&context>digest&&attach>context&&catchBlock>attach,'candidate attachment must follow verified identity and context preparation');
+  assert.doesNotMatch(source.slice(attach,catchBlock),/\bawait\b/,'the prepared candidate must attach immediately before synchronous commit');
+});
+
+async function snapshotFixture(){
+  const [source0,source1,manifestBytes]=await Promise.all([
+    readFile(join(sourceRoot,'atlas-branching-v1.glb')),readFile(join(sourceRoot,'atlas-branching-v1.lod1.glb')),
+    readFile(join(captureRoot,'capture-manifest.json')),
+  ]);
+  const manifest=JSON.parse(manifestBytes.toString('utf8'));
+  assert.ok(Array.isArray(manifest?.artifacts),'capture manifest must declare attachment artifacts');
+  const bodies=new Map([['source0',source0],['source1',source1],['capture-manifest.json',manifestBytes]]);
+  const inputHashes={};
+  const hash=(name,body)=>{inputHashes[name]=createHash('sha256').update(body).digest('hex');};
+  hash('atlas-branching-v1.glb',source0);hash('atlas-branching-v1.lod1.glb',source1);hash('capture-manifest.json',manifestBytes);
+  // PNG review artifacts and other producer metadata are not routed fixtures.
+  // Only approved view/mip attachment paths may select files for the snapshot.
+  for(const record of manifest.artifacts){
+    if(typeof record?.path!=='string'||!viewFile.test(record.path))continue;
+    assert.ok(!bodies.has(record.path),`Duplicate capture attachment: ${record.path}`);
+    const body=await readFile(join(captureRoot,record.path));
+    bodies.set(record.path,body);hash(record.path,body);
+  }
+  return {bodies,inputHashes};
+}
+
+async function routeFixture(page,fixture){
   await page.route('**/__capture/**',async route=>{
-    const rel=new URL(route.request().url()).pathname.slice('/__capture/'.length);let file;
-    if(rel==='source0')file=join(sourceRoot,'atlas-branching-v1.glb');
-    else if(rel==='source1')file=join(sourceRoot,'atlas-branching-v1.lod1.glb');
-    else if(rel==='capture-manifest.json'||viewFile.test(rel))file=join(captureRoot,rel);
-    else throw new Error(`Fixture path is outside the approved tree asset pair: ${rel}`);
-    const body=await readFile(file);
+    const rel=new URL(route.request().url()).pathname.slice('/__capture/'.length),body=fixture.bodies.get(rel);
+    if(!body)throw new Error(`Fixture path is outside the snapshotted tree asset pair: ${rel}`);
     await route.fulfill({status:200,body,contentType:rel.endsWith('.json')?'application/json':'application/octet-stream'});
   });
 }
 
 test('tree capture loader and shader reconstruct views without WebGL errors and restore lab state',{skip:!fixtureConfigured&&'Set ATLAS_TREE_CAPTURE and ATLAS_TREE_SOURCE to run the hardware fixture'},async t=>{
   await mkdir(output,{recursive:true});
-  await Promise.all([
-    stat(join(sourceRoot,'atlas-branching-v1.glb')),stat(join(sourceRoot,'atlas-branching-v1.lod1.glb')),
-    stat(join(captureRoot,'capture-manifest.json')),
-  ]);
+  // Routes and report identities share these bytes even if files change mid-run.
+  const fixture=await snapshotFixture(),{inputHashes}=fixture;
   const browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
-  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[],warnings=[];
-  page.on('pageerror',e=>errors.push(String(e)));
-  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());else if(m.type()==='warning')warnings.push(m.text());});
-  let report;
+  let operationFailed=false,operationError;
   try{
-    await routeFixture(page);
+    const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[],warnings=[];
+    page.on('pageerror',e=>errors.push(String(e)));
+    page.on('console',m=>{if(m.type()==='error')errors.push(m.text());else if(m.type()==='warning')warnings.push(m.text());});
+    let report;
+    await routeFixture(page,fixture);
     const response=await page.goto(baseURL);assert.ok(response?.ok(),`lab endpoint returned ${response?.status()}`);
     await page.waitForFunction(()=>window.__treeImpostorLab,undefined,{timeout:30000});
     await page.evaluate(async()=>{
@@ -133,10 +162,8 @@ test('tree capture loader and shader reconstruct views without WebGL errors and 
     assert.equal(finalState.ready,true);assert.equal(finalState.glError,0);
     assert.ok(!finalState.programs.some(p=>p.diagnostics),'shader program reports a failed compile/link');
     assert.deepEqual(errors,[],'browser reported no unhandled page or console errors');
-    const sourceHashes={};for(const file of ['src/tree-captured-impostor.ts','src/tree-impostor-lab.ts','tree-impostor-lab.html','src/tree-impostor-views.ts','src/tree-asset.ts'])sourceHashes[file]=createHash('sha256').update(await readFile(file)).digest('hex');
-    const inputHashes={};for(const file of ['atlas-branching-v1.glb','atlas-branching-v1.lod1.glb'])inputHashes[file]=createHash('sha256').update(await readFile(join(sourceRoot,file))).digest('hex');
-    inputHashes['capture-manifest.json']=createHash('sha256').update(await readFile(join(captureRoot,'capture-manifest.json'))).digest('hex');
-    report={capturedAt:new Date().toISOString(),gitRevision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),gitStatus:execFileSync('git',['status','--short'],{encoding:'utf8'}).trim(),sourceHashes,inputHashes,hardware,coverageContract,rollback,probeRestoration:probes.restored,probeParallax:probes.parallax,probes:probes.results,finalState,errors,warnings,knownLimitations:[
+    const sourceHashesAfterRun={};for(const file of ['src/tree-captured-impostor.ts','src/tree-impostor-lab.ts','tree-impostor-lab.html','src/tree-impostor-views.ts','src/tree-asset.ts'])sourceHashesAfterRun[file]=createHash('sha256').update(await readFile(file)).digest('hex');
+    report={capturedAt:new Date().toISOString(),gitRevision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),gitStatus:execFileSync('git',['status','--short'],{encoding:'utf8'}).trim(),sourceHashesAfterRun,inputHashes,hardware,coverageContract,rollback,probeRestoration:probes.restored,probeParallax:probes.parallax,probes:probes.results,finalState,errors,warnings,knownLimitations:[
       'Source comparison uses 4x supersampled mesh probes; captures were baked from the same asset at 4x supersampling.',
       'Native source alpha mips at 1x render resolution lose foliage; 128px/4x is the reference mesh probe.',
       'Intermediate-angle silhouette mismatch is unresolved. Record IoU and area error as diagnostics, not as evidence of full visual acceptance.',
@@ -147,5 +174,9 @@ test('tree capture loader and shader reconstruct views without WebGL errors and 
     const exactAxis=probes.results.find(r=>r.probeKind==='mesh-capture'&&r.sourceCoverage==='mask'&&r.pixels===128&&JSON.stringify(r.direction)==='[0,0,1]');
     assert.ok(exactAxis,`expected exact-axis 128px MASK comparison in report: ${JSON.stringify(probes.results.filter(r=>r.probeKind==='mesh-capture'&&r.sourceCoverage==='mask'&&r.pixels===128))}`);
     assert.ok(exactAxis.coverageIoU>=.995,`exact-axis 128px MASK IoU was ${exactAxis.coverageIoU}`);
-  }finally{await browser.close();}
+  }catch(error){operationFailed=true;operationError=error;
+  }finally{
+    try{await browser.close();}catch(error){if(!operationFailed)throw error;}
+    if(operationFailed)throw operationError;
+  }
 });

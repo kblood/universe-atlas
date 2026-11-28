@@ -184,11 +184,18 @@ function ringTexture(ring: RingSystem, resolution = 256): THREE.DataTexture {
  * needing to duplicate that rotation composition itself. */
 export function createRingMesh(ring: RingSystem): THREE.Mesh {
   const geometry = new THREE.RingGeometry(ring.innerM, ring.outerM, 128, 1);
+  // ringTexture() stores opacity by radius; RingGeometry's default UVs are
+  // Cartesian, so project the radial rows across its single texture row.
+  const uv = geometry.getAttribute('uv');
+  const rowWidth = geometry.parameters.thetaSegments + 1;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, Math.floor(i / rowWidth) / geometry.parameters.phiSegments, 0.5);
+  }
+  uv.needsUpdate = true;
   geometry.rotateX(-Math.PI / 2);
   const texture = ringTexture(ring);
   const material = new THREE.MeshStandardMaterial({
     map: texture,
-    alphaMap: texture,
     transparent: true,
     side: THREE.DoubleSide,
     roughness: 0.9,

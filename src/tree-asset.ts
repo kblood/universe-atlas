@@ -3,7 +3,7 @@ import {TreeInstancePasses,TreeInstanceRows} from './tree-instance-passes.ts';
 import type {TreeBarkTexturePool,TreeBarkTextureLease} from './tree-bark-texture-pool.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {phaseFromPeriod} from './world-time.ts';
-import {installLeafTransmission,type LeafTransmissionOptions} from './tree-leaf-transmission.ts';
+import {installLeafTransmission,normalizeLeafTransmissionOptions,type LeafTransmissionOptions} from './tree-leaf-transmission.ts';
 import {InstanceUpdateRanges} from './instance-update-ranges.ts';
 import {installTreeForestCoverage} from './tree-forest-coverage.ts';
 import {quantizeForestCoverage} from './forest-coverage.ts';
@@ -25,6 +25,42 @@ export const TREE_WIND_PERIOD_NS=7_000_000_000n;
 export const treeWindPhase=(date:bigint)=>phaseFromPeriod(date,TREE_WIND_PERIOD_NS);
 
 type GLBDocument={json:any;binary:Uint8Array};
+const MAX_TREE_GEOMETRY_PARSE_BYTES=128n*1024n*1024n;
+function treeGeometryParseBytes(json:any){
+  const referencedAccessors=new Set<number>(),referencedBufferViews=new Set<number>();
+  for(const primitive of json.meshes[0].primitives){
+    for(const index of Object.values(primitive.attributes??{}))referencedAccessors.add(index as number);
+    if(primitive.indices!==undefined)referencedAccessors.add(primitive.indices);
+  }
+  const componentBytes:Record<number,bigint>={5120:1n,5121:1n,5122:2n,5123:2n,5125:4n,5126:4n};
+  const itemSizes:Record<string,bigint>={SCALAR:1n,VEC2:2n,VEC3:3n,VEC4:4n,MAT2:4n,MAT3:9n,MAT4:16n};
+  let bytes=0n;
+  const addBufferView=(index:number)=>{
+    if(!Number.isSafeInteger(index)||index<0||!json.bufferViews?.[index])throw new Error('Tree geometry accessor references an invalid bufferView');
+    referencedBufferViews.add(index);
+  };
+  for(const index of referencedAccessors){
+    if(!Number.isSafeInteger(index)||index<0||!json.accessors?.[index])throw new Error('Tree primitive references an invalid geometry accessor');
+    const accessor=json.accessors[index];
+    if(accessor.bufferView!==undefined)addBufferView(accessor.bufferView);
+    else{
+      const componentSize=componentBytes[accessor.componentType],itemSize=itemSizes[accessor.type];
+      if(!Number.isSafeInteger(accessor.count)||accessor.count<1||componentSize===undefined||itemSize===undefined)
+        throw new Error('Bufferless tree geometry accessors require a positive safe count and a supported component/type');
+      bytes+=BigInt(accessor.count)*componentSize*itemSize;
+    }
+    if(accessor.sparse){
+      addBufferView(accessor.sparse.indices?.bufferView);
+      addBufferView(accessor.sparse.values?.bufferView);
+    }
+  }
+  for(const index of referencedBufferViews){
+    const length=json.bufferViews[index].byteLength;
+    if(!Number.isSafeInteger(length)||length<1)throw new Error('Tree geometry bufferView requires a positive safe byteLength');
+    bytes+=BigInt(length);
+  }
+  return bytes;
+}
 function readGLB(buffer:ArrayBuffer):GLBDocument {
   const view=new DataView(buffer);
   if(buffer.byteLength<28||view.getUint32(0,true)!==0x46546c67||view.getUint32(4,true)!==2||view.getUint32(8,true)!==buffer.byteLength)throw new Error('Expected a complete glTF 2 GLB');
@@ -32,9 +68,17 @@ function readGLB(buffer:ArrayBuffer):GLBDocument {
   if(view.getUint32(16,true)!==0x4e4f534a||start+8>buffer.byteLength||view.getUint32(start+4,true)!==0x004e4942||start+8+view.getUint32(start,true)!==buffer.byteLength)throw new Error('Expected JSON and embedded binary chunks');
   const json=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,length)));
   if(json.buffers?.length!==1||json.buffers[0].uri||json.extensionsRequired?.length)throw new Error('Only self-contained author-6 GLBs are supported');
+  const bufferLength=json.buffers[0].byteLength;
+  const binary=new Uint8Array(buffer,start+8,view.getUint32(start,true));
+  if(!Number.isSafeInteger(bufferLength)||bufferLength<=0||bufferLength>binary.length||binary.length-bufferLength>3)throw new Error('GLB buffer byteLength does not match the embedded BIN chunk');
+  for(const bufferView of json.bufferViews??[]){
+    const offset=bufferView?.byteOffset??0,byteLength=bufferView?.byteLength,end=offset+byteLength;
+    if(bufferView?.buffer!==0||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(byteLength)||byteLength<=0||!Number.isSafeInteger(end)||end>bufferLength)throw new Error('GLB bufferView is outside the declared buffer');
+  }
   if(json.nodes?.length!==1||json.nodes[0].mesh!==0||['matrix','translation','rotation','scale'].some(k=>json.nodes[0][k])||json.meshes?.length!==1||json.meshes[0].primitives?.length!==2)throw new Error('Expected one untransformed two-material tree');
   if(json.materials?.length!==2||json.materials[0].name!=='MAT_AtlasBark'||json.materials[1].name!=='MAT_AtlasFoliage'||json.images?.length!==4)throw new Error('Expected author-6 bark and foliage');
-  if((json.materials[0].alphaMode??'OPAQUE')!=='OPAQUE'||json.materials[1].alphaMode!=='MASK'||(json.materials[1].alphaCutoff??.5)<=0)throw new Error('Tree foliage requires alpha MASK with a positive cutoff');
+  const foliageCutoff=json.materials[1].alphaCutoff===undefined ? .5 : json.materials[1].alphaCutoff;
+  if((json.materials[0].alphaMode??'OPAQUE')!=='OPAQUE'||json.materials[1].alphaMode!=='MASK'||typeof foliageCutoff!=='number'||!Number.isFinite(foliageCutoff)||foliageCutoff<=0)throw new Error('Tree foliage requires alpha MASK with a positive cutoff');
   const formats:Record<string,string>={_WIND:'SCALAR',_BRANCH_LEVEL:'SCALAR',_LEAF_CENTER:'VEC3',_LEAF_PIVOT:'VEC3',POSITION:'VEC3',NORMAL:'VEC3',TEXCOORD_0:'VEC2',TANGENT:'VEC4'};
   for(const [index,p] of json.meshes[0].primitives.entries()){
     if(p.material!==index||p.mode!==undefined&&p.mode!==4||p.targets||Object.keys(p.attributes??{}).length!==8||!Object.keys(formats).every(k=>Number.isInteger(p.attributes?.[k])))throw new Error('Incomplete tree vertex contract');
@@ -44,24 +88,44 @@ function readGLB(buffer:ArrayBuffer):GLBDocument {
       if(!a||a.type!==type||a.componentType!==5126||a.normalized||a.sparse||!Number.isInteger(count)||count<1||a.count!==count)throw new Error(`Invalid tree accessor ${name}`);
     }
   }
-  return {json,binary:new Uint8Array(buffer,start+8,view.getUint32(start,true))};
+  return {json,binary};
+}
+const MAX_TREE_SOURCE_IMAGE_PIXELS=4_194_304;
+const MAX_TREE_SOURCE_IMAGE_PIXELS_TOTAL=16_777_216;
+function pngPixels(bytes:Uint8Array){
+  if(bytes.byteLength<24)throw new Error('Tree source PNG is too short to contain an IHDR header');
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const signature=[0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a];
+  if(!signature.every((value,index)=>bytes[index]===value)||view.getUint32(8,false)!==13||
+    bytes[12]!==0x49||bytes[13]!==0x48||bytes[14]!==0x44||bytes[15]!==0x52)
+    throw new Error('Tree source image does not begin with a valid PNG IHDR chunk');
+  const width=view.getUint32(16,false),height=view.getUint32(20,false),pixels=BigInt(width)*BigInt(height);
+  if(width<1||height<1||pixels>BigInt(MAX_TREE_SOURCE_IMAGE_PIXELS))
+    throw new Error(`Tree source PNG dimensions ${width} × ${height} exceed the ${MAX_TREE_SOURCE_IMAGE_PIXELS.toLocaleString('en-US')} pixel per-image limit`);
+  return Number(pixels);
 }
 function imageBytes(doc:GLBDocument,index:number){
   const image=doc.json.images[index],view=doc.json.bufferViews[image.bufferView];
   if(image.uri||image.mimeType!=='image/png'||!view||view.buffer!==0||!Number.isInteger(view.byteLength)||view.byteLength<=0)throw new Error('Expected an embedded PNG');
   const start=view.byteOffset??0,end=start+view.byteLength;
   if(start<0||end>doc.binary.length)throw new Error('Image outside GLB binary');
-  return doc.binary.subarray(start,end);
+  const bytes=doc.binary.subarray(start,end);pngPixels(bytes);
+  return bytes;
 }
 /** Check byte identity before sharing materials. LOD1 images are never decoded:
  * its parser receives texture-free material placeholders with stable indices. */
 export function prepareTreeLODPair(lod0:ArrayBuffer,lod1:ArrayBuffer){
   const a=readGLB(lod0),b=readGLB(lod1);
+  const geometryParseBytes=treeGeometryParseBytes(a.json)+treeGeometryParseBytes(b.json);
+  if(geometryParseBytes>MAX_TREE_GEOMETRY_PARSE_BYTES)
+    throw new Error(`Tree LOD pair requires ${geometryParseBytes.toString()} bytes for geometry parsing; maximum is ${MAX_TREE_GEOMETRY_PARSE_BYTES.toString()} bytes`);
   for(const key of ['materials','textures','samplers'])if(JSON.stringify(a.json[key])!==JSON.stringify(b.json[key]))throw new Error(`Tree LOD ${key} differ`);
-  let embeddedTextureBytes=0;
+  let embeddedTextureBytes=0,embeddedTexturePixels=0;
   for(let i=0;i<4;i++){
     const x=imageBytes(a,i),y=imageBytes(b,i);embeddedTextureBytes+=x.length;
     if(x.length!==y.length||x.some((v,k)=>v!==y[k]))throw new Error(`Tree LOD image ${i} differs`);
+    embeddedTexturePixels+=pngPixels(x);
+    if(embeddedTexturePixels>MAX_TREE_SOURCE_IMAGE_PIXELS_TOTAL)throw new Error(`Tree source maps total ${embeddedTexturePixels.toLocaleString('en-US')} pixels, exceeding the ${MAX_TREE_SOURCE_IMAGE_PIXELS_TOTAL.toLocaleString('en-US')} pixel combined limit`);
   }
   const json=structuredClone(b.json);
   json.materials=json.materials.map((m:any)=>({name:m.name}));delete json.images;delete json.textures;delete json.samplers;
@@ -87,6 +151,11 @@ function validInstanceAllometry(a:TreeInstanceAllometry){
   const E=TREE_FAMILY_ALLOMETRY_ENVELOPE;
   return !!a&&Number.isFinite(a.crownRatio)&&Number.isFinite(a.trunkRatio)&&a.crownRatio>=E.crownRatio[0]&&a.crownRatio<=E.crownRatio[1]&&
     a.trunkRatio>=E.trunkRatio[0]&&a.trunkRatio<=E.trunkRatio[1];
+}
+function validFloat32Matrix(matrix:THREE.Matrix4){
+  const elements=matrix.elements;if(elements.length!==16)return false;
+  for(let i=0;i<16;i++){const value=elements[i]!;if(!Number.isFinite(value)||!Number.isFinite(Math.fround(value)))return false;}
+  return true;
 }
 /** CPU reference for shader audits. Map skeleton/attachment coordinates through
  * the species allometry (radial trunk/crown ratios, then height scale), scale
@@ -239,19 +308,35 @@ export function treeLodCardScale(lod0:TreeCanopyProfile,lod1:TreeCanopyProfile){
   return Math.min(3,Math.max(1,Math.sqrt(a0/a1)));
 }
 export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,options:TreeAssetOptions={}){
-  if(options.foliageCoverage!==undefined&&!['mask','hash'].includes(options.foliageCoverage))throw new Error('Unsupported foliage coverage mode');
-  if(options.forestCoverage!==undefined&&typeof options.forestCoverage!=='boolean')throw new Error('Invalid forest coverage option');
-  if(options.foliageMipmaps!==undefined&&typeof options.foliageMipmaps!=='boolean')throw new Error('Invalid foliage mip option');
-  if(options.foliageMipmaps&&options.foliageMipSidecar)throw new Error('Choose offline or runtime foliage mips, not both');
-  if(options.silhouetteMatchedLod&&!options.areaPreservingLod)throw new Error('Silhouette-matched LOD requires the area-preserving bound');
-  if(options.foliageLodCutoff!==undefined&&typeof options.foliageLodCutoff!=='boolean')throw new Error('Invalid foliage LOD cutoff option');
-  if(options.foliageLodCutoff&&(!(options.foliageMipmaps||options.foliageMipSidecar)||options.foliageCoverage==='hash'))
+  const requestedLeafTransmission=options.leafTransmission;
+  const leafTransmissionOptions=requestedLeafTransmission===undefined?undefined:normalizeLeafTransmissionOptions(requestedLeafTransmission);
+  const areaPreservingLod=options.areaPreservingLod,silhouetteMatchedLod=options.silhouetteMatchedLod;
+  const inputLocalAerial=options.localAerial;
+  const localAerial=inputLocalAerial?{
+    planet:inputLocalAerial.planet,frame:inputLocalAerial.frame,radiusM:inputLocalAerial.radiusM,
+    sun:inputLocalAerial.sun,enabled:inputLocalAerial.enabled,eyeHeight:inputLocalAerial.eyeHeight,
+  }:inputLocalAerial;
+  const sharedBarkTextures=options.sharedBarkTextures;
+  const forestCoverage=options.forestCoverage;
+  const foliageCoverage=options.foliageCoverage,foliageMipmaps=options.foliageMipmaps,foliageSidecar=options.foliageMipSidecar,requestedFoliageLodCutoff=options.foliageLodCutoff;
+  if(foliageCoverage!==undefined&&!['mask','hash'].includes(foliageCoverage))throw new Error('Unsupported foliage coverage mode');
+  if(forestCoverage!==undefined&&typeof forestCoverage!=='boolean')throw new Error('Invalid forest coverage option');
+  if(foliageMipmaps!==undefined&&typeof foliageMipmaps!=='boolean')throw new Error('Invalid foliage mip option');
+  if(foliageMipmaps&&foliageSidecar)throw new Error('Choose offline or runtime foliage mips, not both');
+  if(silhouetteMatchedLod&&!areaPreservingLod)throw new Error('Silhouette-matched LOD requires the area-preserving bound');
+  if(requestedFoliageLodCutoff!==undefined&&typeof requestedFoliageLodCutoff!=='boolean')throw new Error('Invalid foliage LOD cutoff option');
+  if(requestedFoliageLodCutoff&&(!(foliageMipmaps||foliageSidecar)||foliageCoverage==='hash'))
     throw new Error('Foliage LOD cutoff requires coverage mips and MASK foliage');
-  const cards=options.cardCompensation;
+  let cards=options.cardCompensation;
   if(cards!==undefined&&(!cards||!Number.isFinite(cards.targetPixels)||cards.targetPixels<=0||cards.targetPixels>64||!Number.isFinite(cards.maxScale)||cards.maxScale<1||cards.maxScale>2))
     throw new Error('Invalid tree card compensation');
-  const variants=options.structuralVariants??[];
-  const variantData=forestVariantUniformData(variants);
+  if(cards)cards={...cards};
+  const inputVariants=options.structuralVariants??[];
+  const variantData=forestVariantUniformData(inputVariants);
+  const variants=Object.freeze(inputVariants.map(v=>Object.freeze({...v,
+    crownScale:Object.freeze([...v.crownScale]) as readonly [number,number],
+    lean:Object.freeze([...v.lean]) as readonly [number,number],
+  })));
   const prepared=prepareTreeLODPair(lod0,lod1),loader=new GLTFLoader();
   const loaded:THREE.Group[]=[];
   const textures=new Set<THREE.Texture>(),materials=new Set<THREE.Material>(),geometries=new Set<THREE.BufferGeometry>();
@@ -308,19 +393,19 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
       return meshes.sort((a,b)=>a.material.name.localeCompare(b.material.name));
     });
     for(let i=0;i<2;i++){lods[1][i].material.dispose();materials.delete(lods[1][i].material);lods[1][i].material=lods[0][i].material;}
-    if(options.sharedBarkTextures){
+    if(sharedBarkTextures){
       const bark=lods[0][0].material;
       for(const [property,png,role] of [['map',prepared.barkBasePng,'bark-base-color'],['normalMap',prepared.barkNormalPng,'bark-normal']] as const){
         const original=bark[property];if(!original||!png)throw new Error('Shared bark requires both authored maps');
-        const lease=await options.sharedBarkTextures.acquire(original,png,role);barkLeases.push(lease);textures.delete(original);bark[property]=lease.texture;textures.add(lease.texture);leasedTextures.add(lease.texture);
+        const lease=await sharedBarkTextures.acquire(original,png,role);barkLeases.push(lease);textures.delete(original);bark[property]=lease.texture;textures.add(lease.texture);leasedTextures.add(lease.texture);
       }
     }
-    if(options.foliageMipmaps||options.foliageMipSidecar){
+    if(foliageMipmaps||foliageSidecar){
       const foliage=lods[0][1].material;
       if(!foliage.map)throw new Error('Foliage coverage mips require a base-color map');
       const started=performance.now();
-      if(options.foliageMipSidecar){
-        const installed=await installTreeFoliageSidecar(foliage.map,options.foliageMipSidecar,prepared.foliagePng,foliage.alphaTest);
+      if(foliageSidecar){
+        const installed=await installTreeFoliageSidecar(foliage.map,foliageSidecar,prepared.foliagePng,foliage.alphaTest);
         foliageMipChain=installed;foliageMipPayloadBytes=installed.payloadBytes;
       }else foliageMipChain=await installTreeFoliageCoverageMipmaps(foliage.map,{alphaCutoff:foliage.alphaTest});
       foliageMipSetupMs=performance.now()-started;
@@ -329,13 +414,13 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
     // Explicit experiment: hashing samples fractional mip coverage instead of
     // discarding every leaf texel below the GLB's fixed MASK cutoff. Preserve
     // the imported MASK path by default, including historical captures.
-    if(options.foliageCoverage==='hash'){
+    if(foliageCoverage==='hash'){
       lods[0][1].material.alphaTest=0;lods[0][1].material.alphaHash=true;
     }
     // Calibrate once against the uploaded chain, then drop the level copies.
     let foliageLodCutoff:(TreeFoliageLodCutoffs&{setupMs:number})|null=null;
     let basePixels:Uint8ClampedArray|null=null;
-    if(options.foliageLodCutoff){
+    if(requestedFoliageLodCutoff){
       const levels=foliageMipChain?.levels,map=lods[0][1].material.map!;
       if(!levels||!foliageMipChain)throw new Error('Foliage LOD cutoff needs the installed mip levels');
       const started=performance.now(),image=map.image as {width:number;height:number};
@@ -351,10 +436,10 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
       view:{value:new THREE.Vector4()},cards:{value:new THREE.Vector3(1,1,1)}};
     const viewEye=new THREE.Vector3(),viewInverse=new THREE.Matrix4(),viewport=new THREE.Vector4();
     for(const material of materials)deform(material,shaderState);
-    if(options.forestCoverage)for(const material of materials)installTreeForestCoverage(material);
+    if(forestCoverage)for(const material of materials)installTreeForestCoverage(material);
     if(foliageLodCutoff)installTreeFoliageLodCutoff(lods[0][1].material,foliageLodCutoff);
-    if(options.localAerial){
-      const air=options.localAerial;
+    if(localAerial){
+      const air=localAerial;
       // Both LOD batches have identity transforms in the forest's retained
       // frame. Their shared materials therefore use identical air uniforms.
       // Install before transmission, which guards the final material hook.
@@ -367,10 +452,10 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
     const foliage=lods[0][1].material;
     if(!foliage.map)throw new Error('Tree foliage has no base-color texture');
     const foliagePixels=basePixels??texturePixels(foliage.map);
-    const areaCardScale=options.areaPreservingLod?treeLodCardScale(lod0Metadata.profile,lod1Metadata.profile):1;
+    const areaCardScale=areaPreservingLod?treeLodCardScale(lod0Metadata.profile,lod1Metadata.profile):1;
     // Leaf-area equality over-inflates the reduced crown; measure silhouettes.
     let lodCoverage:TreeLodCoverageCalibration|null=null;
-    if(options.silhouetteMatchedLod){
+    if(silhouetteMatchedLod){
       const image=foliage.map.image as {width:number;height:number};
       lodCoverage=calibrateTreeLodCardScale(coverageMesh(lods[0]),coverageMesh(lods[1]),
         {width:image.width,height:image.height,rgba:foliagePixels,cutoffByte:Math.ceil(alphaCutoff*255)},areaCardScale);
@@ -399,7 +484,7 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
     // Beer-Lambert reference density for distant crowns: randomly oriented
     // cards project half their one-sided area; the atlas cutoff removes gaps.
     const foliageProjectedAreaM2=lod0Metadata.profile.bands.map(band=>.5*(band.leafAreaM2??0)*foliageStatistics.baseCoverage) as [number,number,number,number];
-    const canopyPresentation:TreeCanopyPresentation={enabled:!!options.foliageMipSidecar,
+    const canopyPresentation:TreeCanopyPresentation={enabled:!!foliageSidecar,
       lod0Profile:lod0Metadata.profile,lod1Profile:lod1Metadata.profile,conservativeBounds,
       barkLinearRgb:barkStatistics.linearRgb,foliageLinearRgb:foliageStatistics.linearRgb,
       alphaCutoff,baseCoverage:foliageStatistics.baseCoverage,foliageProjectedAreaM2,
@@ -407,11 +492,11 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
     const maxRadiusM=conservativeBounds.radiusM;
     // Compose only after wind. Both LODs share this one foliage material;
     // bark and all custom shadow materials retain their previous lighting.
-    const leafTransmission=options.leafTransmission===undefined?null:installLeafTransmission(lods[0][1].material,options.leafTransmission);
+    const leafTransmission=leafTransmissionOptions===undefined?null:installLeafTransmission(lods[0][1].material,leafTransmissionOptions);
     let disposed=false,activeBatches=0;
     return {
-      lods,textures,leafTransmission,maxRadiusM,canopyPresentation,forestCoverage:!!options.forestCoverage,embeddedTextureBytes:prepared.embeddedTextureBytes,
-      foliageMipmaps:foliageMipChain?{source:options.foliageMipSidecar?'offline-sidecar':'runtime-build',payloadBytes:foliageMipPayloadBytes,
+      lods,textures,leafTransmission,maxRadiusM,canopyPresentation,forestCoverage:!!forestCoverage,embeddedTextureBytes:prepared.embeddedTextureBytes,
+      foliageMipmaps:foliageMipChain?{source:foliageSidecar?'offline-sidecar':'runtime-build',payloadBytes:foliageMipPayloadBytes,
         setupMs:foliageMipSetupMs,levels:foliageMipChain.report,baseCoverage:foliageMipChain.baseCoverage}:null,
       structuralVariantCount:variants.length,lod1CardScale,lodCoverage,foliageLodCutoff,cardCompensation:cards?{...cards,cardExtentM:shaderState.cards.value.x}:null,
       setDate(date:bigint){leafTransmission?.assertInstalled();phase.value=treeWindPhase(date);},
@@ -434,7 +519,7 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
         const shape=new THREE.InstancedBufferAttribute(shapeData,2).setUsage(THREE.DynamicDrawUsage);
         shape.onUpload(()=>shape.clearUpdateRanges());
         const shapeUpdates=new InstanceUpdateRanges();
-        const forest=options.forestCoverage?new THREE.InstancedBufferAttribute(new Float32Array(capacity*2),2).setUsage(THREE.DynamicDrawUsage):null;
+        const forest=forestCoverage?new THREE.InstancedBufferAttribute(new Float32Array(capacity*2),2).setUsage(THREE.DynamicDrawUsage):null;
         const forestUpdates=new InstanceUpdateRanges();
         if(forest){
           for(let i=0;i<capacity;i++)forest.setXY(i,1,0);
@@ -446,7 +531,7 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
           const geometry=source.geometry.clone();geometry.setAttribute('instanceTree',tree);geometry.setAttribute('instanceTreeShape',shape);
           if(forest)geometry.setAttribute('instanceForest',forest);
           const mesh=new THREE.InstancedMesh(geometry,source.material,capacity);mesh.count=0;
-          const inherited=options.localAerial?lods[0][part].onBeforeRender:mesh.onBeforeRender;
+          const inherited=localAerial?lods[0][part].onBeforeRender:mesh.onBeforeRender;
           mesh.onBeforeRender=(renderer,scene,camera,geometry,material,group)=>{
             inherited.call(mesh,renderer,scene,camera,geometry,material,group);
             // Every batch of a family shares one frame, so any submitted batch
@@ -471,13 +556,14 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
           mesh.customDepthMaterial=new THREE.MeshDepthMaterial({...common,depthPacking:THREE.RGBADepthPacking});
           mesh.customDistanceMaterial=new THREE.MeshDistanceMaterial(common);
           deform(mesh.customDepthMaterial,shaderState);deform(mesh.customDistanceMaterial,shaderState);
-          if(options.forestCoverage){installTreeForestCoverage(mesh.customDepthMaterial);installTreeForestCoverage(mesh.customDistanceMaterial);}
+          if(forestCoverage){installTreeForestCoverage(mesh.customDepthMaterial);installTreeForestCoverage(mesh.customDistanceMaterial);}
           if(foliageLodCutoff&&part===1){installTreeFoliageLodCutoff(mesh.customDepthMaterial,foliageLodCutoff);installTreeFoliageLodCutoff(mesh.customDistanceMaterial,foliageLodCutoff);}
           group.add(mesh);return mesh;
         });
         const passes=new TreeInstancePasses(meshes);
         const rows=new TreeInstanceRows([tree,shape,...(forest?[forest]:[]),...meshes.flatMap(mesh=>[mesh.instanceMatrix,mesh.instanceColor!])]);
         activeBatches++;let batchDisposed=false;
+        const basisA=new THREE.Vector3(),basisB=new THREE.Vector3(),basisC=new THREE.Vector3();
         return {group,meshes,
           setCount(count:number){
             passes.setCount(count);
@@ -488,16 +574,19 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
           swapInstances(a:number,b:number){if(batchDisposed)throw new Error('Tree batch is disposed');rows.swap(a,b,passes.initializedCount);},
           /** Matrix contains yaw/translation and metres-to-scene-units only.
            * Rendered height and crown/trunk ratios are applied in the shader so
-           * leaves retain their size. `variant` 0 keeps the authored structure;
+           * the skeleton follows allometry; leaf-card offsets use the family
+           * allometry scale, LOD factor and optional distance compensation.
+           * `variant` 0 keeps the authored structure;
            * k selects pool member k-1. */
           setInstance(index:number,matrix:THREE.Matrix4,heightM:number,phaseOffset=0,variant=0,allometry:TreeInstanceAllometry=IDENTITY_ALLOMETRY){
             const [minH,maxH]=TREE_FAMILY_ALLOMETRY_ENVELOPE.heightM;
-            if(batchDisposed||!Number.isInteger(index)||index<0||index>=capacity||index>passes.initializedCount||!Number.isFinite(heightM)||heightM<minH||heightM>maxH||!Number.isFinite(phaseOffset)||matrix.elements.some(x=>!Number.isFinite(x)))throw new Error('Invalid tree instance or gap in initialized slots');
+            if(batchDisposed||!Number.isInteger(index)||index<0||index>=capacity||index>passes.initializedCount||!Number.isFinite(heightM)||heightM<minH||heightM>maxH||!Number.isFinite(phaseOffset)||!validFloat32Matrix(matrix))throw new Error('Invalid tree instance or gap in initialized slots');
             if(!validInstanceAllometry(allometry)||!canopyPresentation.allometry&&(allometry.crownRatio!==1||allometry.trunkRatio!==1))throw new Error('Tree allometry is outside the family envelope');
             if(!Number.isInteger(variant)||variant<0||variant>variants.length)throw new Error('Tree structural variant is outside the loaded pool');
-            const e=matrix.elements,a=new THREE.Vector3(e[0],e[1],e[2]),b=new THREE.Vector3(e[4],e[5],e[6]),c=new THREE.Vector3(e[8],e[9],e[10]);
-            const scale2=a.lengthSq(),tolerance=scale2*1e-6;
-            if(!Number.isFinite(scale2)||scale2<=0||Math.abs(b.lengthSq()-scale2)>tolerance||Math.abs(c.lengthSq()-scale2)>tolerance||Math.abs(a.dot(b))>tolerance||Math.abs(a.dot(c))>tolerance||Math.abs(b.dot(c))>tolerance||matrix.determinant()<=0||e[3]!==0||e[7]!==0||e[11]!==0||e[15]!==1)throw new Error('Tree matrix requires rotation and positive uniform scene-unit scale');
+            const e=matrix.elements;
+            basisA.set(e[0],e[1],e[2]);basisB.set(e[4],e[5],e[6]);basisC.set(e[8],e[9],e[10]);
+            const scale2=basisA.lengthSq(),tolerance=scale2*1e-6;
+            if(!Number.isFinite(scale2)||scale2<=0||Math.abs(basisB.lengthSq()-scale2)>tolerance||Math.abs(basisC.lengthSq()-scale2)>tolerance||Math.abs(basisA.dot(basisB))>tolerance||Math.abs(basisA.dot(basisC))>tolerance||Math.abs(basisB.dot(basisC))>tolerance||matrix.determinant()<=0||e[3]!==0||e[7]!==0||e[11]!==0||e[15]!==1)throw new Error('Tree matrix requires rotation and positive uniform scene-unit scale');
             // Phase stays representable as Float32 even for a caller's very
             // large finite offset; the absolute universe date stays BigInt.
             const tau=2*Math.PI;phaseOffset=((phaseOffset%tau)+tau)%tau;
@@ -582,7 +671,7 @@ export async function loadTreeAssetFamily(lod0:ArrayBuffer,lod1:ArrayBuffer,opti
         return {group,meshes,pass,frame,count,
           /** `member` 0 keeps the authored structure; k selects pool member k-1. */
           setMember(index:number,matrix:THREE.Matrix4,member:number){
-            if(batchDisposed||!Number.isInteger(index)||index<0||index>=count||!Number.isInteger(member)||member<0||member>variants.length)throw new Error('Invalid capture member');
+            if(batchDisposed||!Number.isInteger(index)||index<0||index>=count||!Number.isInteger(member)||member<0||member>variants.length||!validFloat32Matrix(matrix))throw new Error('Invalid capture member');
             shape.setX(index,member);shape.needsUpdate=true;
             for(const mesh of meshes){mesh.setMatrixAt(index,matrix);mesh.instanceMatrix.needsUpdate=true;}
           },

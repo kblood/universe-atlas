@@ -149,7 +149,10 @@ function centrelineAt(b: OrogenBelt,u: number,R: number) {
 export const FOOT_POINT_STEPS=4;
 let footSteps=FOOT_POINT_STEPS;
 // Measurement only (scripts/mountain-layout-foot.mjs): run the solve with another step count.
-export function setFootPointStepsForMeasurement(n: number) {footSteps=n;}
+export function setFootPointStepsForMeasurement(n: number) {
+  if(!Number.isSafeInteger(n)||n<0)throw new RangeError('foot-point steps must be a non-negative safe integer');
+  footSteps=n;
+}
 // The projection of d onto b's displaced centreline (orogen-layout-2, cost plan T2): the signed distance,
 // gradient = cross(d, tangent) and the foot u in the trDistance/trG*/trU scalars (no allocation).
 // In the belt frame d = x T + z C + py P, and the centreline point at u is p = (r c, r s, y) with

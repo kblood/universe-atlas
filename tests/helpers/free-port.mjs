@@ -11,7 +11,7 @@
 import {createServer} from 'node:net';
 import {spawn} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
 
 export const LOOPBACK = '127.0.0.1';
 
@@ -41,18 +41,25 @@ export function parsePortOption(value) {
   return port;
 }
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
 /**
  * Start a server on a free port and wait until it answers.
  *  spawnServer(port) -> ChildProcess, started with strict port binding (vite: --strictPort);
  *  url(port)         -> the URL to poll (must answer 2xx);
  *  owns(response, port) -> optional async check that the answer is from OUR server (e.g. a build stamp);
- *  port              -> explicit port (fails fast when busy) or null for ephemeral ports with `attempts` retries.
+ *  port              -> explicit port (fails fast when busy) or null for ephemeral ports with `attempts` total automatic attempts (default five).
  * Returns {port, child, attempts}. Throws with every attempt's reason; kills each failed child.
  */
 export async function startOnFreePort({spawnServer, url, owns = null, port = null, host = LOOPBACK, attempts = 5,
   timeoutMs = 30000, pollMs = 200, choosePort = ephemeralPort, log = () => {}}) {
+  // Accept finite fractional delays with native Node timer behavior; reject non-finite or out-of-range values.
+  for (const [name, value] of [['timeoutMs', timeoutMs], ['pollMs', pollMs]]) {
+    if (!Number.isFinite(value) || value < 0 || value > 2147483647) {
+      throw new RangeError(`${name} must be a finite number between 0 and 2147483647 milliseconds`);
+    }
+  }
+  if (port == null && (!Number.isSafeInteger(attempts) || attempts < 1)) {
+    throw new RangeError('attempts must be a positive safe integer for automatic port selection');
+  }
   const reasons = [];
   const tries = port == null ? attempts : 1;
   for (let attempt = 1; attempt <= tries; attempt++) {
@@ -62,30 +69,69 @@ export async function startOnFreePort({spawnServer, url, owns = null, port = nul
       if (port != null) throw new Error(`${why}; pass another --port or omit it to use a free ephemeral port`);
       reasons.push(`attempt ${attempt}: ${why} before start`); log(reasons.at(-1)); continue;
     }
-    const child = spawnServer(candidate);
-    let exited = null;
-    const onExit = (code, signal) => {exited = `server exited (code ${code}, signal ${signal}) before answering`;};
-    child.once('exit', onExit);
-    child.once('error', err => {exited = `server failed to start: ${err.message}`;});
-    const deadline = Date.now() + timeoutMs;
-    let ready = false, lastError = '';
-    while (!exited && Date.now() < deadline) {
-      try {
-        const res = await fetch(url(candidate));
-        if (res.ok) {
-          if (exited) break;
-          if (!owns || await owns(res, candidate)) {ready = true; break;}
-          // With strict binding a foreign answer means this URL is not served by our child: fail the attempt now.
-          lastError = 'a server answered but it is not the one this runner started';
-          exited = lastError; break;
-        } else lastError = `HTTP ${res.status}`;
-      } catch (err) {lastError = err.message;}
-      await sleep(pollMs);
+    const child = spawnServer(candidate), controller = new AbortController();
+    let exited = null, ready = false, lastError = '', attemptEnded = false, keepChild = false;
+    let deadlineTimer, pollTimer, rejectDeadline;
+    const attemptDeadline = new Promise((_, reject) => {rejectDeadline = reject;});
+    // A child may end before the first race is installed; keep that rejection owned too.
+    attemptDeadline.catch(() => {});
+    const endAttempt = reason => {
+      if (attemptEnded) return;
+      attemptEnded = true;
+      rejectDeadline(reason);
+      controller.abort(reason);
+    };
+    const onExit = (code, signal) => {
+      if (attemptEnded) return;
+      exited = `server exited (code ${code}, signal ${signal}) before answering`;
+      endAttempt(new Error(exited));
+    };
+    const onError = err => {
+      if (attemptEnded) return;
+      exited = `server failed to start: ${err.message}`;
+      endAttempt(new Error(exited));
+    };
+    const withinDeadline = operation => Promise.race([operation, attemptDeadline]);
+    try {
+      child.once('exit', onExit);
+      child.once('error', onError);
+      deadlineTimer = setTimeout(() => endAttempt(new Error(`no answer within ${timeoutMs} ms (${lastError})`)), timeoutMs);
+      if (child.exitCode !== null || child.signalCode != null) onExit(child.exitCode, child.signalCode);
+      while (!attemptEnded) {
+        try {
+          const res = await withinDeadline(fetch(url(candidate), {signal: controller.signal}));
+          if (attemptEnded) break;
+          if (res.ok) {
+            const owned = !owns || await withinDeadline(Promise.resolve().then(() => owns(res, candidate)));
+            if (attemptEnded) break;
+            if (owned) {ready = true; break;}
+            // A foreign answer fails this strict-binding attempt immediately.
+            lastError = 'a server answered but it is not the one this runner started';
+            exited = lastError; break;
+          } else lastError = `HTTP ${res.status}`;
+        } catch (err) {
+          if (attemptEnded) break;
+          lastError = err instanceof Error ? err.message : String(err);
+        }
+        await withinDeadline(new Promise(resolve => {pollTimer = setTimeout(() => {pollTimer = undefined; resolve();}, pollMs);}));
+      }
+      if (ready && !attemptEnded && !exited && child.exitCode === null && child.signalCode == null) {
+        keepChild = true;
+        return {port: candidate, child, attempts: attempt};
+      }
+    } catch (err) {
+      if (!attemptEnded) lastError = err instanceof Error ? err.message : String(err);
+    } finally {
+      attemptEnded = true;
+      if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
+      if (pollTimer !== undefined) clearTimeout(pollTimer);
+      child.off('exit', onExit);
+      child.off('error', onError);
+      controller.abort();
+      if (!keepChild) stopServer(child);
     }
-    if (ready && !exited && child.exitCode === null) {child.off('exit', onExit); return {port: candidate, child, attempts: attempt};}
     reasons.push(`attempt ${attempt} on port ${candidate}: ${exited ?? `no answer within ${timeoutMs} ms (${lastError})`}`);
     log(reasons.at(-1));
-    stopServer(child);
     if (port != null) break;
   }
   throw new Error(`could not start a server on a free port:\n  ${reasons.join('\n  ')}`);
@@ -98,15 +144,17 @@ export async function startOnFreePort({spawnServer, url, owns = null, port = nul
  * root = the checkout whose node_modules/vite runs the preview. Returns {port, base, build, child, output()}.
  */
 export async function startDistPreview({root = '.', dist = 'dist', port = null, host = LOOPBACK, log, attempts, timeoutMs}) {
-  const expected = JSON.parse(await readFile(join(dist, 'build-info.json'), 'utf8'));
+  const resolvedRoot = resolve(root), resolvedDist = resolve(dist);
+  const expected = JSON.parse(await readFile(join(resolvedDist, 'build-info.json'), 'utf8'));
+  if (typeof expected?.builtAt !== 'string' || !expected.builtAt.trim()) throw new Error('Preview build-info.json requires a nonempty builtAt string');
   let output = '';
   const started = await startOnFreePort({
     port, host, log, attempts, timeoutMs,
     url: p => `http://${host}:${p}/build-info.json`,
     owns: async res => {try {return (await res.json()).builtAt === expected.builtAt;} catch {return false;}},
     spawnServer: p => {
-      const child = spawn(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--host', host,
-        '--port', String(p), '--strictPort', '--outDir', dist], {cwd: root, stdio: ['ignore', 'pipe', 'pipe']});
+      const child = spawn(process.execPath, [join(resolvedRoot, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--host', host,
+        '--port', String(p), '--strictPort', '--outDir', resolvedDist], {cwd: resolvedRoot, stdio: ['ignore', 'pipe', 'pipe']});
       child.stdout.on('data', d => {output += d;}); child.stderr.on('data', d => {output += d;});
       return child;
     },

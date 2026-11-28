@@ -92,7 +92,8 @@ function downsampleRegion(source:Uint8ClampedArray,srcWidth:number,srcHeight:num
 export function buildTreeFoliageMipPixels(width:number,height:number,rgba:Uint8Array|Uint8ClampedArray,
   options:TreeFoliageMipOptions={}):TreeFoliageMipPixelChain{
   const {columns,rows,cutoff}=assertOptions(width,height,options);checkPixels(width,height,rgba);
-  const source=new Uint8ClampedArray(rgba),levels:TreeFoliageMipPixels[]=[{width,height,data:new Uint8ClampedArray(source)}];
+  // Filtering only reads the owned source, so level zero can share it.
+  const source=new Uint8ClampedArray(rgba),levels:TreeFoliageMipPixels[]=[{width,height,data:source}];
   const cutoffByte=Math.ceil(cutoff*255),baseCoverage=coverage(source,width,height,0,0,width,height,cutoffByte);
   const cellWidth=width/columns,cellHeight=height/rows,baseCellCoverage:number[]=[];
   for(let cy=0;cy<rows;cy++)for(let cx=0;cx<columns;cx++)baseCellCoverage.push(coverage(source,width,height,cx*cellWidth,cy*cellHeight,cellWidth,cellHeight,cutoffByte));
@@ -158,8 +159,9 @@ export async function installTreeFoliageCoverageMipmaps(texture:Texture,options:
 	if(INSTALLED.has(texture))throw new Error('Coverage-preserving foliage mipmaps are already installed on this texture');
 	const image=texture.image as CanvasImageSource|undefined;if(!image)throw new Error('Foliage texture has no decoded image');
 	const {width,height}=dimensions(image);assertOptions(width,height,options);
-	const canvas=makeCanvas(width,height),ctx=context2D(canvas),generated:CanvasMip[]=[];
+	const canvas=makeCanvas(width,height),generated:CanvasMip[]=[];
   try{
+    const ctx=context2D(canvas);
     ctx.drawImage(image,0,0,width,height);
     const pixels=ctx.getImageData(0,0,width,height).data;
     const chain=buildTreeFoliageMipPixels(width,height,pixels,options),mipmaps:CanvasImageSource[]=[image];

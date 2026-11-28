@@ -1,6 +1,7 @@
 import {composerTypedBytes, validateComposerRenderSkin, validateComposerRenderLod, type FaunaComposerBuildJob, type FaunaComposerBuildResult} from './fauna-composer-render-source.ts';
 
 const verified = new WeakSet<FaunaComposerBuildResult>();
+const verificationAttempts = new WeakMap<FaunaComposerBuildResult, object>();
 /** Stable JSON identity independent of insertion order. Definitions are plain
  * replay data; non-finite numbers and cycles are rejected, never normalized. */
 export function canonicalComposerJson(value: unknown): string {
@@ -17,8 +18,9 @@ export function canonicalComposerJson(value: unknown): string {
   return JSON.stringify(sort(value));
 }
 export function freezeComposerDefinition(value: unknown): void {
-  if (!value || typeof value !== 'object') return;
-  for (const v of Object.values(value)) freezeComposerDefinition(v); Object.freeze(value);
+  const seen=new WeakSet<object>();
+  const visit=(current:unknown)=>{if(!current||typeof current!=='object'||seen.has(current))return;seen.add(current);for(const child of Object.values(current))visit(child);Object.freeze(current);};
+  visit(value);
 }
 const hex = (array: ArrayBuffer) => [...new Uint8Array(array)].map(x => x.toString(16).padStart(2, '0')).join('');
 async function sha(bytes: Uint8Array): Promise<string> {return hex(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));}
@@ -34,7 +36,7 @@ export async function composerContentDigest(value: unknown): Promise<string> {
     if (seen.has(v)) throw new Error('Cyclic Composer payload'); seen.add(v);
     let result: unknown;
     if (Array.isArray(v)) {const out = []; for (const x of v) out.push(await describe(x)); result = out;}
-    else {const out: Record<string, unknown> = {}; for (const key of Object.keys(v).sort()) out[key] = await describe((v as Record<string, unknown>)[key]); result = out;}
+    else {const out: Record<string, unknown> = Object.create(null); for (const key of Object.keys(v).sort()) out[key] = await describe((v as Record<string, unknown>)[key]); result = out;}
     seen.delete(v); return result;
   }
   return sha(encoder.encode(canonicalComposerJson(await describe(value))));
@@ -58,12 +60,14 @@ export async function createComposerBuildReceipt<D>(job: FaunaComposerBuildJob<D
 /** Main-side integrity check. A matching string/tag alone never authorizes
  * adoption: both the real definition and all returned data are rehashed. */
 export async function verifyComposerBuildReceipt<D>(job: FaunaComposerBuildJob<D>, result: FaunaComposerBuildResult): Promise<void> {
+  const attempt={};verificationAttempts.set(result,attempt);
+  verified.delete(result);
   const r = result.receipt;
   if (!r || r.schema !== 'composer-source-verification-1' || r.key !== job.key || result.key !== job.key ||
       r.skinVersion !== result.source.skin.version || r.graphVersion !== result.source.graph.version ||
       r.sourceVersion !== (result.source.sourceVersion ?? `${result.source.graph.version}/${result.source.skin.version}`) ||
       r.byteLength !== composerTypedBytes(result) || r.bones !== result.source.graph.bones.length || r.vertices !== result.source.skin.positions.length / 3) throw new Error('Composer verification receipt metadata mismatch');
   if (await composerContentDigest(job.definition) !== r.definitionDigest || await composerContentDigest(payload(result)) !== r.payloadDigest || await composerContentDigest(result.source.graph) !== r.graphDigest || await composerContentDigest(result.source.skin) !== r.skinDigest) throw new Error('Composer verification receipt digest mismatch');
-  verified.add(result);
+  if(verificationAttempts.get(result)===attempt)verified.add(result);
 }
 export function isVerifiedComposerBuild(result: FaunaComposerBuildResult): boolean {return verified.has(result);}

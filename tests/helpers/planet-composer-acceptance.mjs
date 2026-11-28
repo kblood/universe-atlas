@@ -50,8 +50,8 @@ export function auditPlanetComposerSource(runtime,independentKitSource,policy){
  assert.deepEqual(runtime.boundBoneNames,independentKitSource.boundBoneNames,'actual bound graph bones, not a version label');
  assert.equal(runtime.palette.boneCount,runtime.boundBoneNames.length);assert(runtime.palette.boneStride>=runtime.palette.boneCount,'palette must address variable graph bones');
  assert(runtime.palette.maxJointIndex<runtime.palette.boneCount,'actual JOINT index must fit bound palette');
- assert(runtime.palette.boneCount<=policy.maxBonesPerActor);assert(runtime.decodedPositionErrorM<=policy.maxDecodedPositionErrorM,'actual packed decode error');
- assert(runtime.actualMainCameraDraws>0,'current source must execute a real main-camera draw');assert(runtime.actualChangedPixels>0,'source must contribute viewport pixels');
+ assert(runtime.palette.boneCount<=policy.maxBonesPerActor);assert(Number.isFinite(runtime.decodedPositionErrorM)&&runtime.decodedPositionErrorM>=0,'actual packed decode error must be finite and nonnegative');assert(runtime.decodedPositionErrorM<=policy.maxDecodedPositionErrorM,'actual packed decode error');
+ assert(Number.isSafeInteger(runtime.actualMainCameraDraws)&&runtime.actualMainCameraDraws>0,'current source must execute a real main-camera draw');assert(Number.isSafeInteger(runtime.actualChangedPixels)&&runtime.actualChangedPixels>0,'source must contribute viewport pixels');
  return {id:runtime.id,layout:runtime.layout,bones:runtime.palette.boneCount,sourceParity:true,scope:'source bytes/actual bindings; hashes are not visual-quality scores'};
 }
 

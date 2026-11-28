@@ -6,6 +6,7 @@ import {biomeClassifier,SURVEY_VERSION} from './surface-biomes.ts';
  * categories are unchanged; sites move with classifier v2. */
 export {SURVEY_VERSION};
 export type SurfaceSite={id:string;name:string;direction:V3;elevationM:number;biome:string;slopeDeg:number;category:string};
+const SITE_NAMES=['Aster','Bracken','Cairn','Dun','Ember','Flint','Gale','Hollow','Iris','Jasper','Kestrel','Larch','Morrow','Nacre','Ochre','Pale'] as const;
 /** Fixed global candidates keep site identity independent of view/LOD or requests.
  * A reconnaissance list, not a claim to have sampled every beach or mountain. */
 export function surfaceSurvey(body:Body):SurfaceSite[]{
@@ -24,10 +25,11 @@ export function surfaceSurvey(body:Body):SurfaceSite[]{
     if(body.water&&s.elevationM>2&&s.elevationM<160)categories.push(['Coast',-Math.abs(s.elevationM-35)-biome.slopeDeg*5]);
     if(biome.forestPotential)categories.push(['Temperate',biome.moisture*1000-biome.slopeDeg*10]);
     if(biome.weights[3]>.7)categories.push(['Ice / snow',-biome.slopeDeg*10]);
+    let candidateName:string|undefined;
     for(const [category,score] of categories){
       if((chosen.get(category)?.score??-Infinity)>=score)continue;
-      const key=hash64(body.seed+'/site/'+i),names=['Aster','Bracken','Cairn','Dun','Ember','Flint','Gale','Hollow','Iris','Jasper','Kestrel','Larch','Morrow','Nacre','Ochre','Pale'];
-      chosen.set(category,{score,site:{id:body.id+'/site/'+i,name:names[Number(key%16n)]+' '+(category==='Highlands'?'Heights':category==='Coast'?'Shore':category==='Ice / snow'?'Reach':category==='Plains'?'Plain':'Vale'),direction:d,elevationM:s.elevationM,biome:biome.name,slopeDeg:biome.slopeDeg,category}});
+      if(candidateName===undefined)candidateName=SITE_NAMES[Number(hash64(body.seed+'/site/'+i)%16n)];
+      chosen.set(category,{score,site:{id:body.id+'/site/'+i,name:candidateName+' '+(category==='Highlands'?'Heights':category==='Coast'?'Shore':category==='Ice / snow'?'Reach':category==='Plains'?'Plain':'Vale'),direction:d,elevationM:s.elevationM,biome:biome.name,slopeDeg:biome.slopeDeg,category}});
     }
   }
   return [...chosen.values()].map(x=>x.site).filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i);

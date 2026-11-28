@@ -141,6 +141,17 @@ test('coverage is overlap-aware bounded data and malformed requests are rejected
   ])assert.throws(()=>generateBiomePatch(invalid));
 });
 
+test('recipe footprints reject sizes outside their authored bounds',()=>{
+  for(const recipe of ELEMENT_RECIPES){
+    for(const sizeM of [-1,0,NaN,Infinity,recipe.minSizeM-0.001,recipe.maxSizeM+0.001]){
+      assert.throws(()=>recipeFootprintM(recipe,sizeM),/size must be finite and within the recipe bounds/,`${recipe.id} rejects ${sizeM}`);
+    }
+    for(const sizeM of [recipe.minSizeM,recipe.maxSizeM]){
+      assert.ok(Number.isFinite(recipeFootprintM(recipe,sizeM))&&recipeFootprintM(recipe,sizeM)>0,`${recipe.id} has a positive finite endpoint footprint`);
+    }
+  }
+});
+
 // Pinned on biome-ecology-2 BEFORE the eco-class biomes were appended
 // (BIOME2-ECO, 2026-10-04): the 9 original biomes and the lab's ecotone must
 // keep these exact digests, placement counts and coverage estimates.

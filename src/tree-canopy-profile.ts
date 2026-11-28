@@ -117,6 +117,8 @@ export function deriveTreeCanopyMetadata(geometries: readonly BufferGeometry[]):
     const vertex = (t: number) => index ? index.getX(t) : t;
     for (let t = 0; t < triangles; t++) {
       const a = vertex(t * 3), b = vertex(t * 3 + 1), c = vertex(t * 3 + 2);
+      const count = source.position.count;
+      if (![a, b, c].every(i => Number.isInteger(i) && i >= 0 && i < count)) throw new Error('Tree triangle references an invalid vertex');
       if (source.branch.getX(a) <= LEAF_BRANCH_LEVEL || source.branch.getX(b) <= LEAF_BRANCH_LEVEL || source.branch.getX(c) <= LEAF_BRANCH_LEVEL) continue;
       const ux = source.position.getX(b) - source.position.getX(a), uy = source.position.getY(b) - source.position.getY(a), uz = source.position.getZ(b) - source.position.getZ(a);
       const vx = source.position.getX(c) - source.position.getX(a), vy = source.position.getY(c) - source.position.getY(a), vz = source.position.getZ(c) - source.position.getZ(a);
@@ -157,8 +159,12 @@ export function deriveTreeCanopyMetadata(geometries: readonly BufferGeometry[]):
         members.reduce((n, x) => n + x.z, 0) / members.length]
       : [0, (i + .5) * TREE_CANOPY_REFERENCE_HEIGHT_M / BAND_COUNT, 0];
     const radii = members.map(sample => Math.hypot(sample.x - centerM[0], sample.z - centerM[2]));
-    const minY_M = members.length ? Math.min(...members.map(sample => sample.y)) : 0;
-    const maxY_M = members.length ? Math.max(...members.map(sample => sample.y)) : 0;
+    let minY_M = members.length ? Infinity : 0;
+    let maxY_M = members.length ? -Infinity : 0;
+    for (const sample of members) {
+      minY_M = Math.min(minY_M, sample.y);
+      maxY_M = Math.max(maxY_M, sample.y);
+    }
     const halfHeightM = members.length ? (maxY_M - minY_M) / 2 : 0;
     if (members.length) centerM[1] = minY_M + halfHeightM;
     return {centerM, minY_M, maxY_M, halfHeightM,

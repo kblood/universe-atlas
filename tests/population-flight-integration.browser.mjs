@@ -32,6 +32,7 @@ const read = () => page.evaluate(() => ({
 }));
 const distance = (a, b) => Math.hypot(...a.map((value, index) => value - b[index]));
 let result;
+let operationFailed = false;
 
 try {
   await page.goto(`${base}?${query}`, { waitUntil: 'networkidle' });
@@ -161,12 +162,19 @@ try {
   await writeFile(`${out}/report.json`, JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
 } catch (error) {
+  operationFailed = true;
   if (!result) {
-    result = { ok: false, base, bodyId, errors, failure: String(error), state: await read().catch(() => null) };
-    await writeFile(`${out}/failure.json`, JSON.stringify(result, null, 2));
-    await page.screenshot({ path: `${out}/failure.png` }).catch(() => {});
+    let state = null;
+    try { state = await read(); } catch {}
+    try {
+      result = { ok: false, base, bodyId, errors, failure: String(error), state };
+      await writeFile(`${out}/failure.json`, JSON.stringify(result, null, 2));
+    } catch {}
+    try { await page.screenshot({ path: `${out}/failure.png` }); } catch {}
   }
   throw error;
 } finally {
-  await browser.close();
+  try { await browser.close(); } catch (error) {
+    if (!operationFailed) throw error;
+  }
 }

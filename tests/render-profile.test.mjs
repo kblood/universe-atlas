@@ -6,18 +6,18 @@ const {RenderProfile,profileSummary,systemTimer,CPU_SYSTEMS}=await vite.ssrLoadM
 after(()=>vite.close());
 
 function fakeGL({supported=true}={}){
-  let active=null,lost=false,disjoint=false,next=0;
-  const queries=[],deleted=[],ext={TIME_ELAPSED_EXT:100,GPU_DISJOINT_EXT:101};
+  let active=null,lost=false,disjoint=false,next=0,endErrors=[];
+  const queries=[],deleted=[],endAttempts=[],ext={TIME_ELAPSED_EXT:100,GPU_DISJOINT_EXT:101};
   return {
     QUERY_RESULT_AVAILABLE:1,QUERY_RESULT:2,CURRENT_QUERY:3,
     getExtension:()=>supported?ext:null,isContextLost:()=>lost,
     getParameter:()=>disjoint,getQuery:()=>active,
     createQuery(){const q={id:++next,available:false,ns:2e6};queries.push(q);return q;},
     beginQuery(_target,q){assert.equal(active,null,'no nesting');active=q;},
-    endQuery(){assert.ok(active);active=null;},
+    endQuery(){endAttempts.push(active);assert.ok(active);const error=endErrors.shift();if(error)throw error;active=null;},
     deleteQuery(q){deleted.push(q);},
     getQueryParameter(q,kind){if(kind===1)return q.available;assert.ok(q.available,'result must never be read before available');return q.ns;},
-    queries,deleted,ready(){for(const q of queries)q.available=true;},
+    queries,deleted,endAttempts,ready(){for(const q of queries)q.available=true;},endFailures(...errors){endErrors=errors;},
     disjoint(value){disjoint=value;},lose(value){lost=value;},external(value){active=value?{}:null;},
   };
 }
@@ -71,6 +71,56 @@ test('throwing render closes its own query but invalidates frame total',()=>{
   assert.throws(()=>p.pass('scene',()=>{throw Error('render failed');}),/render failed/);p.endFrame(1,1);
   gl.ready();p.beginFrame(16);assert.equal(p.diagnostics().statistics['gpu/framePassSumMs'],undefined);
 });
+for(const renderFails of [false,true])test(`HARD: query finalization failure ${renderFails?'preserves the render error':'propagates without a render error'} and permits recovery`,()=>{
+  const gl=fakeGL(),p=new RenderProfile(gl),renderError=Error('render failed'),endError=Error('end query failed');
+  p.setEnabled(true);p.beginFrame(16);gl.endFailures(endError);
+  let calls=0;
+  assert.throws(()=>p.pass('scene',()=>{calls++;if(renderFails)throw renderError;return 42;}),error=>error===(renderFails?renderError:endError));
+  assert.equal(calls,1);assert.equal(p.diagnostics().statistics['cpu/sceneMs'].samples,1);
+  assert.equal(p.diagnostics().pendingQueries,1,'failed finalization retains query cleanup ownership');
+  assert.equal(gl.getQuery(),null,'one best-effort retry recovers a one-shot failure before its GL effect');
+  assert.deepEqual(gl.endAttempts,[gl.queries[0],gl.queries[0]],'the profiler retries its own query exactly once');
+  p.endFrame(1,1);
+
+  gl.ready();p.beginFrame(16);
+  assert.equal(p.diagnostics().pendingQueries,0);
+  assert.deepEqual(gl.deleted,[gl.queries[0]],'polling cleans up the query retained after failure');
+  assert.deepEqual(p.samples(['gpu/framePassSumMs'])['gpu/framePassSumMs'],[],'failed finalization invalidates the original frame total');
+
+  assert.equal(p.pass('recovered',()=>99),99);p.endFrame(1,1);gl.ready();p.beginFrame(16);
+  assert.equal(gl.queries.length,2,'the profiler active-query flag is reset after finalization failure');
+  assert.deepEqual(p.samples(['gpu/recoveredMs','gpu/framePassSumMs']),{'gpu/recoveredMs':[2],'gpu/framePassSumMs':[2]});
+  assert.deepEqual(gl.deleted,gl.queries,'every owned query is deleted exactly once');
+  p.endFrame(0,0);p.setEnabled(false);
+});
+
+for(const renderFails of [false,true])test(`HARD: persistent query finalization failure preserves the ${renderFails?'render':'first finalization'} error`,()=>{
+  const gl=fakeGL(),p=new RenderProfile(gl),renderError=Error('render failed'),endError=Error('first end failed'),retryError=Error('retry end failed');
+  p.setEnabled(true);p.beginFrame(16);gl.endFailures(endError,retryError);
+  assert.throws(()=>p.pass('scene',()=>{if(renderFails)throw renderError;}),error=>error===(renderFails?renderError:endError));
+  assert.deepEqual(gl.endAttempts,[gl.queries[0],gl.queries[0]],'a persistent failure is retried only once');
+  assert.equal(gl.getQuery(),gl.queries[0]);assert.equal(p.diagnostics().pendingQueries,1);
+  p.endFrame(1,1);p.beginFrame(16);
+  assert.equal(p.pass('blocked',()=>7),7);p.endFrame(1,1);
+  assert.equal(gl.queries.length,1,'an active GL query prevents another timer query');
+  assert.equal(gl.endAttempts.length,2,'later passes do not attempt to end the still-active query');
+  assert.equal(p.diagnostics().statistics['gpu/framePassSumMs'],undefined);
+  p.setEnabled(false);assert.deepEqual(gl.deleted,gl.queries,'clear retains cleanup ownership after both end attempts fail');
+});
+
+for(const foreignQuery of [false,true])test(`HARD: query finalization retry leaves ${foreignQuery?'a replacement query':'an already-ended query'} alone`,()=>{
+  const gl=fakeGL(),p=new RenderProfile(gl),endError=Error('end failed after its effect'),endQuery=gl.endQuery;
+  p.setEnabled(true);p.beginFrame(16);
+  gl.endQuery=()=>{endQuery();if(foreignQuery)gl.external(true);throw endError;};
+  assert.throws(()=>p.pass('scene',()=>{}),error=>error===endError);
+  const active=gl.getQuery();assert.equal(!!active,foreignQuery);
+  assert.deepEqual(gl.endAttempts,[gl.queries[0]],'retry requires the original query to remain active');
+  p.endFrame(1,1);gl.ready();p.beginFrame(16);
+  assert.equal(gl.getQuery(),active,'profiler does not modify the replacement GL state');
+  assert.equal(p.diagnostics().statistics['gpu/framePassSumMs'],undefined);
+  assert.deepEqual(gl.deleted,gl.queries);p.endFrame(0,0);p.setEnabled(false);
+});
+
 test('context loss releases pending state and reacquires extension on restoration',()=>{
   const gl=fakeGL(),p=new RenderProfile(gl);p.setEnabled(true);p.beginFrame(16);p.pass('scene',()=>{});p.endFrame(1,1);
   gl.lose(true);p.beginFrame(16);assert.equal(p.diagnostics().pendingQueries,0);assert.equal(p.diagnostics().gpuAvailable,false);

@@ -51,6 +51,8 @@ const launchArgs = SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swift
   : process.platform === 'win32' ? ['--use-angle=d3d11', '--enable-gpu'] : ['--enable-gpu'];
 const out = process.env.ATLAS_RESULTS || 'test-results/opus55-rocks';
 const scenarios = (process.env.ROCK_SCENARIOS || 'barren,living,shore').split(',');
+assert.ok(scenarios.every(scenario => ['barren', 'living', 'shore'].includes(scenario)),
+  'ROCK_SCENARIOS must contain only comma-separated values: barren, living, shore');
 const seed = HARNESS_SEED, systemId = HARNESS_SYSTEM_ID;
 const DATE = HARNESS_DATE;
 const YEAR_NS = 31_557_600_000_000_000n;

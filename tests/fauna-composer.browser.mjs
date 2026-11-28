@@ -46,6 +46,7 @@ const partSet = a => { const s = a.details.structure, out = new Set(a.details.pa
 try {
   await withGpuLock({owner: 'fauna-composer-browser', timeoutMs: 180000, staleMs: Infinity}, async () => {
     const browser = await chromium.launch({headless: true, args: browserArgs});
+    let operationFailed = false;
     try {
       const context = await browser.newContext({viewport: {width: 1440, height: 1080}, deviceScaleFactor: 1});
       const page = await context.newPage();
@@ -385,7 +386,13 @@ try {
         await p.close();
       }
       check('no page or console errors', errors.length === 0, errors);
-    } finally { await browser.close(); }
+    } catch (error) {
+      operationFailed = true;
+      throw error;
+    } finally {
+      try { await browser.close(); }
+      catch (error) { if (!operationFailed) throw error; }
+    }
   });
   report.ok = failures.length === 0;
 } catch (error) {

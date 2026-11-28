@@ -60,6 +60,52 @@ test('caster transforms, geometry, instances, materials and depth uniforms inval
     assert.equal(w.check(),true,`${name}: reused again once unchanged`);
   }
 });
+test('automatic texture UV transforms invalidate each shadow map channel and then settle',()=>{
+  const changes=[
+    ['offset x',t=>t.offset.x+=.1],
+    ['offset y',t=>t.offset.y+=.1],
+    ['repeat x',t=>t.repeat.x+=.1],
+    ['repeat y',t=>t.repeat.y+=.1],
+    ['rotation',t=>t.rotation+=.1],
+    ['center x',t=>t.center.x+=.1],
+    ['center y',t=>t.center.y+=.1],
+  ];
+  for(const channel of ['map','alphaMap','displacementMap'])for(const [name,mutate] of changes){
+    const w=world(),texture=new THREE.Texture();texture.rotation=.2;texture.updateMatrix();
+    w.inside.material[channel]=texture;w.inside.material.alphaTest=.5;
+    const version=texture.version;
+    w.check();assert.equal(w.check(),true,`${channel} ${name}: settled`);
+    mutate(texture);assert.equal(texture.version,version,'UV edits do not bump texture version');
+    assert.equal(w.check(),false,`${channel} ${name}: must re-render`);
+    assert.equal(w.cache.stats.lastReason,'casters');
+    texture.updateMatrix(); // Three refreshes this matrix during the shadow render.
+    assert.equal(w.check(),true,`${channel} ${name}: renderer matrix refresh stays settled`);
+    assert.equal(w.check(),true,`${channel} ${name}: unchanged frame reuses the map`);
+  }
+});
+test('manual texture UV matrices invalidate each shadow map channel and then settle',()=>{
+  for(const channel of ['map','alphaMap','displacementMap']){
+    const w=world(),texture=new THREE.Texture();
+    w.inside.material[channel]=texture;w.inside.material.alphaTest=.5;
+    w.check();assert.equal(w.check(),true,`${channel}: automatic mode settled`);
+    texture.matrixAutoUpdate=false;
+    assert.equal(w.check(),false,`${channel}: matrix mode changed`);
+    assert.equal(w.check(),true,`${channel}: manual mode settled`);
+    const version=texture.version;
+    for(let i=0;i<texture.matrix.elements.length;i++){
+      texture.matrix.elements[i]+=.1;
+      assert.equal(texture.version,version,'matrix edits do not bump texture version');
+      assert.equal(w.check(),false,`${channel} matrix element ${i}: must re-render`);
+      assert.equal(w.cache.stats.lastReason,'casters');
+      assert.equal(w.check(),true,`${channel} matrix element ${i}: settled`);
+    }
+    texture.offset.set(.1,.2);texture.repeat.set(2,3);texture.rotation=.3;texture.center.set(.4,.5);
+    assert.equal(w.check(),true,`${channel}: automatic inputs are unused in manual mode`);
+    texture.matrixAutoUpdate=true;
+    assert.equal(w.check(),false,`${channel}: automatic mode restored`);
+    texture.updateMatrix();assert.equal(w.check(),true,`${channel}: automatic mode settled again`);
+  }
+});
 test('the light camera and map identity invalidate as light changes',()=>{
   for(const [name,mutate] of [
     ['sun moved',w=>w.light.position.x+=.001],

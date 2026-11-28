@@ -16,7 +16,8 @@ if (!gc) throw new Error('run with node --expose-gc');
 export function count(loop, loops, callsPerLoop) {
   gc(); gc();
   const heap0 = process.memoryUsage().heapUsed, prof = new v8.GCProfiler(); prof.start();
-  for (let r = 0; r < loops; r++) loop();
+  try { for (let r = 0; r < loops; r++) loop(); }
+  catch (error) { try { prof.stop(); } catch { /* Preserve the measured-loop error. */ } throw error; }
   const profile = prof.stop(), heap1 = process.memoryUsage().heapUsed;
   assert.ok(Array.isArray(profile?.statistics), 'GCProfiler statistics are unavailable');
   const stats = profile.statistics;
@@ -36,7 +37,10 @@ export function count(loop, loops, callsPerLoop) {
 
 /** Warm both loops, then measure control, real, control (alternating). */
 export function runCases(name, cases, callsPerLoop, loops, extra = {}) {
-  const warm = Number(process.env.ALLOC_WARM) || Math.max(3, Math.ceil(loops / 3));
+  // Absent override uses the existing default; supplied ALLOC_WARM must be a nonblank positive safe integer.
+  const warmOverride = process.env.ALLOC_WARM;
+  const warm = warmOverride === undefined ? Math.max(3, Math.ceil(loops / 3)) : Number(warmOverride);
+  if (warmOverride !== undefined && (!warmOverride.trim() || !Number.isSafeInteger(warm) || warm < 1)) throw new Error('ALLOC_WARM must be a nonblank positive safe integer');
   for (let w = 0; w < warm; w++) for (const fn of Object.values(cases)) fn();
   // Throwaway first measurement: absorbs one-time GCProfiler / first-use heap growth (round-1 first controls read 0.2-18 B).
   count(cases.control, 1, callsPerLoop);

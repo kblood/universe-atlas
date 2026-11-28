@@ -104,6 +104,7 @@ export class ForestCensus {
   private copy(patch:ForestCensusPatch):ForestCensusPatch{return {...patch,address:{...patch.address},records:patch.records.slice(),
     ...(patch.waterInterval?{waterInterval:[...patch.waterInterval] as ForestWaterInterval}:{})};}
   inherit(previous:ForestCensus,water:number){
+    if(previous===this)return;
     if(!this.family||previous.family!==this.family||previous.n!==this.n)return;
     for(const {patch} of previous.entries.values())if(forestWaterIntervalContains(patch.waterInterval,water)){
       // Cache records are immutable and returned buffers are always copies.

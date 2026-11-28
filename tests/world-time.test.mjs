@@ -105,6 +105,21 @@ test('yearsToDate: beyond the ceiling is a loud, explicit rejection — never a 
   assert.throws(() => yearsToDate(pastDigitCap), /Enter years as a decimal number/);
 });
 
+test('yearsToDate: exact decimal range checks precede nanosecond rounding', () => {
+  assert.throws(() => yearsToDate('-0.00000000000000000001'), /precedes the navigable floor/,
+    'a negative nonzero fraction must not round into the Big Bang');
+  const justBeyondCeiling = `${dateYears(UNIVERSE_END_NS)}.00000000000000000001`;
+  assert.throws(() => yearsToDate(justBeyondCeiling), /exceeds the navigable ceiling/,
+    'a positive fraction beyond the ceiling must not round back into range');
+  assert.throws(() => yearsToDate(`-${justBeyondCeiling}`), /exceeds the navigable ceiling/,
+    'the magnitude ceiling check still runs before the floor check regardless of sign');
+  assert.equal(yearsToDate('-0.00000000000000000000'), 0n, 'negative zero remains valid');
+  assert.equal(yearsToDate('0.00000000000000000001'), 0n, 'an in-range fraction may still round down');
+  assert.equal(yearsToDate('0.00000000000000002'), 1n, 'an in-range fraction may still round up');
+  assert.equal(yearsToDate(dateYears(UNIVERSE_END_NS - 1n)), UNIVERSE_END_NS - 1n,
+    'the nanosecond immediately below the ceiling still round-trips');
+});
+
 test('yearsToDate: the raw-nanosecond pipeline (parseDate) already carries the ceiling and ceiling-1 exactly, independent of yearsToDate\'s own digit cap', () => {
   assert.equal(parseDate(UNIVERSE_END_NS.toString()), UNIVERSE_END_NS);
   assert.equal(parseDate((UNIVERSE_END_NS - 1n).toString()), UNIVERSE_END_NS - 1n);

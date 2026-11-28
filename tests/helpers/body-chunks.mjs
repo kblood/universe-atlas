@@ -228,8 +228,8 @@ function rebuild(e) {
 }
 
 function checkScan(scan, mode) {
-  if (!SCANS[scan]) throw new Error(`unknown scan ${scan}`);
-  if (!(mode in SAMPLER)) throw new Error(`unknown mode ${mode}`);
+  if (!Object.hasOwn(SCANS, scan)) throw new Error(`unknown scan ${scan}`);
+  if (!Object.hasOwn(SAMPLER, mode)) throw new Error(`unknown mode ${mode}`);
 }
 /** Runs `scan` on body `index` of `bodies`; an error is caught per body (as data when `serialize`, for postMessage). */
 function runOne(scan, mode, bodies, index, serialize) {
@@ -277,7 +277,7 @@ export async function scanBodies(scan, set, mode, {workers = 0} = {}) {
 /** The per-body values in body order; throws the first body's error at its position (as the serial loop did). */
 export function* inOrder({bodies, records}) {
   for (const r of records) {
-    if (r.error) throw rebuild(r.error);
+    if (Object.hasOwn(r,'error')) throw rebuild(r.error);
     yield {body: bodies[r.index], value: r.value};
   }
 }

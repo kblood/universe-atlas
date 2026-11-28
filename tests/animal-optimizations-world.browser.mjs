@@ -39,4 +39,4 @@ try{
    assert.deepEqual(report.errors,[]);report.ok=true;
   }finally{await browser.close();}
  });
-}catch(error){report.failure=String(error.stack);process.exitCode=1;}finally{if(server?.child)stopServer(server.child);await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({ok:report.ok,out,failure:report.failure,worlds:report.worlds.length}));}
+}catch(error){report.ok=false;report.failure=String(error.stack);process.exitCode=1;}finally{if(server?.child)stopServer(server.child);await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({ok:report.ok,out,failure:report.failure,worlds:report.worlds.length}));}

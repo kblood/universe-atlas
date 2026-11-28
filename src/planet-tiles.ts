@@ -23,7 +23,8 @@ export function directionCoordinates(d: V3) {
   const [x,y,z]=d, ax=Math.abs(x),ay=Math.abs(y),az=Math.abs(z);
   const face=ax>=ay&&ax>=az?(x>=0?0:1):ay>=az?(y>=0?2:3):(z>=0?4:5);
   const a=Math.max(ax,ay,az)||1;
-  const [u,v]=[[-z/a,y/a],[z/a,y/a],[x/a,-z/a],[x/a,z/a],[x/a,y/a],[-x/a,y/a]][face];
+  const u=(face===0?-z:face===1?z:face===5?-x:x)/a;
+  const v=(face===2?-z:face===3?z:y)/a;
   return {face,u,v};
 }
 export function directionTile(d:V3,level:number):Tile {

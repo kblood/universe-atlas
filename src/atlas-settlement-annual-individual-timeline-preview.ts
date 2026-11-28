@@ -33,7 +33,7 @@ export async function reviewAtlasAnnualIndividualTimelinePreview(
     expectedSpeciesBundleSha256:annual.proposal.sources.speciesBundle.sha256,
     species:annual.proposal.selection.species,individual:annual.proposal.selection.individual,
     sampleNs:annual.proposal.context.sampleNs,current});need(current(),'timeline review retired');
-  need(selected.outcome==='selected-glb'&&selected.segment&&selected.representation&&selected.candidate,'the exact annual sample has no active GLB segment');
+  if(selected.outcome!=='selected-glb'||!selected.segment||!selected.representation||!selected.candidate)throw new TypeError('Atlas annual individual timeline: the exact annual sample has no active GLB segment');
   need(sameRef(selected.representation,annual.representation),'timeline-selected representation differs from the annual preview selection');
   const visualTimeline=Object.freeze({version:ATLAS_ANNUAL_INDIVIDUAL_TIMELINE_REVIEW_VERSION,status:'exact-source-context-reviewed' as const,outcome:'selected-glb' as const,
     timeline:Object.freeze({id:selected.timeline.id,revision:selected.timeline.revision,sha256:selected.pins.timeline.sha256,byteLength:selected.pins.timeline.byteLength}),

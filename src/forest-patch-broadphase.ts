@@ -44,8 +44,9 @@ export class ForestPatchBroadphase {
     let last:Group|undefined;
     for(let index=0;index<cells.length;index++){
       const cell=cells[index],d=cell?.direction;
-      if(!cell||typeof cell.id!=='string'||!Array.isArray(d)||d.length!==3||
-        !Number.isFinite(d[0])||!Number.isFinite(d[1])||!Number.isFinite(d[2])||Math.abs(Math.hypot(d[0],d[1],d[2])-1)>1e-6)throw new Error('Invalid population cell in broadphase selection');
+      if(!cell||typeof cell.id!=='string'||!Array.isArray(d)||d.length!==3)throw new Error('Invalid population cell in broadphase selection');
+      const direction:[number,number,number]=[d[0],d[1],d[2]];
+      if(!Number.isFinite(direction[0])||!Number.isFinite(direction[1])||!Number.isFinite(direction[2])||Math.abs(Math.hypot(direction[0],direction[1],direction[2])-1)>1e-6)throw new Error('Invalid population cell in broadphase selection');
       if(byId.has(cell.id))throw new Error('Duplicate population cell in broadphase selection');
       const key=keys?keys[index]:this.keyForCell(cell.id);if(typeof key!=='string'||!key)throw new Error('Invalid census patch key');
       // Neighbouring cells usually share a patch.
@@ -55,7 +56,7 @@ export class ForestPatchBroadphase {
       const resolved=resolve(cell,index)??null;
       if(resolved&&(!Number.isFinite(resolved.groundHeightM)||!Number.isFinite(resolved.water)))throw new Error('Invalid resolved forest root');
       const root=resolved&&resolved.water===water?{groundHeightM:resolved.groundHeightM,water:resolved.water}:null;
-      const member:Member={id:cell.id,direction:cell.direction,root,group};
+      const member:Member={id:cell.id,direction,root,group};
       group.members.push(member);byId.set(cell.id,member);
       if(root){group.currentCount++;this.extendBounds(group,member);}
     }
@@ -107,7 +108,7 @@ export class ForestPatchBroadphase {
    * A missing/incomplete group is explicitly non-skippable. */
   skipStatesFor(keys:readonly string[],eyeMeters:readonly [number,number,number],water:number,
     currentPatch:(patchKey:string)=>boolean,minimumDistanceM=FOREST_PATCH_BROADPHASE_DISTANCE_M){
-    if(!eyeMeters||eyeMeters.length!==3||!eyeMeters.every(Number.isFinite)||!Number.isFinite(water)||
+    if(!eyeMeters||eyeMeters.length!==3||!Number.isFinite(eyeMeters[0])||!Number.isFinite(eyeMeters[1])||!Number.isFinite(eyeMeters[2])||!Number.isFinite(water)||
       !Number.isFinite(minimumDistanceM)||minimumDistanceM<0||typeof currentPatch!=='function')throw new Error('Invalid broadphase query');
     const states=new Map<string,boolean>();
     this.lastVisitedGroups=keys.length;this.totalVisitedGroups+=keys.length;this.incrementalScans++;
@@ -131,7 +132,7 @@ export class ForestPatchBroadphase {
    * every resolved resident root in the selected group. */
   skipPatchKeys(eyeMeters:readonly [number,number,number],water:number,
     currentPatch:(patchKey:string)=>boolean,minimumDistanceM=FOREST_PATCH_BROADPHASE_DISTANCE_M){
-    if(!eyeMeters||eyeMeters.length!==3||!eyeMeters.every(Number.isFinite)||!Number.isFinite(water)||
+    if(!eyeMeters||eyeMeters.length!==3||!Number.isFinite(eyeMeters[0])||!Number.isFinite(eyeMeters[1])||!Number.isFinite(eyeMeters[2])||!Number.isFinite(water)||
       !Number.isFinite(minimumDistanceM)||minimumDistanceM<0||typeof currentPatch!=='function')throw new Error('Invalid broadphase query');
     const skipped=new Set<string>();let readyGroups=0,invalidatedGroups=0,skippedCells=0;
     this.lastVisitedGroups=water===this.water?this.groups.size:0;this.totalVisitedGroups+=this.lastVisitedGroups;this.fullScans++;

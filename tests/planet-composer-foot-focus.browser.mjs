@@ -7,7 +7,8 @@ import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {startDistPreview,stopServer} from './helpers/free-port.mjs';
 import {startPinnedKitReference} from './helpers/planet-composer-reference.mjs';
 const previous=JSON.parse(await readFile(process.env.PLANET_FOOT_REPLAY,'utf8')),world=previous.worlds[0],date=previous.failureDiagnostics.worldNs,id=process.env.PLANET_FOOT_ID??'G001/C2456,274,-369/0/planet/1:fauna:32e5fe9d',ids=(process.env.PLANET_FOOT_IDS??id).split(';'),out=resolve(process.env.ATLAS_RESULTS);await mkdir(out,{recursive:true});
-const require=createRequire('C:/LLM/IWSDK/universe-atlas/package.json'),{chromium}=require('playwright'),THREE=require('three'),report={scope:'actual GPU-buffer confirmation of saved failing foot phase; not full migration acceptance',ok:false,phases:[],errors:[]};let server,lock,browser,page,reference;
+const require=createRequire('C:/LLM/IWSDK/universe-atlas/package.json'),{chromium}=require('playwright'),THREE=require('three'),report={scope:'actual GPU-buffer confirmation of saved failing foot phase; not full migration acceptance',ok:false,phases:[],errors:[]};let server,lock,browser,page,reference,operationFailed=false;
+function formatFailure(error){try{return String(error?.stack??error);}catch{return 'Unprintable error';}}
 try{
  server=await startDistPreview({root:process.env.ATLAS_BUILD_ROOT,dist:process.env.ATLAS_DIST});report.build=await(await fetch(new URL('build-info.json',server.base))).json();assert.equal(report.build.commit,process.env.ATLAS_EXPECT_SHA);assert.equal(report.build.dirty,false);lock=await acquireGpuLock({owner:'actual saved foot-phase confirmation',capture:true});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});const context=await browser.newContext({viewport:{width:1440,height:1000}});page=await context.newPage();page.on('pageerror',e=>report.errors.push(String(e)));reference=await startPinnedKitReference(context,{kitRoot:process.env.PLANET_COMPOSER_KIT,receiptPath:resolve(process.env.ATLAS_BUILD_ROOT,'vendor/creature-kit/PACKAGE.json')});
  const query=new URLSearchParams({seed:'LETHRA-001',g:'G001',system:world.bodyId.split('/planet/')[0],body:world.bodyId,date});await page.goto(new URL('?'+query,server.base).href);await page.waitForFunction(body=>window.__atlas?.ready&&window.__atlas.state.body?.id===body,world.bodyId,{timeout:120000});
@@ -24,4 +25,10 @@ try{
   assert.equal(actual.originalSourceDigest,expected.sourceBufferDigests.skin,'actual full source hash matches independent public Kit');assert.equal(actual.originalGraphDigest,expected.sourceBufferDigests.graph,'actual graph hash matches independent public Kit');for(const f of actual.feet){assert(f.minimumSoleGapM>=-.001,'actual sole penetration limit');if(f.stance&&process.env.PLANET_FOOT_REQUIRE_GATES==='1')assert(f.minimumSoleGapM<=.003,'actual planted sole gap limit');}report.phases.push({id,worldNs:actual.worldNs,tier:actual.tier,activity:actual.activity,poseDiagnostics:actual.pose.diagnostics,feet:actual.feet.map(f=>({label:f.label,stance:f.stance,minimumSoleGapM:f.minimumSoleGapM,contact:f.contact}))});await writeFile(out+'/'+id.split(':').at(-1)+'-phase-'+String(delta)+'.json',JSON.stringify(actual,null,2));}
  }
  await page.screenshot({path:out+'/normal.png'});assert.deepEqual(report.errors,[]);report.ok=true;
-}catch(e){report.failure=String(e.stack??e);throw e;}finally{await reference?.close();await browser?.close();await lock?.release();if(server?.child)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(e){operationFailed=true;report.ok=false;report.failure=formatFailure(e);throw e;}finally{
+ let finalizationFailed=false,finalizationError;
+ for(const finalize of [()=>reference?.close(),()=>browser?.close(),()=>lock?.release(),()=>server?.child?stopServer(server.child):undefined,()=>writeFile(out+'/report.json',JSON.stringify(report,null,2))]){
+  try{await finalize();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;if(!operationFailed)report.failure=formatFailure(error);}}
+ }
+ if(!operationFailed&&finalizationFailed)throw finalizationError;
+}

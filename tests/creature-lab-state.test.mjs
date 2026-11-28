@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_LAB_STATE, parseCreatureLabState, creatureLabUrl, creatureLabReplayInputError, creatureLabTemplateMismatch } from '../src/creature-lab-state.ts';
+import { DEFAULT_LAB_STATE, parseCreatureLabState, creatureLabUrl, creatureLabReplayInputError, creatureLabTemplateMismatch, canonicalizeCreatureLabSeed } from '../src/creature-lab-state.ts';
 import {faunaTemplateRevisionLocation} from '../src/fauna-template-revisions.ts';
 import {creatureLabComposerInputError, creatureLabInputNotices, creatureLabLightInputError, COMPOSER_HERD_SIZES} from '../src/creature-lab-state.ts';
 import {decodeComposerRecipe, encodeComposerRecipe, composerPreset, composerSpeciesEqual, COMPOSER_RECIPE_MAX_TEXT} from '../src/fauna-composer-recipe.ts';
 import {readFileSync} from 'node:fs';
+import {chromium} from 'playwright';
 
 test('primary Lab opens the canonical planet inspector while explicit legacy URLs remain intact',()=>{
   assert.equal(parseCreatureLabState('').mode,'skin');
@@ -32,6 +33,54 @@ test('malformed shared state is bounded before generation or posing', () => {
   assert.deepEqual(parseCreatureLabState(''), DEFAULT_LAB_STATE);
 });
 
+test('Creature Lab seed identity preserves complete Unicode scalars at its UTF-16 limit',()=>{
+  const astral='🪐';
+  assert.equal(canonicalizeCreatureLabSeed('a'.repeat(158)+astral,'fallback'),'a'.repeat(158)+astral,
+    'a valid surrogate pair ending at the 160-code-unit limit stays intact');
+  assert.equal(canonicalizeCreatureLabSeed('a'.repeat(159)+astral,'fallback'),'a'.repeat(159),
+    'truncation drops the whole pair instead of producing half an astral character');
+  assert.equal(canonicalizeCreatureLabSeed(` A\uD800B\uDC00C\u0000\t `,'fallback'),'ABC',
+    'unpaired surrogates and control characters cannot enter a generated seed');
+  const seed='fauna-'.repeat(25)+'🪐',state={...DEFAULT_LAB_STATE,seed};
+  assert.equal(new URL(creatureLabUrl('https://example.test/lab',state)).searchParams.get('seed'),seed);
+  assert.equal(parseCreatureLabState(new URL(creatureLabUrl('https://example.test/lab',state)).search).seed,seed,
+    'valid Unicode seed identity survives link export and replay');
+});
+
+test('Creature Lab reports duplicate seed identity while preserving its established first-value resolution',()=>{
+  const query='?mode=skin&seed=PRIMARY-SPECIMEN&seed=SECONDARY-SPECIMEN';
+  assert.equal(parseCreatureLabState(query).seed,'PRIMARY-SPECIMEN');
+  assert.ok(creatureLabInputNotices(query).includes(
+    'Seed identity: repeated seed parameter; using the first supplied value.'));
+  const unique='?mode=skin&seed=PRIMARY-SPECIMEN';
+  assert.equal(creatureLabInputNotices(unique).some(notice=>notice.startsWith('Seed identity:')),false,
+    'a normal single-seed link does not show a duplicate-seed warning');
+});
+
+test('Creature Lab discloses duplicate mode values and keeps the documented first choice',()=>{
+  const query='?mode=gallery&mode=composer';
+  assert.equal(parseCreatureLabState(query).mode,'gallery');
+  assert.ok(creatureLabInputNotices(query).includes(
+    'Lab mode: repeated mode parameter; using the first supplied value.'));
+  assert.equal(creatureLabInputNotices('?mode=gallery').some(notice=>notice.startsWith('Lab mode:')),false,
+    'a unique mode does not show an ambiguity warning');
+});
+
+test('planetary specimen links disclose repeated Biosphere generation and date inputs',()=>{
+  const query='?mode=skin&seed=APPLIED&profile=arid&profile=cold&species=species-a&species=species-b&date=-5&date=10';
+  const notices=creatureLabInputNotices(query);
+  assert.equal(parseCreatureLabState(query).profile,'arid');
+  assert.equal(parseCreatureLabState(query).species,'species-a');
+  assert.equal(parseCreatureLabState(query).date,-5);
+  assert.match(notices.join(' '),/Biosphere input: repeated profile, species, date parameters; using the first supplied value for each\./);
+  assert.ok(notices.some(notice=>notice.startsWith('Biosphere version:')),
+    'the same specimen link identifies that its generator version is implicit');
+  assert.equal(creatureLabInputNotices('?mode=skin&seed=APPLIED&profile=arid&species=species-a&date=-5')
+    .some(notice=>notice.startsWith('Biosphere input:')),false,'unique Biosphere inputs do not warn');
+  assert.equal(creatureLabInputNotices('?mode=composer&profile=arid&profile=cold&species=species-a&species=species-b&date=-5&date=10')
+    .some(notice=>notice.startsWith('Biosphere input:')),false,'Composer mode does not consume these Biosphere fields');
+});
+
 test('authored reference URLs retain six bounded morph controls and source selection', () => {
   const state = { ...DEFAULT_LAB_STATE, mode: 'skin', source: 'blender-reference', assetHash: 'a1'.repeat(32), pose: 'neutral', compare: true,
     bodyCondition: -.8, neckLength: .5, legLength: -1, muzzleLength: 1, earSize: .23, juvenile: .6 };
@@ -56,6 +105,26 @@ test('recipe and trait locks round-trip alongside authoritative manual values an
   const legacy = parseCreatureLabState('?source=blender-reference&bodyCondition=.44&juvenile=.3');
   assert.equal(legacy.templateRecipe, 'manual'); assert.equal(legacy.morphLocks, '');
   assert.equal(legacy.bodyCondition, .44); assert.equal(legacy.juvenile, .3);
+});
+
+test('Creature Lab navigation links meet the 44px touch target through tablet widths', async () => {
+  const html=readFileSync(new URL('../creature-lab.html',import.meta.url),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+  const css=readFileSync(new URL('../src/creature-lab.css',import.meta.url),'utf8');
+  const browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844}});
+    await page.setContent(html);
+    await page.addStyleTag({content:css});
+    for(const width of [320,390,520,521,560,561,680,768,850]){
+      await page.setViewportSize({width,height:844});
+      const result=await page.evaluate(()=>({documentWidth:document.documentElement.scrollWidth,viewportWidth:innerWidth,
+        links:[...document.querySelectorAll('.topbar>a,.topbar nav a,#archive-notice a')]
+          .filter(link=>link.getClientRects().length)
+          .map(link=>({href:link.getAttribute('href'),height:link.getBoundingClientRect().height}))}));
+      assert.ok(result.documentWidth<=result.viewportWidth,`document overflows horizontally at ${width}px`);
+      for(const link of result.links)assert.ok(link.height>=44,`${link.href} is ${link.height}px at ${width}px`);
+    }
+  }finally{await browser.close();}
 });
 
 test('version 2 replay pins GLB and sidecar bytes; legacy GLB-only pins remain explicit',()=>{
@@ -87,6 +156,82 @@ test('retained fauna resolver uses only registered local paths and complete revi
 
 const composerState = extra => ({...DEFAULT_LAB_STATE, mode: 'composer', recipe: encodeComposerRecipe(composerPreset('giraffe')), ...extra});
 const share = state => new URL(creatureLabUrl('https://example.test/creature-lab.html', state));
+
+test('Gallery, Anatomy and Ancestry links round-trip normalized scale on and off; toggling changes the URL', () => {
+  for (const mode of ['gallery', 'anatomy', 'ancestry']) {
+    const urls = [false, true].map(normalize => {
+      const state = {...DEFAULT_LAB_STATE, mode, normalize}, url = share(state);
+      assert.equal(url.searchParams.get('normalize'), normalize ? '1' : '0', mode);
+      assert.deepEqual(parseCreatureLabState(url.search), state);
+      return url.href;
+    });
+    assert.notEqual(urls[0], urls[1], `${mode}: scale toggle changes the URL`);
+  }
+});
+
+test('Skin, Arena and Composer ignore and omit normalized scale to preserve actual metres', () => {
+  for (const mode of ['skin', 'arena', 'composer']) {
+    for (const normalize of [false, true]) {
+      const url = share({...DEFAULT_LAB_STATE, mode, normalize});
+      assert.equal(url.searchParams.has('normalize'), false, mode);
+      assert.equal(parseCreatureLabState(url.search).normalize, false, mode);
+    }
+    assert.equal(parseCreatureLabState(`?mode=${mode}&normalize=1`).normalize, false, mode);
+  }
+});
+
+test('legacy links and malformed normalized scale values default to unchecked', () => {
+  assert.equal(DEFAULT_LAB_STATE.normalize, false);
+  assert.equal(parseCreatureLabState('').normalize, false);
+  assert.equal(parseCreatureLabState('?normalize=1').normalize, false);
+  assert.equal(parseCreatureLabState('?mode=typo&normalize=1').normalize, false);
+  for (const mode of ['gallery', 'anatomy', 'ancestry']) {
+    const legacy = parseCreatureLabState(`?mode=${mode}`);
+    assert.equal(legacy.normalize, false, mode);
+    for (const normalize of ['', 'true', 'false', 'yes', 'on', '-1', '2', '01', '1.0', ' 1', '1 ', 'NaN', 'Infinity']) {
+      const q = new URLSearchParams({mode, normalize});
+      assert.deepEqual(parseCreatureLabState(q), legacy, `${mode}: normalize=${JSON.stringify(normalize)}`);
+    }
+  }
+});
+
+test('Arena links round-trip gait, terrain and actor count; each option changes the URL', () => {
+  const state = {...DEFAULT_LAB_STATE, mode: 'arena', gait: 'run', terrain: 'steps', actorCount: 16};
+  const url = share(state);
+  assert.equal(url.searchParams.get('gait'), 'run');
+  assert.equal(url.searchParams.get('terrain'), 'steps');
+  assert.equal(url.searchParams.get('actorCount'), '16');
+  assert.deepEqual(parseCreatureLabState(url.search), state);
+  for (const [key, values] of Object.entries({gait: ['idle', 'walk', 'run'], terrain: ['flat', 'slope', 'steps'], actorCount: [1, 8, 16]})) {
+    const urls = values.map(value => {
+      const changed = {...state, [key]: value}, link = share(changed);
+      assert.deepEqual(parseCreatureLabState(link.search), changed);
+      return link.href;
+    });
+    assert.equal(new Set(urls).size, values.length, `${key}: every option has a distinct URL`);
+  }
+});
+
+test('non-Arena links omit all Arena settings, including nondefault values', () => {
+  for (const mode of ['gallery', 'anatomy', 'ancestry', 'skin', 'composer']) {
+    const url = share({...DEFAULT_LAB_STATE, mode, gait: 'run', terrain: 'steps', actorCount: 16});
+    for (const key of ['gait', 'terrain', 'actorCount']) assert.equal(url.searchParams.has(key), false, `${mode}: ${key}`);
+  }
+});
+
+test('legacy Arena links default to walk on flat terrain with one actor; malformed options use the same defaults', () => {
+  const legacy = parseCreatureLabState('?mode=arena');
+  assert.equal(legacy.gait, 'walk'); assert.equal(legacy.terrain, 'flat'); assert.equal(legacy.actorCount, 1);
+  const invalid = {
+    gait: ['', 'RUN', ' walk', 'walk ', 'fly', '1'],
+    terrain: ['', 'SLOPE', 'flat ', ' steps', 'rough', '1'],
+    actorCount: ['', '0', '-8', '2', '7.9', '8.1', '17', '999', '8.0', '16.0', '08', '1e0', '0x8', '+8', ' 8', '8 ', 'NaN', 'Infinity'],
+  };
+  for (const [key, values] of Object.entries(invalid)) for (const value of values) {
+    const q = new URLSearchParams({mode: 'arena', [key]: value});
+    assert.deepEqual(parseCreatureLabState(q), legacy, `${key}=${JSON.stringify(value)}`);
+  }
+});
 
 test('herd and light round-trip through composer links; light also through planet-skin links', () => {
   for (const herd of COMPOSER_HERD_SIZES) for (const light of ['studio', 'planet-noon', 'planet-evening']) {
@@ -358,4 +503,31 @@ test('option hint rendering never changes the encoded link', async () => {
     for (const hints of [true, false, true]) for (const key of COMPOSER_HINTED_KEYS) for (const v of composerHintedValues(key)) composerOptionText(r, key, v, hints);
     assert.equal(JSON.stringify(r), frozen, `${id}: the recipe is not mutated`); assert.equal(encodeComposerRecipe(r), before, `${id}: link byte-identical`);
   }
+});
+
+test('Creature Lab status and failure messages wrap at phone, tablet and desktop widths', async () => {
+  const html=readFileSync(new URL('../creature-lab.html',import.meta.url),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+  const css=readFileSync(new URL('../src/creature-lab.css',import.meta.url),'utf8');
+  const browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:320,height:844}});
+    await page.setContent(html);
+    await page.addStyleTag({content:css});
+    const diagnostic='WebGL renderer failure: https://local.invalid/RendererContextInitializationFailure/'.repeat(8);
+    for(const width of [320,390,520,768,850,851,1024]){
+      await page.setViewportSize({width,height:844});
+      const result=await page.evaluate(message=>{
+        const elements=[...document.querySelectorAll('.side-panel .notice,.side-panel [role="status"],.side-panel .subtle')];
+        for(const element of elements){element.hidden=false;element.textContent=message;}
+        return {documentWidth:document.documentElement.scrollWidth,viewportWidth:innerWidth,
+          feedback:elements.filter(element=>element.getClientRects().length).map(element=>({id:element.id||element.className,
+            clientWidth:element.clientWidth,scrollWidth:element.scrollWidth,wrap:getComputedStyle(element).overflowWrap}))};
+      },diagnostic);
+      assert.ok(result.documentWidth<=result.viewportWidth,`document overflows at ${width}px`);
+      for(const item of result.feedback){
+        assert.equal(item.wrap,'anywhere',`${item.id} should wrap long renderer diagnostics at ${width}px`);
+        assert.ok(item.scrollWidth<=item.clientWidth+1,`${item.id} horizontally overflows at ${width}px`);
+      }
+    }
+  }finally{await browser.close();}
 });

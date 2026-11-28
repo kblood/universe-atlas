@@ -16,24 +16,74 @@
         <label>Primary <select id="primary-biome"></select></label>
         <label>Ecotone <select id="blend-biome"></select></label>
         <button id="regenerate" class="primary">Regenerate</button>
+        <button id="discard-draft-settings" type="button" aria-describedby="draft-settings-notice" hidden disabled>Discard draft settings</button>
+        <small id="draft-settings-notice" class="draft-notice" role="status" aria-live="polite" hidden>Settings changed. Regenerate to apply them. Export and replay links use the displayed patch.</small>
       </div>
     </header>
     <aside class="side-panel">
       <div class="panel-heading"><span class="eyebrow">CONTROLLED TEST BED</span><h1 id="biome-title">Biome composition</h1><p id="biome-description"></p></div>
       <div class="metric-grid" id="summary-metrics"></div>
       <p class="subtle footprint-note">Footprints are projected recipe envelopes, not visible pixel coverage or measured ecological cover.</p>
-      <section><h2>Recipe counts</h2><div id="recipe-counts" class="recipe-list"></div></section>
+      <section aria-labelledby="patch-comparison-heading">
+        <h2 id="patch-comparison-heading">Applied patch comparison</h2>
+        <div class="comparison-actions">
+          <button id="pin-patch-reference" type="button" disabled>Pin applied patch</button>
+          <button id="replace-patch-reference" type="button" disabled>Replace reference</button>
+          <button id="clear-patch-reference" type="button" disabled>Clear reference</button>
+          <button id="use-reference-settings" type="button" aria-describedby="reference-settings-help reference-settings-status" disabled>Use reference settings</button>
+        </div>
+        <small id="reference-settings-help" class="subtle">Replaces the three draft fields: seed, primary biome and ecotone. Regenerate applies them.</small>
+        <small id="reference-settings-status" class="subtle" role="status" aria-live="polite" aria-atomic="true"></small>
+        <p class="subtle">Reference metrics stay in this tab until cleared or reloaded. Deltas are current minus reference for complete applied patches; the area delta is hectares and raw counts are not normalized. Draft settings, filters and camera do not affect them. Inspect current actions filter recipes placed in the current patch; Show vegetation still applies.</p>
+        <label><input id="changed-recipes-only" type="checkbox" aria-describedby="changed-recipes-help" disabled> Changed recipes only</label>
+        <small id="changed-recipes-help" class="subtle">Filters comparison recipe rows only. Summary metrics and comparison JSON include all recipes. The preference stays in this tab until reloaded.</small>
+        <label for="recipe-comparison-direction">Comparison count direction</label>
+        <select id="recipe-comparison-direction" aria-describedby="recipe-comparison-direction-help" disabled><option value="any" selected>Any</option><option value="higher">Higher</option><option value="lower">Lower</option></select>
+        <small id="recipe-comparison-direction-help" class="subtle">Filters accepted placement counts by current minus reference, treating missing recipe counts as zero, before ordering visible rows. Higher and Lower exclude equal counts; Changed recipes only matters in Any and retains its preference. Grass counts are patches. Summary totals and comparison JSON retain the full union. This tab-local direction survives pinning, replacing, clearing and regeneration, and resets on reload.</small>
+        <label for="recipe-comparison-order">Comparison recipe order</label>
+        <select id="recipe-comparison-order" aria-describedby="recipe-comparison-order-help" disabled><option value="id" selected>Recipe ID</option><option value="absolute-change">Largest absolute count change</option></select>
+        <small id="recipe-comparison-order-help" class="subtle">Orders visible recipe rows only, with missing counts treated as zero and Recipe ID ties. Ranks count differences, not ecological importance; grass values are patches. Summary counts and JSON ordering stay unchanged. This tab preference survives pinning, replacing, clearing and regeneration, and resets on reload.</small>
+        <div id="patch-comparison" class="patch-comparison" role="status" aria-live="polite" aria-atomic="true">Generate a complete patch to pin a reference.</div>
+        <button id="export-patch-comparison" class="wide" type="button" aria-describedby="comparison-export-help comparison-export-status" disabled>Export comparison JSON</button>
+        <small id="comparison-export-help" class="subtle">Exports both complete patch identities and unrounded current-minus-reference metrics. Distinct seeds, biomes and areas are retained without normalization. Both snapshots contain metrics only; neither includes placements. Download requested means the browser was asked to save a file.</small>
+        <small id="comparison-export-status" class="subtle" role="status" aria-live="polite" aria-atomic="true">Comparison export requires a pinned reference and a complete current patch.</small>
+      </section>
+      <label><input id="show-vegetation" type="checkbox" checked> Show vegetation</label>
+      <label>Inspect recipe <select id="inspect-recipe" aria-describedby="recipe-inspection-hint"><option value="">All recipes</option></select></label>
+      <p id="recipe-inspection-hint" class="subtle">Inspection filters existing instances only. Show vegetation still controls plants; counts and footprint estimates describe the complete patch.</p><small id="recipe-inspection-status" class="subtle" role="status" aria-live="polite">Showing all recipes.</small>
+      <small id="filter-inclusion-status" class="subtle" role="status" aria-live="polite">Filter inclusion unavailable. Generate a valid patch.</small>
+      <p class="subtle">Filter inclusion counts enabled placements in the applied patch, independent of the camera and WebGL preview. Grass placements are patches.</p>
+      <button id="fit-visible" class="wide" aria-describedby="fit-visible-status fit-replay-hint" disabled>Fit visible elements</button>
+      <small id="fit-visible-status" class="subtle" role="status" aria-live="polite">Generate a valid patch before fitting.</small>
+      <p id="fit-replay-hint" class="subtle">Fit frames the visible plants and rocks and temporarily disables distance fog for inspection. Named views restore normal fog. Replay links restore the selected named view; they do not restore a manually fitted camera.</p>
+      <section><h2>Recipe counts</h2><p class="subtle">Includes all recipes declared by the applied biomes. Zero means no accepted placements in this patch; only recipes with placements can be inspected.</p><div id="recipe-counts" class="recipe-list"></div></section>
       <section><h2>Habitat members</h2><p class="subtle">Planned fauna; none are rendered or included in organism counts.</p><div id="fauna-list" class="fauna-list"></div></section>
       <section class="digest"><span>PATCH DIGEST</span><code id="patch-digest"></code></section>
-      <button id="export-json" class="wide">Export patch JSON</button>
+      <button id="export-json" class="wide" type="button" aria-describedby="json-export-help json-export-status">Export patch JSON</button>
+      <small id="json-export-help" class="subtle">Exports the applied complete patch; unapplied settings and visible recipe filters do not change it. Download requested means the browser was asked to save a file. After a failed regeneration, status identifies any earlier download and reports that the current patch is unavailable.</small>
+      <small id="json-export-status" class="subtle" role="status" aria-live="polite" aria-atomic="true">JSON export feedback appears here; a valid applied patch is required.</small>
+      <label for="import-json">Import and verify a patch JSON file <input id="import-json" type="file" accept="application/json,.json" aria-describedby="json-import-help json-import-status"></label>
+      <small id="json-import-help" class="subtle">The current generator version, full patch data and digest are checked before the file’s settings are applied. Imports regenerate this 128 × 128 m lab patch; they do not load arbitrary placements.</small>
+      <small id="json-import-status" class="subtle" role="status" aria-live="polite" aria-atomic="true">Choose a patch JSON exported by this lab.</small>
+      <button id="save-preview" class="wide" aria-describedby="preview-export-help preview-export-status" disabled>Save preview PNG</button>
+      <small id="preview-export-help" class="subtle">Save the current canvas, including camera, recipe filter and inspection fog. Controls and diagnostics are excluded.</small>
+      <small id="preview-export-status" class="subtle" role="status" aria-live="polite"></small>
+      <button id="copy-replay-link" class="wide">Copy replay link</button>
+      <small id="replay-version-notice" class="subtle" role="status" aria-live="polite" hidden></small>
+      <small id="replay-sync-status" class="subtle" role="status" aria-live="polite" hidden></small>
+      <div id="replay-link-fallback" class="replay-fallback" hidden>
+        <label for="replay-link-url">Replay URL</label>
+        <textarea id="replay-link-url" rows="3" readonly wrap="soft" inputmode="url" spellcheck="false" aria-describedby="replay-link-help"></textarea>
+        <small id="replay-link-help" class="subtle">Select and copy this URL to replay the displayed patch.</small>
+      </div>
     </aside>
     <section class="caption">
       <span class="eyebrow">128 × 128 METRES · FLAT REFERENCE TERRAIN</span>
       <h2 id="caption-name">Woodland test plot</h2>
       <p>Controlled composition lab, not a completed planetary environment. Ground colour marks the deterministic biome transition.</p>
-      <div class="view-actions"><button id="ground-view">Ground inspection</button><button id="overhead-view">Overhead</button></div>
+      <div class="view-actions"><button id="ground-view" aria-pressed="true">Ground inspection</button><button id="overhead-view" aria-pressed="false">Overhead</button><button id="oblique-view" aria-pressed="false">Oblique</button></div>
     </section>
-    <footer><span id="status">Ready</span><span><b>Orbit</b> drag · <b>Pan</b> right drag · <b>Zoom</b> wheel/pinch · scale grid: 10 m</span></footer>
+    <footer><span id="status" role="status">Ready</span><span id="renderer-status" role="status" aria-live="polite"></span><span id="biome-camera-help"><b>Orbit</b> drag · <b>Pan</b> right drag · <b>Zoom</b> wheel/pinch · Focus preview: arrows pan, Ctrl/Shift/Meta + arrows orbit, PageUp / PageDown zoom · scale grid: 10 m</span></footer>
     <script type="module" src="/src/biome-lab.ts"></script>
   </body>
 </html>

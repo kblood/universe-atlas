@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type {RenderProfile} from './render-profile.ts';
-import { cloudCoverAt, type CloudParams } from './planet-clouds.ts';
+import { cloudCoverAt, validateCloudParams, type CloudParams } from './planet-clouds.ts';
 import { hash64, noise } from './catalog.ts';
 
 /** Presentation version: catalogue and cloudCoverAt identities are unchanged. */
@@ -9,12 +9,12 @@ export const CLOUD_TARGET_BUDGET_BYTES=160*1024*1024;
 export function supportedCloudSceneSamples(colour:readonly number[],depth:readonly number[],maxSamples:number){
   return [...new Set(colour)].filter(n=>Number.isInteger(n)&&n>0&&depth.includes(n)&&n<=maxSamples).sort((a,b)=>b-a);
 }
-export function cloudTargetBytesPerPixel(samples:number,resolution:number){return 12+12*samples+8*resolution*resolution;}
-export function cloudSceneSampleChoice(requested:number,supported:readonly number[],nativePixels:number,resolution:number,budgetBytes:number,immersive=false){
-  const scaleFor=(samples:number)=>Math.min(1,Math.sqrt(Math.max(1,budgetBytes-2*1024*1024)/(cloudTargetBytesPerPixel(samples,resolution)*Math.max(1,nativePixels))));
+export function cloudTargetBytesPerPixel(samples:number,resolution:number,sceneCaptureScale=1){return (12+12*samples)*sceneCaptureScale**2+8*resolution**2;}
+export function cloudSceneSampleChoice(requested:number,supported:readonly number[],nativePixels:number,resolution:number,budgetBytes:number,immersive=false,sceneCaptureScale=1){
+  const scaleFor=(samples:number)=>Math.min(1,Math.sqrt(Math.max(1,budgetBytes-2*1024*1024)/(cloudTargetBytesPerPixel(samples,resolution,sceneCaptureScale)*Math.max(1,nativePixels))));
   const baseScale=scaleFor(0),candidates=supported.filter(n=>n<=requested).sort((a,b)=>b-a);
   const samples=immersive?0:candidates.find(n=>scaleFor(n)>=baseScale)??0;
-  const limit=requested===0?'disabled':immersive?'xr':!candidates.length?'format':samples!==candidates[0]?'budget':'none';
+  const limit=requested===0?'disabled':immersive?'xr':!candidates.length?'format':samples!==candidates[0]?'budget':samples<requested?'format':'none';
   return {samples,scale:scaleFor(samples),limit};
 }
 const WEATHER_WIDTH=128, WEATHER_HEIGHT=64;
@@ -31,6 +31,7 @@ export function cloudTransmittance(extinctionPerM: number, distanceM: number) {
   return Math.exp(-Math.max(0, extinctionPerM) * Math.max(0, distanceM));
 }
 export function cloudLayerHeights(params: CloudParams) {
+  validateCloudParams(params);
   const scale = params.gasGiant ? 7 : Math.min(1, Math.max(.12, params.radiusM / 2e6));
   return { baseM: 800 * scale, lowTopM: 4200 * scale, highBaseM: 6500 * scale, topM: 8500 * scale };
 }
@@ -354,23 +355,27 @@ export class VolumetricClouds {
     const weatherSeed=Number(hash64(seed+'/'+address+'/regional-weather')&0xffffffffn);
     this.material.uniforms.frontOffset.value.set((weatherSeed&255)/17,((weatherSeed>>>8)&255)/19,((weatherSeed>>>16)&255)/23);
     const weatherPhase=Number((weatherDate%period+period)%period)/Number(period)*Math.PI*2;
-    for(let y=0;y<WEATHER_HEIGHT;y++)for(let x=0;x<WEATHER_WIDTH;x++){
-      const theta=(x+.5)/WEATHER_WIDTH*Math.PI*2,phi=(y+.5)/WEATHER_HEIGHT*Math.PI;
-      const d:[number,number,number]=[-Math.cos(theta)*Math.sin(phi),Math.cos(phi),Math.sin(theta)*Math.sin(phi)];
-      const sample=cloudCoverAt(seed,address,this.params,d,weatherDate);
-      const rotated=[Math.cos(weatherPhase)*d[0]-Math.sin(weatherPhase)*d[2],d[1],Math.sin(weatherPhase)*d[0]+Math.cos(weatherPhase)*d[2]];
-      const fronts=noise(rotated[0]*5+11,rotated[1]*5+31,rotated[2]*5+17,weatherSeed);
-      // Retain the dated availability/climate field; temperate decks use regional
-      // fronts rather than the original gas-giant-like latitude bands alone.
-      const cover=this.params.gasGiant?sample.coverage:Math.max(0,Math.min(1,(fronts*.72+sample.coverage*.28-.18)*1.6))*(sample.coverage>0?1:0);
-      const i=(y*WEATHER_WIDTH+x)*4;data[i]=data[i+1]=data[i+2]=Math.round(cover*255);data[i+3]=255;
+    const weatherCos=Math.cos(weatherPhase),weatherSin=Math.sin(weatherPhase);
+    for(let y=0;y<WEATHER_HEIGHT;y++){
+      const phi=(y+.5)/WEATHER_HEIGHT*Math.PI,sinPhi=Math.sin(phi),cosPhi=Math.cos(phi);
+      for(let x=0;x<WEATHER_WIDTH;x++){
+        const theta=(x+.5)/WEATHER_WIDTH*Math.PI*2;
+        const d:[number,number,number]=[-Math.cos(theta)*sinPhi,cosPhi,Math.sin(theta)*sinPhi];
+        const sample=cloudCoverAt(seed,address,this.params,d,weatherDate);
+        const rotated=[weatherCos*d[0]-weatherSin*d[2],d[1],weatherSin*d[0]+weatherCos*d[2]];
+        const fronts=noise(rotated[0]*5+11,rotated[1]*5+31,rotated[2]*5+17,weatherSeed);
+        // Retain the dated availability/climate field; temperate decks use regional
+        // fronts rather than the original gas-giant-like latitude bands alone.
+        const cover=this.params.gasGiant?sample.coverage:Math.max(0,Math.min(1,(fronts*.72+sample.coverage*.28-.18)*1.6))*(sample.coverage>0?1:0);
+        const i=(y*WEATHER_WIDTH+x)*4;data[i]=data[i+1]=data[i+2]=Math.round(cover*255);data[i+3]=255;
+      }
     }
     this.weather.needsUpdate=true;
   }
   render(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,profile?:RenderProfile) {
     if(this.disposed)return false;
     const xr=renderer.xr.enabled,presenting=renderer.xr.isPresenting;
-    const oldTarget=renderer.getRenderTarget(),oldAuto=renderer.autoClear;
+    const oldTarget=renderer.getRenderTarget(),oldCubeFace=renderer.getActiveCubeFace(),oldMipmapLevel=renderer.getActiveMipmapLevel(),oldAuto=renderer.autoClear;
     const oldInfoAuto=renderer.info.autoReset;
     const oldViewport=renderer.getViewport(new THREE.Vector4()),oldScissor=renderer.getScissor(new THREE.Vector4()),oldScissorTest=renderer.getScissorTest();
     if(presenting&&renderer.xr.cameraAutoUpdate)renderer.xr.updateCamera(camera);
@@ -394,7 +399,7 @@ export class VolumetricClouds {
     }
     // Resolved colour/depth (12), multisample renderbuffers (12 per sample),
     // and the cloud integration target. This remains an allocation estimate.
-    const aa=cloudSceneSampleChoice(this.sceneSamples,this.supportedSceneSamples,nativePixels,quality.resolution,this.targetBudgetBytes,presenting);
+    const aa=cloudSceneSampleChoice(this.sceneSamples,this.supportedSceneSamples,nativePixels,quality.resolution,this.targetBudgetBytes,presenting,sceneScale);
     this.effectiveSceneSamples=aa.samples;this.sceneResolutionScale=aa.scale;this.sampleLimit=aa.limit;
     this.group.updateWorldMatrix(true,false);this.inverseGroup.copy(this.group.matrixWorld).invert();
     const worldScale=this.group.getWorldScale(new THREE.Vector3()).x;
@@ -433,12 +438,12 @@ export class VolumetricClouds {
         renderer.setRenderTarget(cloudTarget);
         if(profile)profile.pass('cloudIntegration',()=>renderer.render(this.scene,view));else renderer.render(this.scene,view);
       }
-      renderer.xr.enabled=xr;renderer.setRenderTarget(oldTarget);
+      renderer.xr.enabled=xr;renderer.setRenderTarget(oldTarget,oldCubeFace,oldMipmapLevel);
       renderer.setViewport(oldViewport);renderer.setScissor(oldScissor);renderer.setScissorTest(oldScissorTest);
       if(profile)profile.pass('cloudResolve',()=>renderer.render(this.resolveScene,camera));else renderer.render(this.resolveScene,camera);
     }finally{
       views.forEach((view,i)=>{view.matrixWorldAutoUpdate=viewAutoUpdates[i];});
-      renderer.xr.enabled=xr;renderer.autoClear=oldAuto;renderer.info.autoReset=oldInfoAuto;renderer.setRenderTarget(oldTarget);
+      renderer.xr.enabled=xr;renderer.autoClear=oldAuto;renderer.info.autoReset=oldInfoAuto;renderer.setRenderTarget(oldTarget,oldCubeFace,oldMipmapLevel);
       renderer.setViewport(oldViewport);renderer.setScissor(oldScissor);renderer.setScissorTest(oldScissorTest);
     }
     return true;

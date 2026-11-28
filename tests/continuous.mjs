@@ -9,7 +9,9 @@ const b = await chromium.launch({
   headless: true,
   args: browserArgs,
 });
-const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
+let p, operationFailed = false;
+try {
+p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
 const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
 p.on("console", (m) => {
@@ -17,7 +19,6 @@ p.on("console", (m) => {
 });
 const ready = () =>
   p.waitForFunction(() => window.__atlas?.ready, undefined, { timeout: 60000 });
-try {
   await p.goto(base + "?seed=LETHRA-001&g=G001");
   await p.waitForFunction(
     () => window.__atlas?.ready && window.__atlas.state.level === "galaxy",
@@ -157,8 +158,9 @@ try {
   await writeFile(out + "/report.json", JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
 } catch (e) {
-  await p.screenshot({ path: out + "/failure.png" });
+  operationFailed = true;
+  if (p) { try { await p.screenshot({ path: out + "/failure.png" }); } catch {} }
   throw e;
 } finally {
-  await b.close();
+  try { await b.close(); } catch (e) { if (!operationFailed) throw e; }
 }

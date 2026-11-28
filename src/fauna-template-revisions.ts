@@ -8,9 +8,10 @@ const digest = (value: string) => /^[a-f0-9]{64}$/i.test(value);
 export function faunaTemplateRevisionLocation(key: FaunaTemplateAssetKey, pins: {assetHash: string; sidecarHash: string}) {
   if (!Object.hasOwn(FAUNA_TEMPLATE_ASSETS, key)) throw new Error('Unknown authored fauna asset');
   const asset = FAUNA_TEMPLATE_ASSETS[key];
-  for (const hash of [pins.assetHash, pins.sidecarHash]) if (hash && !digest(hash)) throw new Error('Invalid fauna revision hash');
-  if (pins.sidecarHash && !pins.assetHash) throw new Error('A sidecar revision requires its GLB revision');
-  const retained = Boolean(pins.assetHash && pins.sidecarHash);
-  const relativeRoot = asset.root + (retained ? `revisions/${pins.assetHash.toLowerCase()}/${pins.sidecarHash.toLowerCase()}/` : '');
+  const {assetHash,sidecarHash}=pins;
+  for (const hash of [assetHash, sidecarHash]) if (hash && !digest(hash)) throw new Error('Invalid fauna revision hash');
+  if (sidecarHash && !assetHash) throw new Error('A sidecar revision requires its GLB revision');
+  const retained = Boolean(assetHash && sidecarHash);
+  const relativeRoot = asset.root + (retained ? `revisions/${assetHash.toLowerCase()}/${sidecarHash.toLowerCase()}/` : '');
   return { ...asset, retained, relativeRoot, runtimePath: relativeRoot + asset.runtime, sidecarPath: relativeRoot + asset.sidecar };
 }

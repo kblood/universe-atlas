@@ -27,8 +27,8 @@ export function buildFaunaPlanetCrispData(source:QuadrupedBodyData,geometry:Quad
   for(let v=0;v<n;v++){
     if((v&31)===0)check();
     // Supplements retain their exact existing vertex colour in every layer.
-    const colour=[geometry.colors[v*3]!/255,geometry.colors[v*3+1]!/255,geometry.colors[v*3+2]!/255];
-    c0.set(colour,v*3);c1.set(colour,v*3);c2.set(colour,v*3);
+    const colourOffset=v*3;
+    for(let lane=0;lane<3;lane++){const colour=geometry.colors[colourOffset+lane]!/255;c0[colourOffset+lane]=colour;c1[colourOffset+lane]=colour;c2[colourOffset+lane]=colour;}
     if(v>=geometry.bodyVertexCount)continue;
     const info=oracle.sampleInto(geometry.positions[v*3]!,geometry.positions[v*3+1]!,geometry.positions[v*3+2]!,geometry.normals[v*3+1]!,layers,context),coat=info.coat;
     if(coat)sample.set([context.x,context.y,context.z,context.dorsal],v*4);

@@ -31,7 +31,11 @@ export type WaterLevelKey = {dateNs:bigint; levelM:number};
  * it and to the last key after it, linear between keys. */
 export function waterLossAt(keys: readonly WaterKey[], date:bigint): number {
   if (!keys.length) return 0;
-  for(let i=1;i<keys.length;i++) if(keys[i].dateNs<=keys[i-1].dateNs) throw new Error('Water keys must be strictly ordered');
+  for(let i=0;i<keys.length;i++) {
+    const key=keys[i]!;
+    if(!Number.isFinite(key.lossFraction)||key.lossFraction<0||key.lossFraction>1)throw new Error('Water loss fractions must be finite and within [0,1]');
+    if(i>0&&key.dateNs<=keys[i-1]!.dateNs)throw new Error('Water keys must be strictly ordered');
+  }
   if(date<=keys[0].dateNs) return keys[0].lossFraction;
   for(let i=1;i<keys.length;i++) if(date<keys[i].dateNs) {
     const a=keys[i-1],b=keys[i];

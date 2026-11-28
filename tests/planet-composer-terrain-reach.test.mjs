@@ -48,3 +48,14 @@ test('unreachable horizontal terrain contacts stay explicitly infeasible; unused
  const {graph}=buildPlanetComposerSource(fixture.cases[0].definition),environment={ground:()=>0,contact:l=>({position:[l.rest[0]+100,0,l.rest[2]],stance:true})},original=poseComposer(graph,'idle',.3,{environment}),fit=poseComposer(graph,'idle',.3,{environment:{...environment,supportHeight:'reachable-1'}});
  assert.equal(original.diagnostics.supportHeight,undefined);assert.equal(fit.diagnostics.supportHeight.feasible,false);assert.equal(fit.diagnostics.supportHeight.delta,0);assert.deepEqual(fit.positions,original.positions);assert.deepEqual(fit.contacts,original.contacts);assert.ok(fit.diagnostics.maxReachError>1);
 });
+
+test('planetary Composer rejects non-finite revolution and invalid gait clocks',()=>{
+ const data=fixture.cases[0],{graph}=buildPlanetComposerSource(data.definition),clock=data.clock[0],ground=groundFor(data.ground);
+ assert.throws(()=>posePlanetComposer(graph,data.member,{...clock.activity,revolutionS:Infinity},ground,clock.rigSeconds),/Invalid planetary Composer revolution/,
+  'an infinite revolution must not silently turn a moving animal into a stationary pose');
+ assert.throws(()=>posePlanetComposer(graph,data.member,{...clock.activity,revolutionS:0},ground,clock.rigSeconds),/Invalid planetary Composer revolution/);
+ assert.throws(()=>posePlanetComposer(graph,{...data.member,gaitPeriodS:Infinity},clock.activity,ground,clock.rigSeconds),/Invalid planetary Composer path/,
+  'the gait transition duration must remain finite');
+ assert.throws(()=>posePlanetComposer(graph,{...data.member,gaitPeriodS:0},clock.activity,ground,clock.rigSeconds),/Invalid planetary Composer path/);
+ assert.throws(()=>posePlanetComposer(graph,data.member,{...clock.activity,stateS:-0.01},ground,clock.rigSeconds),/Invalid planetary Composer path/);
+});

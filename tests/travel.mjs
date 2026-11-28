@@ -9,14 +9,15 @@ const browser = await chromium.launch({
   headless: true,
   args: browserArgs,
 });
-const p = await browser.newPage({ viewport: { width: 1440, height: 1000 } }),
-  errors = [];
+let p, operationFailed = false;
+try {
+p = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
 p.on("console", (m) => {
   if (m.type() === "error") errors.push(m.text());
 });
 const wait = async (fn) => p.waitForFunction(fn, undefined, { timeout: 90000 });
-try {
   await p.goto(base + "?seed=LETHRA-001");
   await wait(() => window.__atlas?.ready);
   await p.locator('[data-select="G001"]').click();
@@ -149,15 +150,18 @@ try {
   await writeFile(out + "/report.json", JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
 } catch (e) {
-  await p.screenshot({ path: out + "/failure.png" });
-  console.log(
+  operationFailed = true;
+  if (p) {
+  try { await p.screenshot({ path: out + "/failure.png" }); } catch {}
+  try { console.log(
     await p.evaluate(() => ({
       state: window.__atlas.state,
       travel: window.__atlas.travel,
       status: document.querySelector("#status")?.textContent,
     })),
-  );
+  ); } catch {}
+  }
   throw e;
 } finally {
-  await browser.close();
+  try { await browser.close(); } catch (e) { if (!operationFailed) throw e; }
 }

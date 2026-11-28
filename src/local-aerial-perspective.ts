@@ -33,6 +33,7 @@ export function attachLocalAerial(mesh:THREE.Mesh,planet:THREE.Object3D,radiusM:
   const material=mesh.material;
   if(attachedMaterials.has(material))throw new Error('Local aerial material is already attached');
   attachedMaterials.add(material);
+  const hit=surfaceHit?{local:surfaceHit.local,view:surfaceHit.view}:undefined;
   const uniforms={
     atlasAirObjectToPlanet:{value:new THREE.Matrix4()},atlasAirRadius:{value:radiusM},
     atlasAirMetresPerViewUnit:{value:1},atlasAirEyeHeight:eyeHeight??{value:0},atlasAirSun:sun,
@@ -59,13 +60,13 @@ export function attachLocalAerial(mesh:THREE.Mesh,planet:THREE.Object3D,radiusM:
       uniform vec3 atlasAirSun;varying vec3 atlasAirPlanetPosition,atlasAirViewPosition;
       ${localAerialGLSL}\n`+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      vec3 atlasSurfacePlanet=${surfaceHit?`(atlasAirObjectToPlanet*vec4(${surfaceHit.local},1.0)).xyz`:'atlasAirPlanetPosition'};
-      outgoingLight=atlasApplyLocalAir(outgoingLight,length(${surfaceHit?.view??'atlasAirViewPosition'})*atlasAirMetresPerViewUnit,
+      vec3 atlasSurfacePlanet=${hit?`(atlasAirObjectToPlanet*vec4(${hit.local},1.0)).xyz`:'atlasAirPlanetPosition'};
+      outgoingLight=atlasApplyLocalAir(outgoingLight,length(${hit?.view??'atlasAirViewPosition'})*atlasAirMetresPerViewUnit,
         atlasAirEyeHeight,(length(atlasSurfacePlanet)-1.0)*atlasAirRadius,
         dot(normalize(atlasSurfacePlanet),atlasAirSun),atlasAirEnabled);
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey=()=>inheritedKey()+'/'+LOCAL_AERIAL_VERSION+'/'+(surfaceHit?`${surfaceHit.local}/${surfaceHit.view}`:'mesh');
+  material.customProgramCacheKey=()=>inheritedKey()+'/'+LOCAL_AERIAL_VERSION+'/'+(hit?`${hit.local}/${hit.view}`:'mesh');
   material.userData.localAerialVersion=LOCAL_AERIAL_VERSION;material.needsUpdate=true;
   const inversePlanet=new THREE.Matrix4(),eye=new THREE.Vector3(),scale=new THREE.Vector3();
   const before=mesh.onBeforeRender;
@@ -73,8 +74,7 @@ export function attachLocalAerial(mesh:THREE.Mesh,planet:THREE.Object3D,radiusM:
     before.call(mesh,renderer,scene,camera,geometry,mat,group);
     inversePlanet.copy(planet.matrixWorld).invert();
     uniforms.atlasAirObjectToPlanet.value.multiplyMatrices(inversePlanet,frame.matrixWorld);
-    eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inversePlanet);
-    if(!eyeHeight)uniforms.atlasAirEyeHeight.value=(eye.length()-1)*radiusM;
+    if(!eyeHeight){eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inversePlanet);uniforms.atlasAirEyeHeight.value=(eye.length()-1)*radiusM;}
     scale.setFromMatrixScale(planet.matrixWorld);
     uniforms.atlasAirMetresPerViewUnit.value=radiusM/Math.max(1e-20,Math.abs(scale.x));
   };

@@ -48,8 +48,9 @@ else{
   try{
     await withGpuLock({owner:'fauna-template-browse-browser',timeoutMs:60000,retryMs:2000,staleMs:Infinity},async()=>{
       const browser=await chromium.launch({headless:true,args:browserArgs});
-      const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+      let page,operationFailed=false;
       try{
+        page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
         page.on('pageerror',error=>errors.push(error.message));
         page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
         const base=new URL('.',process.env.ATLAS_URL||'http://127.0.0.1:5193/');
@@ -76,13 +77,23 @@ else{
           }
           console.log(JSON.stringify({completedPhenotype:phenotype.name,captures:report.cases.length,planned:plan.screenshots}));
         }
-        report.teardown=await page.evaluate(()=>window.browseScene.dispose());assert.deepEqual(errors,[]);report.ok=true;
-      }finally{await page.evaluate(()=>window.browseScene?.dispose()).catch(()=>{});await browser.close();}
+        report.teardown=await page.evaluate(()=>window.browseScene.dispose());assert.deepEqual(errors,[]);
+      }catch(error){
+        operationFailed=true;throw error;
+      }finally{
+        if(page){try{await page.evaluate(()=>window.browseScene?.dispose());}catch{/* Fixture cleanup remains best effort. */}}
+        try{await browser.close();}catch(error){if(!operationFailed)throw error;}
+      }
     });
+    report.ok=true;
   }catch(error){report.error=error.stack??String(error);process.exitCode=1;}
   finally{
-    report.sourceHashesAfter=await sourceHashes();report.sourcePreserved=JSON.stringify(before)===JSON.stringify(report.sourceHashesAfter);
-    if(!report.sourcePreserved){report.ok=false;report.error=(report.error??'')+'\nCandidate source files changed during review';process.exitCode=1;}
+    try{
+      report.sourceHashesAfter=await sourceHashes();report.sourcePreserved=JSON.stringify(before)===JSON.stringify(report.sourceHashesAfter);
+      if(!report.sourcePreserved){report.ok=false;report.error=(report.error??'')+'\nCandidate source files changed during review';process.exitCode=1;}
+    }catch(error){
+      report.ok=false;report.error=(report.error??'')+'\nCandidate source provenance inspection failed: '+(error.stack??String(error));process.exitCode=1;
+    }
     await writeFile(join(output,'report.json'),JSON.stringify(report,null,2)+'\n');
   }
   console.log(JSON.stringify({ok:report.ok,sourcePreserved:report.sourcePreserved,expectedHash,expectedSidecarHash,captures:report.cases.length,output,error:report.error}));

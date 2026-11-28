@@ -12,7 +12,7 @@ export function triangleRasters(jobs, n, stepM) {
     const w = new Worker(new URL(import.meta.url), {workerData: {triangleSpectrum: true, jobs, n, stepM}});
     w.once('message', m => resolve(m));
     w.once('error', reject);
-    w.once('exit', code => {if (code) reject(new Error('spectrum-triangle-worker exited ' + code));});
+    w.once('exit', code => {reject(new Error('spectrum-triangle-worker exited ' + code));});
   });
 }
 

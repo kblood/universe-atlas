@@ -9,7 +9,7 @@ const out=process.env.ATLAS_RESULTS;await mkdir(out,{recursive:true});
 const fixture=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8'));
 const world=fixture.worlds.find(w=>w.bodyId.includes('C-715,')),pose=world.views.find(v=>v.clearance===30);
 const report={ok:false,errors:[],runs:[],scope:'Same frozen high-quality Anitar30 build; initial date/pose identical. Natural moving clocks; profile timers add overhead. Worker flags sampled without allocating diagnostics each frame.'};
-let server,lock,browser;
+let server,lock,browser,hasPrimaryFailure=false;
 try{
  server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=server.build;
  lock=await acquireGpuLock({owner:'Anitar LOD attribution and upload comparison',capture:true,retryMs:30000});
@@ -30,4 +30,13 @@ try{
   await reset();run.pixelState=await snapshot();await page.locator('canvas').first().screenshot({path:out+'/'+mode+'.png'});await page.close();
  }
  assert.deepEqual(report.errors,[]);report.ok=true;
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){hasPrimaryFailure=true;report.ok=false;throw error;
+}finally{
+ let hasFinalizationFailure=false,firstFinalizationFailure;
+ const finalize=async operation=>{try{await operation();}catch(error){report.ok=false;if(!hasFinalizationFailure){hasFinalizationFailure=true;firstFinalizationFailure=error;}}};
+ await finalize(()=>browser?.close());
+ await finalize(()=>lock?.release());
+ await finalize(()=>server?stopServer(server.child):undefined);
+ await finalize(()=>writeFile(out+'/report.json',JSON.stringify(report,null,2)));
+ if(!hasPrimaryFailure&&hasFinalizationFailure)throw firstFinalizationFailure;
+}

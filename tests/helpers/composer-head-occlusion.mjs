@@ -16,7 +16,7 @@ export const FACE = ['head', 'eyes', 'mouth'];
 function boneMatrices(graph, pose) {
   return graph.bones.map((b, i) => {
     const rest = new THREE.Matrix4().compose(new THREE.Vector3(...b.restPosition), new THREE.Quaternion(...b.restQuaternion), new THREE.Vector3(1, 1, 1));
-    const cur = new THREE.Matrix4().compose(new THREE.Vector3().fromArray(pose.positions, i * 3), new THREE.Quaternion().fromArray(pose.quaternions, i * 4), new THREE.Vector3(1, 1, 1));
+    const cur = new THREE.Matrix4().compose(new THREE.Vector3().fromArray(pose.positions, i * 3), new THREE.Quaternion().fromArray(pose.quaternions, i * 4), new THREE.Vector3(1, pose.radialScale[i], pose.radialScale[i] * pose.chordScale[i]));
     return cur.multiply(rest.invert());
   });
 }
@@ -39,6 +39,7 @@ const partSet = (skin, names) => skin.parts.filter(p => p.triangles && names.inc
 
 /** Fraction of the face's vertices hidden by limbs or wings, per review camera, for one built creature and pose. */
 export function composerHeadOcclusion(graph, skin, motion = 'neutral', t = 0, {stride = 3} = {}) {
+  if (!Number.isSafeInteger(stride) || stride < 1) throw new RangeError('stride must be a positive safe integer');
   const pose = poseComposer(graph, motion, t), P = posedPositions(skin, boneMatrices(graph, pose));
   const hi = graph.chains.head, hq = new THREE.Quaternion().fromArray(pose.quaternions, hi * 4);
   const up = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(hq);

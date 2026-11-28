@@ -17,7 +17,7 @@ const LIST_PATH = /^(["']?)((?:tests|scripts)\/[^\s"']+\.test\.mjs)\1$/, ANY_PAT
  * path appears anywhere outside the list (e.g. after `&&`, where node --test never sees it). */
 export function testArgumentList(script) {
   const tokens = script.trim().split(/\s+/), at = tokens.indexOf('--test');
-  if (at < 1 || tokens.indexOf('--test', at + 1) >= 0 || !/^node(\.exe)?$/i.test(tokens[at - 1].split(/[\/]/).pop())) return null;
+  if (at < 1 || tokens.indexOf('--test', at + 1) >= 0 || !/^node(\.exe)?$/i.test(tokens[at - 1].split(/[\\/]/).pop())) return null;
   let i = at + 1;
   while (i < tokens.length && tokens[i].startsWith('--') && !LIST_PATH.test(tokens[i])) i++;
   const first = i;

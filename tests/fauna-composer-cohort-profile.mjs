@@ -55,6 +55,7 @@ async function settle(list,label){
  }
  const result=snapshot(label);result.peakOwnedBytes=peak;console.log(JSON.stringify({phase:label,active:result.renderer.active,pending:result.renderer.pending,upgrades:result.renderer.upgradesPending,ownedBytes:result.renderer.ownedBytes}));return result;
 }
+let operationFailed=false;
 try{
  const phases=[await settle(candidates,'captured actual distances')];
  if(process.env.COMPOSER_PROFILE_MIXED==='1'){
@@ -63,4 +64,5 @@ try{
  }
  await writeFile(output+'/report.json',JSON.stringify({note:'CPU requirements probe; no GPU timing or measured heap. maxBytes may deliberately exceed the production80MiB to expose required capacity.',
   input,sha256:createHash('sha256').update(raw).digest('hex'),sourceBuild:fixture.sourceBuild,kitCommit:fixture.kitCommit,count:candidates.length,settings,rows,phases},null,2));
-}finally{renderer.dispose();}
+}catch(error){operationFailed=true;throw error;}
+finally{try{renderer.dispose();}catch(error){if(!operationFailed)throw error;}}

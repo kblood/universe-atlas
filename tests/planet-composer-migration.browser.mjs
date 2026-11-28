@@ -19,7 +19,9 @@ const policy=requirePlanetComposerPins(JSON.parse(await readFile(resolve(process
 const collector=await import(pathToFileURL(resolve(process.env.PLANET_COMPOSER_COLLECTOR)).href);
 for(const name of ['enterOrdinaryHabitat','collect','independentKitSource','replaySeeks','moveObserver','sessionTransition','disposeAndRevisit'])assert.equal(typeof collector[name],'function','missing actual collector method: '+name);
 const fixtures=JSON.parse(await readFile(new URL('./fixtures/planet-composer-migration-scenarios.json',import.meta.url),'utf8'));
-const requestedWorlds=new Set((process.env.PLANET_COMPOSER_WORLD_INDICES??fixtures.worlds.map(x=>x.index).join(',')).split(',').map(Number)),worlds=fixtures.worlds.filter(x=>requestedWorlds.has(x.index));assert(worlds.length>0,'requested preserved world fixture exists');
+const requestedWorlds=new Set((process.env.PLANET_COMPOSER_WORLD_INDICES??fixtures.worlds.map(x=>x.index).join(',')).split(',').map(Number));
+for(const index of requestedWorlds)assert(fixtures.worlds.some(x=>x.index===index),'PLANET_COMPOSER_WORLD_INDICES: invalid fixture index '+index);
+const worlds=fixtures.worlds.filter(x=>requestedWorlds.has(x.index));assert(worlds.length>0,'requested preserved world fixture exists');
 const out=resolve(process.env.ATLAS_RESULTS||'C:/LLM/IWSDK/Assets/_assetctl/planet-composer-migration-20261011/independent-runtime');await mkdir(out,{recursive:true});
 const require=createRequire('C:/LLM/IWSDK/universe-atlas/package.json'),{chromium}=require('playwright');
 const report={scope:'functional/source/ground/ownership/owned-resource gates only; no timing or physical headset claim',class:'HARD+CONTRACT',policy,checks:[],worlds:[],errors:[],ok:false};let server,lock,browser,page;

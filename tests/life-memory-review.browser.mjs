@@ -4,10 +4,12 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {startDistPreview,stopServer} from './helpers/free-port.mjs';
 import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav.ts';
+const candidateTypedBytes=Number(process.env.CANDIDATE_TYPED_BYTES||0);
+if(!Number.isSafeInteger(candidateTypedBytes)||candidateTypedBytes<0)throw new Error('CANDIDATE_TYPED_BYTES must be a nonnegative safe integer.');
 const out=process.env.ATLAS_RESULTS||'test-results/life-memory-review';await mkdir(out,{recursive:true});
 const fixtures=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8'));
 const bundle=await build({entryPoints:['tests/helpers/life-memory-review.mjs'],bundle:true,format:'iife',globalName:'LifeMemoryReview',write:false});
-const report={poseFixtureBuild:fixtures.sourceBuild,runs:[]};let browser,lock,server;
+const report={poseFixtureBuild:fixtures.sourceBuild,runs:[]};let browser,lock,server,workFailed=false;
 try{
   server=await startDistPreview({dist:process.env.ATLAS_DIST||'dist'});report.sampledAppBuild=server.build;
   lock=await acquireGpuLock({owner:'aggregate life memory review',capture:true,retryMs:30000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
@@ -36,7 +38,17 @@ try{
       return {...memory,runtime:{forestResourceState:forest.resourceState??'allocated',forestAllocatedBytes:forest.allocatedBytes,
         forestMeshCount:forestMeshes.size,forestWorker:!!p.forest.worker,canopyWorker:!!p.forest.fullCanopy?.worker,
         trees:forest.visible,treeSamples:p.forest.detailedSamples(),faunaTrace:a.faunaTrace(ids),flora:d.floraSubmittedCount}};
-    },Number(process.env.CANDIDATE_TYPED_BYTES||0));
-    await context.close();await writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify({world:run.world,cpu:run.memory.lifeRetainedCpuBytes,gpu:run.memory.lifeGpuEstimateBytes}));
+    },candidateTypedBytes);
+    await context.close();
+    if(run.errors.length)throw new Error(`Life memory review captured page errors for world ${run.world} at ${run.date}: ${run.errors.join('; ')}`);
+    await writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify({world:run.world,cpu:run.memory.lifeRetainedCpuBytes,gpu:run.memory.lifeGpuEstimateBytes}));
   }
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){workFailed=true;throw error;}finally{
+  let cleanupFailed=false,cleanupError;
+  const attempt=async cleanup=>{try{await cleanup();}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}};
+  await attempt(()=>browser?.close());
+  await attempt(()=>lock?.release());
+  await attempt(()=>server&&stopServer(server.child));
+  await attempt(()=>writeFile(out+'/report.json',JSON.stringify(report,null,2)));
+  if(cleanupFailed&&!workFailed)throw cleanupError;
+}

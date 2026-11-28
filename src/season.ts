@@ -303,9 +303,10 @@ function buildBasis(body: Body, sys: StarSystem, opts?: SeasonBasisOptions): Sea
     const d1 = 1 + c1 * c1, d2 = 1 + c2 * c2;
     t1Re[b] = amp * (f1Re[b] + f1Im[b] * c1) / d1; t1Im[b] = amp * (f1Im[b] - f1Re[b] * c1) / d1;
     t2Re[b] = amp * (f2Re[b] + f2Im[b] * c2) / d2; t2Im[b] = amp * (f2Im[b] - f2Re[b] * c2) / d2;
+    const t1ReB=t1Re[b]!,t1ImB=t1Im[b]!,t2ReB=t2Re[b]!,t2ImB=t2Im[b]!;
     let tmx = -Infinity, tmn = Infinity;
     for (let k = 0; k < N; k++) {
-      const v = 2 * (t1Re[b] * cosT1[k] - t1Im[b] * sinT1[k] + t2Re[b] * cosT2[k] - t2Im[b] * sinT2[k]);
+      const v = 2 * (t1ReB * cosT1[k] - t1ImB * sinT1[k] + t2ReB * cosT2[k] - t2ImB * sinT2[k]);
       if (v > tmx) tmx = v;
       if (v < tmn) tmn = v;
     }

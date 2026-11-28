@@ -116,6 +116,13 @@ function digest(l,reverse=false){
   for(let j=0;j<4096;j++){const i=reverse?4095-j:j;values[i]=l.sample(fib(i,4096));}
   return createHash('sha256').update(JSON.stringify(values)).digest('hex');
 }
+test('HARD: the layout cache isolates seed identity and reuses the exact same-seed layout',()=>{
+  const alternateBody={...body,seed:`${body.seed}/cache-identity`};
+  const alternate=orogenLayout(alternateBody);
+  assert.notStrictEqual(alternate,layout,'changing only the seed cannot reuse another seed\'s cached layout');
+  assert.strictEqual(orogenLayout({...alternateBody}),alternate,'an equivalent same-seed body reuses its cached layout');
+  assert.strictEqual(orogenLayout({...body}),layout,'the alternate seed does not replace the original seed\'s cache entry');
+});
 test('HARD: forward, reverse and child-process sample digests agree',()=>{
   const forward=digest(layout);console.log('DIGEST '+forward);assert.equal(digest(layout,true),forward);
   // Literal pin (orogen-layout-2: cost plan T2's foot-point solve; ledger in docs/mountain-layout-v1.md,
@@ -136,9 +143,15 @@ function auditArithmetic(source){
   assert.doesNotMatch(source,/\bMath\s*\[|\*\*/);
   for(const match of source.matchAll(/\bMath\s*\.\s*(\w+)/g))assert.ok(allowed.has(match[1]),`Math.${match[1]} is not allowed`);
   assert.doesNotMatch(source.replace(/\bMath\s*\.\s*(?:sqrt|floor|abs|min|max|imul)\b/g,''),/\bMath\b/);
-  // Number's sole permitted use is the hash's explicit bigint-to-number
-  // conversion in continentalA0; no numeric globals enter the value path.
-  const rest=source.replace("Number(hash64(body.seed+'/macro-v1') & 0xffffffffn)",'HASH_CODE');
+  // The value path's only Number conversion is the hash in continentalA0.
+  // Also permit exactly one safe-integer guard in the measurement-only solver setter.
+  const measurementSetterStart=source.indexOf('export function setFootPointStepsForMeasurement');
+  const measurementSetterEnd=source.indexOf('\n}',measurementSetterStart);
+  const measurementSetter=source.slice(measurementSetterStart,measurementSetterEnd);
+  const safeIntegerGuard='Number.isSafeInteger(n)';
+  assert.ok(measurementSetter.includes(safeIntegerGuard),'safe-integer validation stays in the measurement-only setter');
+  assert.equal(source.split(safeIntegerGuard).length-1,1,'the measurement setter is the only safe-integer validation site');
+  const rest=source.replace("Number(hash64(body.seed+'/macro-v1') & 0xffffffffn)",'HASH_CODE').replace(safeIntegerGuard,'SAFE_INTEGER_VALIDATION');
   assert.doesNotMatch(rest,/\b(?:Number|BigInt|parseFloat|parseInt|isFinite|isNaN)\b|\.\s*(?:toFixed|toPrecision|toExponential)\b/);
 }
 test('HARD: arithmetic-only layout and no terrain/climate/colour/LOD import',()=>{

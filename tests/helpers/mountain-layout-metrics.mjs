@@ -7,6 +7,7 @@ import {noise} from '../../src/catalog.ts';
 export const LAYOUT_THRESHOLDS=Object.freeze({shareMin:.05,shareMax:.15,aspectMin:4,coherenceMin:.45,largeArea:.01});
 const grids=new Map();
 export function equirectGrid(w=1024,h=512){
+  if(!Number.isSafeInteger(w)||w<=0||!Number.isSafeInteger(h)||h<=0)throw new RangeError('equirectGrid width and height must be positive safe integers');
   const key=`${w}/${h}`;if(grids.has(key))return grids.get(key);
   const xyz=new Float64Array(w*h*3),weights=new Float64Array(h);
   for(let y=0;y<h;y++){
@@ -54,9 +55,11 @@ export function layoutMap(sample,a0,{w=1024,h=512,baseline}={}){
 }
 
 // Same gradients, 20-cell windows and ten-cell stride as the primary harness.
+// win is a positive safe-integer raster-cell count for the half-window and stride (default 10).
 // Every positive centre participates. Undefined zero-trace coherence is
 // reported separately and conservatively contributes zero to the strict p50.
 export function strictCoherence({h,n,step},win=10){
+  if(!Number.isSafeInteger(win)||win<1)throw new RangeError('win must be a positive safe-integer raster-cell count');
   const gx=new Float64Array(n*n),gy=new Float64Array(n*n),windows=[];
   let zeroTraceCount=0;
   for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++){

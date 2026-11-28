@@ -1,5 +1,6 @@
 // M1 massif-band rejection grid measurement (mountains cost plan T1, docs/mountains-opus-decisions-2026-10-05.md Q2).
 //   node scripts/mountain-layout-grid.mjs [outFile] [mainRoot]
+// Main accepts zero to two nonblank positional paths only; prefix flag-looking paths with ./.
 // Correctness (identity, conservativeness, area) is HARD in tests/mountain-layout-grid.test.mjs; this script
 // reports cost:
 //  1. build: cold grid build per body (4 water worlds + the 60-body M1 corpus), each in a FRESH child process
@@ -35,13 +36,19 @@ if(child>=0){
   process.stdout.write(JSON.stringify({name:b.name,type:b.type,radiusM:Math.round(b.radiusM),belts:l.belts.length,faceCells:g.faceCells,all:g.all,nodes:g.nodes,flaggedCells:bandGridFlaggedCells(g),buildMs:+ms.toFixed(2)}));
   process.exit(0);
 }
-const args=process.argv.slice(2).filter(a=>!a.startsWith('--'));
+const args=process.argv.slice(2);
+if(args.length>2||args.some(arg=>!arg.trim()||arg.startsWith('-')))throw new Error('usage: mountain-layout-grid.mjs [outFile] [mainRoot] (nonblank positional paths only; prefix flag-looking paths with ./)');
 const [out='test-results/mountains/layout-grid.json',mainRoot='C:/LLM/IWSDK/universe-atlas']=args;
 const self=fileURLToPath(import.meta.url),cwd=fileURLToPath(new URL('..',import.meta.url));
-const build=bodies().map((_,i)=>{
-  const r=spawnSync(process.execPath,[self,'--child',String(i)],{cwd,encoding:'utf8'});
-  if(r.status!==0)throw new Error(r.stderr);
-  return JSON.parse(r.stdout);
+const CHILD_BUILD_TIMEOUT_MS=60_000,CHILD_DIAGNOSTIC_LIMIT=2000;
+const excerpt=value=>{const s=String(value??'');return s.length>CHILD_DIAGNOSTIC_LIMIT?s.slice(0,CHILD_DIAGNOSTIC_LIMIT)+' [truncated]':s;};
+const build=bodies().map((b,i)=>{
+  const r=spawnSync(process.execPath,[self,'--child',String(i)],{cwd,encoding:'utf8',timeout:CHILD_BUILD_TIMEOUT_MS});
+  const context=`Grid build child index=${i} body id=${JSON.stringify(b.id)} name=${JSON.stringify(b.name)} status=${r.status} signal=${r.signal}`;
+  const diagnostics=`stderr=${JSON.stringify(excerpt(r.stderr))} stdout=${JSON.stringify(excerpt(r.stdout))}`;
+  if(r.error||r.status!==0)throw new Error(`${context}: child failed; ${diagnostics}`,r.error?{cause:r.error}:undefined);
+  try{return JSON.parse(r.stdout);}
+  catch(cause){throw new Error(`${context}: invalid child JSON; ${diagnostics}`,{cause});}
 });
 const M=await import(pathToFileURL(`${mainRoot}/src/terrain.ts`).href);
 const median=a=>[...a].sort((x,y)=>x-y)[a.length>>1];

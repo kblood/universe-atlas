@@ -65,7 +65,14 @@ class Signature{
     if(v===null||v===undefined){this.push(-1.5e300);return;}
     if(typeof v!=='object'){this.fail(`uniform ${typeof v}`);return;}
     const o=v as Record<string,unknown>&{isTexture?:boolean;isVector2?:boolean;isVector3?:boolean;isVector4?:boolean;isColor?:boolean;isQuaternion?:boolean;isMatrix3?:boolean;isMatrix4?:boolean;elements?:ArrayLike<number>};
-    if(o.isTexture){const t=v as THREE.Texture;this.push(t.id);this.push(t.version);return;}
+    if(o.isTexture){
+      const t=v as THREE.Texture;this.push(t.id);this.push(t.version);this.push(t.matrixAutoUpdate?1:0);
+      // Three refreshes automatic matrices when rendering; record their inputs
+      // so a later updateMatrix() does not cause another miss for the same UVs.
+      if(t.matrixAutoUpdate){this.value(t.offset);this.value(t.repeat);this.push(t.rotation);this.value(t.center);}
+      else this.pushArray(t.matrix.elements);
+      return;
+    }
     if(o.isVector2){const x=v as THREE.Vector2;this.push(x.x);this.push(x.y);return;}
     if(o.isVector3){const x=v as THREE.Vector3;this.push(x.x);this.push(x.y);this.push(x.z);return;}
     if(o.isVector4||o.isQuaternion){const x=v as THREE.Vector4;this.push(x.x);this.push(x.y);this.push(x.z);this.push(x.w);return;}
@@ -109,6 +116,7 @@ export class ShadowMapCache{
    * signature becomes the reference for later frames. */
   canSkip(lights:readonly THREE.Light[],scene:THREE.Object3D,camera:THREE.Camera,type:THREE.ShadowMapType):boolean{
     const s=this.current;s.reset();this.casters=0;this.camera=camera;this.casterStarts.length=0;this.casterObjects.length=0;
+    if(type===THREE.VSMShadowMap)s.fail('VSM receiver and blur inputs unsupported');
     s.push(type);s.push(lights.length);s.push(camera.layers.mask);
     for(const light of lights){
       const shadow=(light as THREE.DirectionalLight).shadow as THREE.LightShadow|undefined;
@@ -168,8 +176,8 @@ export class ShadowMapCache{
       }
       s.push(geometry.groups.length);for(const g of geometry.groups){s.push(g.start);s.push(g.count);s.push(g.materialIndex??0);}
       if(o.isInstancedMesh){const m=object as THREE.InstancedMesh;s.push(m.count);s.push(identity(m.instanceMatrix));s.push(contentGeneration(m.instanceMatrix,m.count*16));}
-      if(o.isSkinnedMesh){const m=object as THREE.SkinnedMesh;s.push(m.skeleton.bones.length);s.pushArray(m.skeleton.boneMatrices??[]);s.pushArray(m.bindMatrix.elements);}
-      if(o.morphTargetInfluences)s.pushArray(o.morphTargetInfluences);
+      if(o.isSkinnedMesh){const m=object as THREE.SkinnedMesh;s.push(m.skeleton.bones.length);s.pushArray(m.skeleton.boneMatrices??[]);s.pushArray(m.bindMatrix.elements);s.pushArray(m.bindMatrixInverse.elements);}
+      if(o.morphTargetInfluences){s.push(geometry.morphTargetsRelative?1:0);s.pushArray(o.morphTargetInfluences);}
       const materials=Array.isArray(o.material)?o.material:[o.material];
       for(const material of materials)this.material(object,material);
     }
@@ -194,5 +202,5 @@ export class ShadowMapCache{
       else for(const name in uniforms)s.value(uniforms[name]?.value);
     }
   }
-  diagnostics(){return {enabled:this.enabled,...this.stats};}
+  diagnostics(){return {enabled:this.enabled,...this.stats,lastChange:this.stats.lastChange?{...this.stats.lastChange}:null};}
 }

@@ -42,14 +42,17 @@ export function loadTriangleCarving() {
   const js = stripTypeScriptTypes(triangleSource()) + '\n// instance ' + (instances++);
   return import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 }
+function sourceText(source) {
+  return typeof source === 'string' ? source : source instanceof ArrayBuffer ? Buffer.from(source).toString('utf8') : ArrayBuffer.isView(source) ? Buffer.from(source.buffer, source.byteOffset, source.byteLength).toString('utf8') : String(source);
+}
 export async function load(url, context, nextLoad) {
   const result = await nextLoad(url, context);
   if (!/\/src\/mountain-carving\.ts$/.test(url)) return result;
-  return {...result, source: triangleSource(String(result.source))};
+  return {...result, source: triangleSource(sourceText(result.source))};
 }
 /** Synchronous variant for module.registerHooks (in-thread hooks; Node >= 22.15). */
 export function loadSync(url, context, nextLoad) {
   const result = nextLoad(url, context);
   if (!/\/src\/mountain-carving\.ts$/.test(url)) return result;
-  return {...result, source: triangleSource(String(result.source))};
+  return {...result, source: triangleSource(sourceText(result.source))};
 }

@@ -36,9 +36,12 @@ function mipFilter(filter:number|undefined){return filter===THREE.NearestMipmapN
 function pixelBytes(texture:TextureLike){
   // Forest family maps are RGBA8 glTF PNGs. Recognize the common compact
   // formats too so shared helpers remain correct for diagnostic fixtures.
+  if(texture.type===THREE.UnsignedShort4444Type||texture.type===THREE.UnsignedShort5551Type)return 2;
   const channelCount=texture.format===THREE.AlphaFormat||texture.format===THREE.RedFormat||texture.format===THREE.RedIntegerFormat?1:
-    texture.format===THREE.RGFormat||texture.format===THREE.RGIntegerFormat?2:texture.format===THREE.RGBFormat?3:4;
-  const bytesPerChannel=texture.type===THREE.FloatType?4:texture.type===THREE.HalfFloatType?2:1;
+    texture.format===THREE.RGFormat||texture.format===THREE.RGIntegerFormat?2:
+    texture.format===THREE.RGBFormat||texture.format===THREE.RGBIntegerFormat?3:4;
+  const bytesPerChannel=texture.type===THREE.FloatType||texture.type===THREE.IntType||texture.type===THREE.UnsignedIntType?4:
+    texture.type===THREE.HalfFloatType||texture.type===THREE.ShortType||texture.type===THREE.UnsignedShortType?2:1;
   return channelCount*bytesPerChannel;
 }
 function gpuTextureEstimate(texture:TextureLike){

@@ -31,7 +31,10 @@ import { scaleFactorAt } from './cosmology.ts';
 // properPosition output changes, so per §1.2 rule 4 ("a query's result must
 // change if and only if its own version ... changes") this module's own
 // version must bump alongside the fix.
-export const GALAXY_HISTORY_VERSION = 'atlas-galaxy-history-2';
+// atlas-galaxy-history-3 (was -2): peculiar motion integrates absolute cosmic
+// time up to peculiarFreezeNs, as specified by contract §4.2, rather than
+// elapsed time since birth. Active and redirected positions therefore change.
+export const GALAXY_HISTORY_VERSION = 'atlas-galaxy-history-3';
 
 const KM_PER_MPC = 3.0856775814913673e19;
 const MERGE_GROUP_SIZE = 8; // matches catalog.ts's `group = floor(i / 8)` clustering
@@ -127,6 +130,7 @@ function galaxyMerge(seed: string, address: GalaxyAddress): { mergeNs: Ns | null
 }
 
 export function galaxyLifecycle(seed: string, address: GalaxyAddress): GalaxyLifecycle {
+  address={...address,clusterCell:[...address.clusterCell],groupCell:[...address.groupCell]};
   const birthNs = galaxyBirthNs(seed, address);
   const quenchGate = rng(galaxyKey(seed, address, 'quench-gate'))();
   const quenchNs = quenchGate < 0.35
@@ -149,8 +153,7 @@ export function galaxyLifecycle(seed: string, address: GalaxyAddress): GalaxyLif
 }
 
 function peculiarOffsetAt(lifecycle: GalaxyLifecycle, t: Ns): V3 {
-  const elapsed = t > lifecycle.birthNs ? t - lifecycle.birthNs : 0n;
-  const clamped = elapsed < lifecycle.peculiarFreezeNs ? elapsed : lifecycle.peculiarFreezeNs;
+  const clamped = t < lifecycle.peculiarFreezeNs ? t : lifecycle.peculiarFreezeNs;
   const seconds = Number(clamped) / 1e9;
   return lifecycle.peculiarVelocityKmS.map(v => v * seconds / KM_PER_MPC) as V3;
 }

@@ -7,6 +7,20 @@ import {registeredTests, changedFiles, baseRef, importGraph, selectTests, packag
 import {classify, validateKnown} from './known-failures.mjs';
 export {classify, validateKnown};
 
+/** Concise opt-in view for very dirty worktrees; default affected output remains exhaustive. */
+export function formatAffectedDryRun({base, changed, selected, outside, pkg}) {
+  const lines = [`Affected-test selection vs ${base}:`, `Changed paths: ${changed.length}`];
+  if (pkg) lines.push(`package.json: ${pkg.full ? 'FULL suite' : 'no forced full run'} (${pkg.reason})`);
+  lines.push(`Selected tests: ${selected.length}`);
+  for (const item of selected.slice(0, 8))
+    lines.push(`  ${item.unregistered ? 'UNREGISTERED ' : ''}${item.file}: ${item.reason}`);
+  if (selected.length > 8) lines.push(`  … ${selected.length - 8} more selected tests`);
+  lines.push(`Outside import graph: ${outside.length} (review manually; use the full dry-run output for every path)`);
+  for (const file of outside.slice(0, 8)) lines.push(`  ${file}`);
+  if (outside.length > 8) lines.push(`  … ${outside.length - 8} more paths`);
+  return lines.join('\n');
+}
+
 // Every CPU-heavy run takes the test slot (audit F8, docs/handoff-2026-10-06/test-time-audit.md): test:pkg, test:affected
 // and test:fast used to run without it at <= 40 files and could overlap a timing run. One slot level only: a caller that
 // already holds the slot passes {slot: false} (test:perf does).
@@ -53,7 +67,11 @@ async function fullLegacy() {
   } finally { rmSync(dir, {recursive: true, force: true}); }
 }
 async function quietCPU() {
-  const threshold = Number(process.env.ATLAS_TEST_CPU_MAX || 25), deadline = Date.now() + Number(process.env.ATLAS_TEST_CPU_WAIT_MS || 180000);
+  const thresholdRaw = process.env.ATLAS_TEST_CPU_MAX, waitRaw = process.env.ATLAS_TEST_CPU_WAIT_MS;
+  const threshold = Number(thresholdRaw || 25), waitMs = Number(waitRaw || 180000);
+  if ((thresholdRaw && !thresholdRaw.trim()) || !Number.isFinite(threshold) || threshold <= 0 || threshold > 100) throw new Error('ATLAS_TEST_CPU_MAX must be finite and greater than 0 through 100');
+  if ((waitRaw && !waitRaw.trim()) || !Number.isFinite(waitMs) || waitMs <= 0) throw new Error('ATLAS_TEST_CPU_WAIT_MS must be finite and greater than 0');
+  const deadline = Date.now() + waitMs;
   let consecutive = 0;
   let useOSCounters = process.platform !== 'win32';
   async function cpuCounters() {
@@ -101,15 +119,20 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve('tests/helpers/test-
     if (!args.length || args.some(f => !/\.test\.mjs$/.test(f) || !existsSync(f))) throw new Error('test:pkg requires existing .test.mjs paths');
     code = await runTests(args, {runClass: 'pkg'});
   } else if (mode === 'affected') {
+    const dryRun = args.includes('--dry-run'), summary = args.includes('--summary');
+    if (summary && !dryRun) throw new Error('--summary requires --dry-run');
     if (baseIndex >= 0 && !args[baseIndex + 1]) throw new Error('--base needs a ref');
     const base = baseRef(baseIndex < 0 ? undefined : args[baseIndex + 1]), changed = changedFiles(base);
     const pkg = changed.includes('package.json') ? packageJsonChangeSince(base) : undefined;
-    if (pkg) console.log(`package.json: ${pkg.full ? 'FULL suite' : 'no forced full run'} (${pkg.reason})`);
     const {selected, outside} = selectTests(changed, registeredTests(), importGraph(), {pkg});
-    console.log(`Changed vs ${base}:\n${changed.join('\n')}`);
-    for (const s of selected) console.log(`${s.unregistered ? 'UNREGISTERED ' : ''}${s.file}: ${s.reason}`);
-    console.log(`Outside graph (review manually):\n${outside.join('\n')}\n${changed.length} changed; ${selected.length} selected`);
-    code = args.includes('--dry-run') ? 0 : await runTests(selected.map(s => s.file), {runClass: 'affected'});
+    if (summary) console.log(formatAffectedDryRun({base, changed, selected, outside, pkg}));
+    else {
+      if (pkg) console.log(`package.json: ${pkg.full ? 'FULL suite' : 'no forced full run'} (${pkg.reason})`);
+      console.log(`Changed vs ${base}:\n${changed.join('\n')}`);
+      for (const s of selected) console.log(`${s.unregistered ? 'UNREGISTERED ' : ''}${s.file}: ${s.reason}`);
+      console.log(`Outside graph (review manually):\n${outside.join('\n')}\n${changed.length} changed; ${selected.length} selected`);
+    }
+    code = dryRun ? 0 : await runTests(selected.map(s => s.file), {runClass: 'affected'});
   } else if (mode === 'fast') {
     // Formerly `test:smoke` (renamed 2026-10-07; `test:smoke` is now the tier-0 terrain smoke, mode 'tier').
     const all = registeredTests(), files = JSON.parse(readFileSync('tests/smoke.json')).files.map(f => f.file);

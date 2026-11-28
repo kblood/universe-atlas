@@ -84,6 +84,7 @@ function tallyAllometry(tally:AllometryTally,dimensions:ForestTreeDimensions){
  * each); 81 views per family complete in 27 frames per family. Families are
  * baked one after another. */
 export const FOREST_FAR_ATLAS_VIEWS_PER_FRAME=3;
+const FOREST_SELECTION_TIMEOUT_MS=30_000;
 export interface PlanetForestOptions {
   /** Candidate only: exact cross-family bark resources shared within this forest. */
   shareBarkTextures?:boolean;
@@ -195,6 +196,7 @@ export class PlanetForest {
   private worldDate=0n;
   private worker:Worker|null=null;
   private selecting=false;
+  private selectionTimer:ReturnType<typeof setTimeout>|undefined;
   private selectionRequest=0;
   private selectionDirection:V3|null=null;
   private workerRestarts=0;
@@ -494,6 +496,9 @@ export class PlanetForest {
       resident.bx=resident.px+x*lift;resident.by=resident.py+y*lift;resident.bz=resident.pz+z*lift;resident.br=sphere.radiusM/r;
     }
   }
+  private clearSelectionTimer(){
+    if(this.selectionTimer!==undefined){clearTimeout(this.selectionTimer);this.selectionTimer=undefined;}
+  }
   private startWorker(){
     try{
       const worker=new Worker(new URL('./planet-population-worker.ts',import.meta.url),{type:'module'});this.worker=worker;
@@ -501,6 +506,7 @@ export class PlanetForest {
         if(this.worker!==worker||!this.selecting)return;
         if(!data||!Number.isSafeInteger(data.requestId)){this.failWorker(worker);return;}
         if(data.requestId===this.selectionRequest){
+          this.clearSelectionTimer();
           const started=performance.now();let cells:PopulationCell[];
           try{
             if(!this.selectionDirection||!Number.isFinite(data.selectionMs)||data.selectionMs<0||
@@ -512,7 +518,9 @@ export class PlanetForest {
           // cannot move it, and duplicate completed replies are ignored.
           // Application errors must surface as main-thread bugs, not use up
           // a worker restart or be silently converted into a fallback.
-          this.selectionCacheStats=data.cache??null;this.applySelection(this.selectionDirection!,cells,data.selectionMs);
+          this.selectionCacheStats=data.cache??null;
+          try{this.applySelection(this.selectionDirection!,cells,data.selectionMs);}
+          finally{if(this.worker===worker&&this.selectionRequest===data.requestId){this.selecting=false;this.selectionDirection=null;}}
         }
       };
       worker.onerror=event=>{event.preventDefault();this.failWorker(worker);};
@@ -521,6 +529,7 @@ export class PlanetForest {
   }
   private failWorker(worker:Worker){
     if(this.worker!==worker)return;
+    this.clearSelectionTimer();
     worker.terminate();this.worker=null;this.selectionCacheStats=null;this.selectionTransfer=null;this.selectionDirection=null;this.selecting=false;this.workerFailures++;this.selectionRequest++;
     if(this.workerRestarts<1){this.workerRestarts++;this.startWorker();}
   }
@@ -723,7 +732,11 @@ export class PlanetForest {
     if(ground.distanceTo(this.center)*r>40&&!this.selecting){
       if(this.worker){
         const worker=this.worker;this.selecting=true;this.selectionDirection=[...groundDirection];
-        try{worker.postMessage({requestId:++this.selectionRequest,seed:this.body.seed,direction:groundDirection,radiusM:r});}
+        const requestId=++this.selectionRequest;
+        try{
+          this.selectionTimer=setTimeout(()=>{if(!this.disposed&&this.worker===worker&&this.selectionRequest===requestId&&this.selecting)this.failWorker(worker);},FOREST_SELECTION_TIMEOUT_MS);
+          worker.postMessage({requestId,seed:this.body.seed,direction:groundDirection,radiusM:r});
+        }
         catch{this.failWorker(worker);}
       }else{
       const started=performance.now();
@@ -1057,5 +1070,5 @@ export class PlanetForest {
   backlog(){return {forestPending:this.queue.length,forestSelectionPending:this.selecting,forestVisible:this.visibleTrees,forestNear:this.nearTrees,
     forestFarTrees:!this.group.visible?0:(this.canopy?.visible?this.canopy.count:0)+(this.fullCanopy?.group.visible?this.fullCanopy.diagnostics().trees:0),forestOriginVersion:this.originVersion,
     forestMatrixWrites:this.matrixWrites,forestColorWrites:this.colorWrites,forestCoverageWrites:this.coverageWrites,forestSelectionApplyMs:this.selectionApplyMs,forestUpdateMs:this.updateMs};}
-  dispose(){if(this.disposed)return;this.disposed=true;this.viewCameras=[];this.assets.dispose();this.worker?.terminate();this.worker=null;this.fullCanopy?.dispose();this.fullCanopy=null;for(const mesh of this.legacyMeshes){mesh.geometry.dispose();(mesh.material as THREE.Material).dispose();mesh.customDepthMaterial?.dispose();}this.cache.clear();this.group.removeFromParent();}
+  dispose(){if(this.disposed)return;this.disposed=true;this.clearSelectionTimer();this.selecting=false;this.selectionDirection=null;this.viewCameras=[];this.assets.dispose();this.worker?.terminate();this.worker=null;this.fullCanopy?.dispose();this.fullCanopy=null;for(const mesh of this.legacyMeshes){mesh.geometry.dispose();(mesh.material as THREE.Material).dispose();mesh.customDepthMaterial?.dispose();}this.cache.clear();this.group.removeFromParent();}
 }

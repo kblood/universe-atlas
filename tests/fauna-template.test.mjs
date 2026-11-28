@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {createFaunaTemplate,loadFaunaTemplate,faunaTemplateInfluences,validateFaunaTemplateSidecar,FAUNA_TEMPLATE_CONTROLS} from '../src/fauna-template.ts';
+import {createFaunaTemplate,loadFaunaTemplate,faunaTemplateInfluences,validateFaunaTemplateSidecar,FAUNA_TEMPLATE_CONTROLS,FAUNA_TEMPLATE_GLB_MAX_BYTES,FAUNA_TEMPLATE_SIDECAR_MAX_BYTES} from '../src/fauna-template.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createHash} from 'node:crypto';
 
@@ -57,6 +57,49 @@ test('loader hashes exact sidecar bytes independently of unchanged GLB bytes',as
   assert.equal(second.sourceHash,first.sourceHash);assert.notEqual(second.sidecarHash,first.sidecarHash);assert.deepEqual(second.sidecar,first.sidecar);assert.equal(requests.length,2);
   first.dispose();second.dispose();sidecarText='invalid JSON';await assert.rejects(()=>loadFaunaTemplate('https://example.test/fauna/deer-doe.glb','https://example.test/fauna/fauna-template.json'));assert.equal(parsed,2);
   const local=createFaunaTemplate(f.root,f.sidecar);assert.equal(local.sourceHash,null);assert.equal(local.sidecarHash,null,'Fixtures do not invent downloaded metadata hashes');local.dispose();
+});
+
+test('loader rejects duplicate decoded sidecar keys before requesting the GLB',async t=>{
+  const f=fixture(),sidecarText=JSON.stringify(f.sidecar).replace('"id":"test-doe"','"id":"wrong","\\u0069d":"test-doe"'),requests=[];
+  let parsed=false;
+  t.mock.method(globalThis,'fetch',async url=>{requests.push(url);return new Response(url.endsWith('.json')?sidecarText:new Uint8Array([1,2,3]));});
+  t.mock.method(GLTFLoader.prototype,'parseAsync',async()=>{parsed=true;throw new Error('GLB must not be parsed after ambiguous sidecar metadata');});
+  await assert.rejects(()=>loadFaunaTemplate('https://example.test/fauna/deer-doe.glb','https://example.test/fauna/fauna-template.json'),/duplicate JSON object key/);
+  assert.equal(requests.length,1,'reject the sidecar before fetching the model');
+  assert.equal(parsed,false);
+});
+
+test('loader cancels oversized streamed sidecars before requesting the GLB',async t=>{
+  const requests=[];let cancelled=false,parsed=false;
+  const oversized=new ReadableStream({
+    start(controller){controller.enqueue(new Uint8Array(FAUNA_TEMPLATE_SIDECAR_MAX_BYTES+1));},
+    cancel(){cancelled=true;},
+  });
+  t.mock.method(globalThis,'fetch',async url=>{requests.push(url);return new Response(oversized);});
+  t.mock.method(GLTFLoader.prototype,'parseAsync',async()=>{parsed=true;throw new Error('GLB must not be parsed after oversized sidecar');});
+  await assert.rejects(()=>loadFaunaTemplate('https://example.test/fauna/deer-doe.glb','https://example.test/fauna/fauna-template.json'),/sidecar exceeds the 1048576-byte limit/);
+  assert.equal(cancelled,true,'the over-limit stream is cancelled immediately');
+  assert.equal(requests.length,1,'the GLB is not fetched after oversized sidecar metadata');
+  assert.equal(parsed,false);
+});
+
+test('loader rejects oversized GLB from its declared length before reading or parsing it',async t=>{
+  const f=fixture(),requests=[];let cancelled=false,parsed=false;const readCount={value:0};
+  t.mock.method(globalThis,'fetch',async url=>{
+    requests.push(url);
+    if(url.endsWith('.json'))return new Response(JSON.stringify(f.sidecar));
+    const body=new ReadableStream({
+      pull(controller){readCount.value++;controller.enqueue(new Uint8Array([1]));},
+      cancel(){cancelled=true;},
+    },{highWaterMark:0});
+    return new Response(body,{headers:{'content-length':String(FAUNA_TEMPLATE_GLB_MAX_BYTES+1)}});
+  });
+  t.mock.method(GLTFLoader.prototype,'parseAsync',async()=>{parsed=true;throw new Error('oversized GLB must not be parsed');});
+  await assert.rejects(()=>loadFaunaTemplate('https://example.test/fauna/deer-doe.glb','https://example.test/fauna/fauna-template.json'),/GLB exceeds the 33554432-byte limit/);
+  assert.equal(requests.length,2);
+  assert.equal(readCount.value,0,'declared size rejects before consuming GLB response bytes');
+  assert.equal(cancelled,true,'the oversized response body is cancelled');
+  assert.equal(parsed,false);
 });
 
 test('fauna template validates the authored contract and bounded corrective influences',()=>{

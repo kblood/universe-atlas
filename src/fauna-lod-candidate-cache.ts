@@ -3,8 +3,8 @@
 import type {QuadrupedBodyData} from './fauna-body-plan.ts';
 import {buildFaunaBodyLodCandidates,type FaunaLodCandidateOptions} from './fauna-body-lod-candidates.ts';
 type Result=ReturnType<typeof buildFaunaBodyLodCandidates>;
-type Entry={result:Result;key:string;arrays:object[];plan:object;genome:object;bytes:number};
 const sourceArrays=(s:QuadrupedBodyData)=>[s.positions,s.normals,s.colors,s.skinIndex,s.skinWeight,s.index];
+type Entry={result:Result;key:string;arrays:ReturnType<typeof sourceArrays>;plan:object;genome:object;bytes:number};
 export class FaunaLodCandidateCache {
   private entries=new Map<QuadrupedBodyData,Entry>();
   readonly capacity:number;readonly maxDerivedBytes:number;
@@ -19,7 +19,8 @@ export class FaunaLodCandidateCache {
     }
     // Never transfer borrowed source buffers. Source mutation is unsupported;
     // explicit invalidate is required for in-place edits, as in the base cache.
-    const result=buildFaunaBodyLodCandidates(source,options),bytes=[result.baseline,...result.chains].reduce((n,chain)=>n+chain.levels.reduce((sum,l)=>sum+l.byteLength,0),0)+result.chains.reduce((sum,c)=>sum+c.anchorVertices.byteLength,0);
+    const result=buildFaunaBodyLodCandidates(source,options),anchorBuffers=new Set(result.chains.map(c=>c.anchorVertices.buffer));
+    const bytes=[result.baseline,...result.chains].reduce((n,chain)=>n+chain.levels.reduce((sum,l)=>sum+l.byteLength,0),0)+[...anchorBuffers].reduce((sum,buffer)=>sum+buffer.byteLength,0);
     if(bytes>this.maxDerivedBytes)throw new Error('fauna lod candidate cache: result exceeds retained byte budget');
     this.entries.delete(source);
     while(this.entries.size>=this.capacity||this.allocatedBytes+bytes>this.maxDerivedBytes)this.entries.delete(this.entries.keys().next().value!);
@@ -32,7 +33,7 @@ export class FaunaLodCandidateCache {
   /** Borrowed buffers kept alive by this cache, not additional allocations.
    * Still charge their ownership if the original near-rig cache evicts them. */
   get retainedSourceBytes():number{
-    const buffers=new Set<ArrayBufferLike>();for(const s of this.entries.keys())for(const a of sourceArrays(s))buffers.add(a.buffer);
+    const buffers=new Set<ArrayBufferLike>();for(const [s,e] of this.entries){for(const a of sourceArrays(s))buffers.add(a.buffer);for(const a of e.arrays)buffers.add(a.buffer);}
     let n=0;for(const b of buffers)n+=b.byteLength;return n;
   }
 }

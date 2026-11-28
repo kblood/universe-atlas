@@ -77,6 +77,46 @@ test('context/disposal aborts the single outstanding job and rejects stale resul
   r.update([candidate('a')]); r.setContext('other-planet'); assert.ok(signal.aborted); resolve(); await tick();
   assert.equal(r.diagnostics().sources, 0); assert.equal(r.diagnostics().stale, 1); r.dispose(); assert.equal(r.reservedBytes, 0);
 });
+test('a throwing ready observer stays diagnostic and does not reject a completed source build', async () => {
+  const r = new FaunaComposerRenderer({provider: provider(), pose: g => poseComposer(g, 'idle', 0), capacity: 1,
+    onReady() {throw new Error('frame invalidation failed');}});
+  try {
+    const c = candidate('a'); r.update([c]); await settled(r); r.update([c]);
+    assert.equal(r.diagnostics().sources, 1, 'the successfully built source remains resident');
+    assert.equal(r.diagnostics().builds, 1);
+    assert.equal(r.diagnostics().failures, 0, 'observer errors do not reclassify source construction');
+    assert.equal(r.diagnostics().readyCallbackFailures, 1);
+    assert.equal(r.diagnostics().readyCallbackError, 'frame invalidation failed');
+    assert.equal(r.update([c]).has('a'), true, 'the resident result remains drawable');
+  } finally {r.dispose();}
+});
+test('suspension rejects a late old configuration and retries the current candidate', async () => {
+  let releaseStale; const calls = [];
+  const p = {build(job, signal) {
+    calls.push({job, signal});
+    if (calls.length === 1) return new Promise(resolve => {releaseStale = () => resolve({key: job.key, source: source('worm'), levels: {far: composerRenderSkin(source('worm').skin)}, buildMs: 1});});
+    const current = source(job.definition.name);
+    return Promise.resolve({key: job.key, source: current, levels: {far: composerRenderSkin(current.skin)}, buildMs: 1});
+  }};
+  const r = new FaunaComposerRenderer({provider: p, pose: g => poseComposer(g, 'idle', 0), capacity: 1});
+  try {
+    const oldCandidate = candidate('a', 'worm', 300), currentCandidate = candidate('a', 'turtle', 300);
+    r.update([oldCandidate]);
+    assert.equal(calls.length, 1, 'the old configuration has one pending source build');
+    r.setSuspended(true);
+    assert.equal(calls[0].signal.aborted, true, 'suspension cancels its active worker request');
+    r.update([currentCandidate]);
+    releaseStale(); await tick();
+    assert.equal(r.diagnostics().sources, 0, 'the late old result cannot enter resident source storage');
+    assert.equal(r.diagnostics().stale, 1, 'the discarded late result is observable');
+
+    r.setSuspended(false); r.update([currentCandidate]); await settled(r);
+    assert.equal(calls.length, 2, 'resume schedules a fresh build for the current configuration');
+    assert.equal(calls[1].job.definition.name, 'turtle');
+    assert.equal(r.update([currentCandidate]).has('a'), true, 'the current configuration becomes drawable');
+    assert.equal(r.diagnostics().sources, 1);
+  } finally {r.dispose();}
+});
 test('colour and both shadow shaders use the same variable palette deformation', () => {
   for (const name of ['standard', 'depth', 'distanceRGBA']) {const shader = {vertexShader: THREE.ShaderLib[name].vertexShader}; patchFaunaComposerInstancing(shader); assert.match(shader.vertexShader, /composerSkin\*vec4\(transformed/); assert.match(shader.vertexShader, /texelFetch/);}
 });

@@ -72,6 +72,7 @@ const read = page => page.evaluate(id=>{
 const clean = 'header,#breadcrumbs,#timeline,#panel,#labels,.view-caption,.view-actions,footer,#flight-hud,#flight-reticle,#compat-notice{display:none!important}';
 const summarize = s => { const i=s.trace?.individuals?.[0]??{}; return {date:s.date,observer:s.walking?'grounded':`hover ${s.clearanceM?.toFixed(1)} m`,stage:i.stage,distanceM:i.distanceM,cameraVisible:i.cameraVisible,shadowVisible:i.shadowVisible,drawn:s.targetDrawn,rigged:i.rigged,gait:i.pose?.gait,groundReady:i.census?.groundReady,drawnCount:s.faunaDrawn}; };
 const result = {base,bodyId,targetId,date,phases:{},errors};
+let operationFailed = false, operationError;
 try {
   if (phases.includes('seek')) {
     const page = await open(date);
@@ -103,8 +104,23 @@ try {
     result.phases.stationary = rows;
     console.table(rows.map(r=>({offsetS:r.offsetS,...summarize(r)})));
   }
+} catch (error) {
+  operationFailed = true;
+  operationError = error;
 } finally {
-  await writeFile(`${out}/trace.json`,JSON.stringify(result,null,2));
-  await browser.close();
+  let finalizationFailed = false, finalizationError;
+  const finalize = async action => {
+    try { await action(); }
+    catch (error) {
+      if (!finalizationFailed) {
+        finalizationFailed = true;
+        finalizationError = error;
+      }
+    }
+  };
+  await finalize(() => writeFile(`${out}/trace.json`,JSON.stringify(result,null,2)));
+  await finalize(() => browser.close());
+  if (operationFailed) throw operationError;
+  if (finalizationFailed) throw finalizationError;
 }
 console.log(JSON.stringify({errors},null,2));

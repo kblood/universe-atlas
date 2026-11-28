@@ -235,7 +235,7 @@ const cache = new Map<string, PlanetGeophysics>();
  * massKg or time.
  */
 export function planetGeophysics(body: GeophysicsBody): PlanetGeophysics {
-  const key = body.seed + '|' + body.kind + '|' + body.type + '|' + body.radiusM + '|' + body.temperatureK + '|' + body.water;
+  const key = JSON.stringify([body.seed, body.kind, body.type, String(body.radiusM), String(body.temperatureK), String(body.water)]);
   const hit = cache.get(key);
   if (hit) return hit;
   const {u1, u2, u3} = geophysicsDraws(body.seed);

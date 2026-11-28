@@ -37,9 +37,11 @@ export function alignPlanetaryDown(q:THREE.Quaternion,radial:THREE.Vector3,altit
 }
 
 /** Camera-relative rotations have no geographic-north or Euler pole. */
+const FREE_LOOK_Y_AXIS = new THREE.Vector3(0,1,0), FREE_LOOK_X_AXIS = new THREE.Vector3(1,0,0);
 export function freeLook(q: THREE.Quaternion, dx: number, dy: number) {
-  q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), -dx));
-  q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), -dy));
+  const delta=new THREE.Quaternion();
+  q.multiply(delta.setFromAxisAngle(FREE_LOOK_Y_AXIS,-dx));
+  q.multiply(delta.setFromAxisAngle(FREE_LOOK_X_AXIS,-dy));
   return q.normalize();
 }
 /** Parallel transport along a great circle preserves roll through both poles. */

@@ -5,7 +5,7 @@ import {anatomyCorpus,trunkSections} from './helpers/composer-lod-anatomy.mjs';
 import {buildComposerLodChain,composerFootLodConstraints,composerAnatomyLodConstraints,COMPOSER_ANATOMY_LOD_VERSION,COMPOSER_LOD_CONSTRAINTS_VERSION} from '../src/fauna-composer-lod.ts';
 import {createComposerCreature} from '../src/fauna-composer.ts';
 import {exportCreatureGlb,readComposerGlb,ComposerExportBudgetError} from '../src/fauna-composer-export.ts';
-import {planetComposerSourceIdentity} from '../src/planet-composer.ts';
+import {assertPlanetComposerSourceIdentity,parsePlanetComposerDefinition,planetComposerSourceIdentity,planetComposerWorldDefinition,serializePlanetComposerDefinition} from '../src/planet-composer.ts';
 const corpus=anatomyCorpus(),cache=new Map();
 const built=s=>{if(!cache.has(s.id)){const source=s.build(),before=structuredClone(source.skin),options=composerAnatomyLodConstraints(source.skin,source.graph);cache.set(s.id,{...source,options,chain:buildComposerLodChain(source.skin,[1500,1000],options)});assert.deepEqual(source.skin,before,'constraints/reduction never mutate the original raw-float source, including coat layers');}return cache.get(s.id);};
 const ids=(skin,part)=>[...new Set(skin.index.slice(part.firstTriangle*3,(part.firstTriangle+part.triangles)*3))];
@@ -87,4 +87,29 @@ test('realism GLB uses exactly the shared anatomy chain and tags it; impossible 
  const impossible=corpus.find(x=>x.id==='advanced-trunked-centipede-adult');assert.throws(()=>exportCreatureGlb(impossible.recipe,{presentation:'realism-1',clips:['neutral'],lods:[1500,1000]}),e=>e instanceof ComposerExportBudgetError&&e.reasons.some(r=>r.code==='lod-target'));
  const token=planetComposerSourceIdentity(d);assert.equal(token.versions.constraints,COMPOSER_LOD_CONSTRAINTS_VERSION);assert.match(token.key,/fauna-composer-lod-constraints-4/);
  const legacy=exportCreatureGlb(d.recipe,{clips:['neutral'],lods:[1500,1000]}),explicit=exportCreatureGlb(d.recipe,{clips:['neutral'],lods:[1500,1000],presentation:'skin-5'});assert.deepEqual(legacy.glb,explicit.glb);assert.equal(legacy.report.versions.lodAnatomy,undefined);
+});
+
+test('planet Composer preserves actual member identity across regeneration and definition round-trip',()=>{
+ const genome=corpus.find(row=>row.id==='planet-ungulate-adult').definition.genome;
+ const identity={individualId:'G001/C2456,274,-369/0/planet/1:fauna:test',speciesId:'species:ungulate'};
+ const first=planetComposerWorldDefinition(genome,identity),regenerated=planetComposerWorldDefinition(structuredClone(genome),{...identity});
+ const token=planetComposerSourceIdentity(first,{presentation:'realism-1',codePin:'kit-commit-test'});
+ const regeneratedToken=planetComposerSourceIdentity(regenerated,{presentation:'realism-1',codePin:'kit-commit-test'});
+ assertPlanetComposerSourceIdentity(token,regeneratedToken);
+ assert.equal(first.phenotype.identity.individualId,identity.individualId);
+ assert.equal(first.phenotype.identity.speciesId,identity.speciesId);
+
+ const roundTrip=parsePlanetComposerDefinition(serializePlanetComposerDefinition(first));
+ assert.equal(roundTrip.phenotype.identity.individualId,identity.individualId);
+ assert.equal(roundTrip.phenotype.identity.speciesId,identity.speciesId);
+ assertPlanetComposerSourceIdentity(token,planetComposerSourceIdentity(roundTrip,{presentation:'realism-1',codePin:'kit-commit-test'}));
+
+ const differentMember=planetComposerWorldDefinition(genome,{...identity,individualId:identity.individualId+'/replacement'});
+ const differentToken=planetComposerSourceIdentity(differentMember,{presentation:'realism-1',codePin:'kit-commit-test'});
+ assert.notEqual(differentToken.key,token.key,'a different selected individual must have a different source identity');
+ assert.throws(()=>assertPlanetComposerSourceIdentity(token,differentToken),/differs/,'a replacement selection cannot pass the prior member identity check');
+
+ const mutable=structuredClone(first),before=planetComposerSourceIdentity(mutable).key;
+ mutable.phenotype.identity.individualId=identity.individualId+'/edited';
+ assert.notEqual(planetComposerSourceIdentity(mutable).key,before,'mutable debug definitions must not reuse a stale cached identity');
 });

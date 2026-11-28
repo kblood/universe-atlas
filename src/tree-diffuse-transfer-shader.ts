@@ -1,3 +1,5 @@
+import {liveGlsl} from './tree-impostor-reference-shader.ts';
+
 /** Experimental diffuse-only transfer. Signed RGB moments retain correlation
  * between albedo and normals through filtering. Specular uses the existing PBR
  * path. This deliberately supports the lab's ambient + hemisphere + punctual
@@ -45,12 +47,17 @@ vec3 evaluateTransferHemisphere(vec3 viewDirection,vec3 sky,vec3 ground){
 export function patchTreeDiffuseTransferPhysical(chunk:string){
   const direct='reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
   const indirect='reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
-  for(const hook of [direct,indirect])if(chunk.split(hook).length!==2)throw new Error('Diffuse transfer PBR hook changed');
-  return chunk.replace(direct,`#ifdef CAPTURE_DIFFUSE_TRANSFER
+  const live=liveGlsl(chunk);
+  const hooks=[direct,indirect].map(hook=>{
+    const index=live.indexOf(hook);
+    if(index<0||live.indexOf(hook,index+hook.length)!==-1)throw new Error('Diffuse transfer PBR hook changed');
+    return {hook,index};
+  });
+  const replacements=[`#ifdef CAPTURE_DIFFUSE_TRANSFER
 if(captureDiffuseTransfer>.5)reflectedLight.directDiffuse+=directLight.color*evaluateTransfer(directLight.direction)*RECIPROCAL_PI;
 else
 #endif
-${direct}`).replace(indirect,`#ifdef CAPTURE_DIFFUSE_TRANSFER
+${direct}`,`#ifdef CAPTURE_DIFFUSE_TRANSFER
 if(captureDiffuseTransfer>.5){
   vec3 transferIrradiance=ambientLightColor*transferA;
   #if NUM_HEMI_LIGHTS > 0
@@ -63,5 +70,9 @@ if(captureDiffuseTransfer>.5){
   reflectedLight.indirectDiffuse+=max(transferIrradiance,vec3(0))*RECIPROCAL_PI;
 }else
 #endif
-${indirect}`);
+${indirect}`];
+  // Apply from the end so offsets still refer to the original, comments intact.
+  for(const {hook,index,replacement} of hooks.map((entry,i)=>({...entry,replacement:replacements[i]})).sort((a,b)=>b.index-a.index))
+    chunk=chunk.slice(0,index)+replacement+chunk.slice(index+hook.length);
+  return chunk;
 }

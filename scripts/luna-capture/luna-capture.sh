@@ -13,9 +13,23 @@ CAP=$REPO/scripts/luna-capture/capture-sheet.browser.mjs
 VIEWS=${VIEWS:-mountainV3}
 mkdir -p "$OUT"
 : > "$OUT/luna-exits.log"
-for arm in refmain:$REF t6:$CAND; do
+failed=0
+for arm in "refmain:$REF" "t6:$CAND"; do
   tag=${arm%%:*}; root=${arm#*:}
-  (cd "$root" && node "$SLOT" -- node node_modules/vite/bin/vite.js build > "$OUT/luna-build-$tag.log" 2>&1); echo "build $tag exit=$?" >> "$OUT/luna-exits.log"
-  (cd "$root" && node "$SLOT" -- node "$CAP" --tag "$tag" --out "$OUT/luna-sheet/$tag" --views "$VIEWS" --noclouds-views "$VIEWS" --root "$root" > "$OUT/luna-capture-$tag.log" 2>&1); echo "capture $tag exit=$?" >> "$OUT/luna-exits.log"
+  (cd "$root" && node "$SLOT" -- node node_modules/vite/bin/vite.js build > "$OUT/luna-build-$tag.log" 2>&1)
+  build_exit=$?
+  echo "build $tag exit=$build_exit" >> "$OUT/luna-exits.log"
+  if [ "$build_exit" -ne 0 ]; then
+    failed=1
+    echo "capture $tag skipped: build failed (exit=$build_exit)" >> "$OUT/luna-exits.log"
+    continue
+  fi
+  (cd "$root" && node "$SLOT" -- node "$CAP" --tag "$tag" --out "$OUT/luna-sheet/$tag" --views "$VIEWS" --noclouds-views "$VIEWS" --root "$root" > "$OUT/luna-capture-$tag.log" 2>&1)
+  capture_exit=$?
+  echo "capture $tag exit=$capture_exit" >> "$OUT/luna-exits.log"
+  if [ "$capture_exit" -ne 0 ]; then
+    failed=1
+  fi
 done
 echo done >> "$OUT/luna-exits.log"
+exit "$failed"

@@ -71,7 +71,8 @@ export type OceanPhaseS = number & { readonly __oceanPhase: unique symbol };
  */
 export function oceanPhaseSeconds(worldNs: bigint): OceanPhaseS {
   const wrapped = ((worldNs % OCEAN_TIME_WRAP_PERIOD_NS) + OCEAN_TIME_WRAP_PERIOD_NS) % OCEAN_TIME_WRAP_PERIOD_NS;
-  return Math.fround(Number(wrapped) / 1e9) as OceanPhaseS;
+  const phase=Math.fround(Number(wrapped)/1e9);
+  return (phase===OCEAN_TIME_WRAP_PERIOD_S?0:phase) as OceanPhaseS;
 }
 
 /** 32-bit integer hash. Ported from nms/shared/density.ts hashU32. */
@@ -125,6 +126,7 @@ const SPEED_MIN_STEP = Math.round(0.55 / ANGULAR_FREQUENCY_QUANTUM);
 const SPEED_RANGE_STEPS = Math.round(1.45 / ANGULAR_FREQUENCY_QUANTUM);
 
 export function generateOceanWaveField(seed: number, waveCount = OCEAN_GERSTNER_WAVE_COUNT): GerstnerWave[] {
+  if (!Number.isSafeInteger(waveCount) || waveCount < 0) throw new Error('Ocean wave count must be a nonnegative safe integer');
   const key = (seed >>> 0) + '/' + waveCount;
   const cached = fieldCache.get(key);
   if (cached) return cached;

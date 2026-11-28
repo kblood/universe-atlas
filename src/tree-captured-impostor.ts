@@ -4,12 +4,31 @@ import {packTreeCaptureLayer} from './tree-impostor-filter.ts';
 import {treeDiffuseTransferGLSL,patchTreeDiffuseTransferPhysical} from './tree-diffuse-transfer-shader.ts';
 
 export type TreeCaptureFiltering='legacy-unassociated'|'coverage-weighted';
-export type TreeCaptureLoadOptions={filtering?:TreeCaptureFiltering};
+export type TreeCaptureAttachmentIdentifier=Readonly<{path:string;bytes:number;sha256:string}>;
+export type TreeCaptureLoadOptions={filtering?:TreeCaptureFiltering;maxArrayLayers?:number;signal?:AbortSignal};
 
 /** Development representation for one exact captured height/variant. No forest
  * residency, instancing, shadow casting or game handoff is installed here. */
-export async function loadTreeCapture(manifest:any,read:(path:string)=>Promise<ArrayBuffer>,options:TreeCaptureLoadOptions={}){
+export async function loadTreeCapture(manifest:any,read:(path:string,expectedBytes?:number)=>Promise<ArrayBuffer>,options:TreeCaptureLoadOptions={}){
+  try{manifest=structuredClone(manifest);}catch{throw new Error('Tree capture manifest cannot be snapshotted');}
   const filtering=options.filtering??'legacy-unassociated';
+  const signal=options.signal;
+  const assertNotAborted=()=>{if(signal?.aborted)throw signal.reason??new DOMException('Tree capture loading was cancelled.','AbortError');};
+  const readWithAbort=(path:string,expectedBytes:number)=>{
+    if(!signal)return read(path,expectedBytes);
+    if(signal.aborted)return Promise.reject(signal.reason??new DOMException('Tree capture loading was cancelled.','AbortError'));
+    return new Promise<ArrayBuffer>((resolve,reject)=>{
+      let settled=false;
+      const finish=(action:()=>void)=>{if(settled)return;settled=true;signal.removeEventListener('abort',onAbort);action();};
+      const onAbort=()=>finish(()=>reject(signal.reason??new DOMException('Tree capture loading was cancelled.','AbortError')));
+      signal.addEventListener('abort',onAbort,{once:true});
+      let pending:Promise<ArrayBuffer>;
+      try{pending=read(path,expectedBytes);}
+      catch(error){finish(()=>reject(error));return;}
+      Promise.resolve(pending).then(value=>finish(()=>resolve(value)),error=>finish(()=>reject(error)));
+      if(signal.aborted)onAbort();
+    });
+  };
   if(!['legacy-unassociated','coverage-weighted'].includes(filtering))throw new Error('Unsupported tree capture filtering mode');
   if(!manifest||manifest.schemaVersion!==2||![3,9,17].includes(manifest.options?.grid)||manifest.rowOrder!=='bottom-to-top'||manifest.colour!=='linear-unassociated-rgb-area-coverage'||manifest.data!=='object-normal-xyz-normalized-frontmost-depth'||manifest.classification!=='leaf-fraction'||!Array.isArray(manifest.artifacts))throw new Error('Unsupported tree capture contract');
   const {grid,size,heightM}=manifest.options??{},views=treeCaptureViews(grid);
@@ -17,20 +36,43 @@ export async function loadTreeCapture(manifest:any,read:(path:string)=>Promise<A
   if(hasTransfer&&(manifest.diffuseTransfer!=='area-associated-linear-rgb-moments-1'||JSON.stringify(manifest.diffuseTransferOrder)!==JSON.stringify(['A','Nx','Ny','Nz','Qxx','Qyy','Qxy','Qxz','Qyz'])))throw new Error('Unsupported diffuse transfer contract');
   if(!hasTransfer&&manifest.diffuseTransfer)throw new Error('Undeclared diffuse transfer attachment');
   if(hasTransfer&&views.length*(4*size*size-1)/3*72>32*1024*1024)throw new Error('Diffuse transfer experiment exceeds 32 MiB texture budget');
-  if(manifest.operation!=='atlas-tree-impostor-capture-2'||manifest.version!=='tree-material-capture-2'||![32,64,128].includes(size)||!Number.isFinite(heightM)||heightM<10||heightM>22||!Number.isFinite(manifest.radius)||manifest.radius<=0||manifest.radius>100||!Array.isArray(manifest.center)||manifest.center.length!==3||manifest.center.some((x:number)=>!Number.isFinite(x)||Math.abs(x)>100))throw new Error('Invalid tree capture manifest');
+  if(manifest.operation!=='atlas-tree-impostor-capture-2'||manifest.version!=='tree-material-capture-2'||![32,64,128].includes(size)||!Number.isFinite(heightM)||heightM<10||heightM>22||!Number.isFinite(manifest.radius)||manifest.radius<=0||manifest.radius>100||!Array.isArray(manifest.center)||manifest.center.length!==3||!Number.isFinite(manifest.center[0])||Math.abs(manifest.center[0])>100||!Number.isFinite(manifest.center[1])||Math.abs(manifest.center[1])>100||!Number.isFinite(manifest.center[2])||Math.abs(manifest.center[2])>100)throw new Error('Invalid tree capture manifest');
   if(JSON.stringify(manifest.views)!==JSON.stringify(views))throw new Error('Capture view bases do not match the declared contract');
-  const records=new Map<string,any>(manifest.artifacts.map((r:any)=>[r.path,r]));
-  if(records.size!==manifest.artifacts.length)throw new Error('Duplicate capture attachment');
+  const maxArrayLayers=options.maxArrayLayers;
+  if(maxArrayLayers!==undefined){
+    if(!Number.isSafeInteger(maxArrayLayers)||maxArrayLayers<1)throw new Error('Tree capture maxArrayLayers must be a positive safe integer');
+    if(views.length>maxArrayLayers)throw new Error(`Capture has ${views.length} views, but this device supports only ${maxArrayLayers} texture array layers. Load or generate a capture with a smaller view grid.`);
+  }
+  type Channel='colour'|'data'|'classification'|'diffuse-transfer';
+  const attachmentPath=(viewIndex:number,mip:number,channel:Channel)=>`view-${String(viewIndex).padStart(3,'0')}/mip-${mip}.${channel}.f32`;
+  const channelCount=(width:number,channel:Channel)=>width*width*(channel==='classification'?1:channel==='diffuse-transfer'?27:4);
+  const records=new Map<string,any>();
+  for(const record of manifest.artifacts){
+    if(!record||typeof record.path!=='string'||!record.path.length)throw new Error('Invalid capture attachment metadata: missing path');
+    if(records.has(record.path))throw new Error(`Duplicate capture attachment: ${record.path}`);
+    records.set(record.path,record);
+  }
+  // Reject incomplete or malformed required records before starting any reads.
+  // Additional artifact metadata remains available to capture producers.
+  const requiredChannels:Channel[]=hasTransfer?['colour','data','classification','diffuse-transfer']:['colour','data','classification'];
+  const verifiedAttachmentIdentifiers:TreeCaptureAttachmentIdentifier[]=[];
+  for(let mip=0,width=size;width>=1;mip++,width/=2)for(const view of views)for(const channel of requiredChannels){
+    const path=attachmentPath(view.index,mip,channel),record=records.get(path);
+    if(!record||!Number.isSafeInteger(record.bytes)||record.bytes!==channelCount(width,channel)*4)throw new Error(`Capture attachment length is invalid: ${path}`);
+    if(typeof record.sha256!=='string'||!/^[a-f0-9]{64}$/.test(record.sha256))throw new Error(`Capture attachment hash mismatch: ${path} (invalid SHA-256 metadata)`);
+    verifiedAttachmentIdentifiers.push({path,bytes:record.bytes,sha256:record.sha256});
+  }
   const colours:{data:Uint8Array;width:number;height:number}[]=[],classes:typeof colours=[],data:{data:Uint16Array;width:number;height:number}[]=[];
   const transferMips:{data:Uint16Array;width:number;height:number}[][]=Array.from({length:hasTransfer?7:0},()=>[]);
-  async function readAttachment(viewIndex:number,mip:number,width:number,channel:'colour'|'data'|'classification'|'diffuse-transfer'){
-    const channels=channel==='classification'?1:channel==='diffuse-transfer'?27:4,channelCount=width*width*channels;
-    const path=`view-${String(viewIndex).padStart(3,'0')}/mip-${mip}.${channel}.f32`,record=records.get(path);
-    if(!record||record.bytes!==channelCount*4)throw new Error('Capture attachment length is invalid');
-    const payload=await read(path);
-    if(payload.byteLength!==channelCount*4)throw new Error('Truncated capture attachment');
+  async function readAttachment(viewIndex:number,mip:number,width:number,channel:Channel){
+    const path=attachmentPath(viewIndex,mip,channel),record=records.get(path),expectedBytes=channelCount(width,channel)*4;
+    let payload:ArrayBuffer;
+    try{payload=await readWithAbort(path,expectedBytes);assertNotAborted();}catch(error){throw new Error(`Capture attachment read failed: ${path}: ${error instanceof Error?error.message:String(error)}`);}
+    if(!(payload instanceof ArrayBuffer)||payload.byteLength!==expectedBytes)throw new Error(`Truncated capture attachment: ${path}`);
+    payload=payload.slice(0);
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',payload)),v=>v.toString(16).padStart(2,'0')).join('');
-    if(hash!==record.sha256)throw new Error('Capture attachment hash mismatch');
+    assertNotAborted();
+    if(hash!==record.sha256)throw new Error(`Capture attachment hash mismatch: ${path}`);
     return new Float32Array(payload);
   }
   let bytes=0;
@@ -38,44 +80,55 @@ export async function loadTreeCapture(manifest:any,read:(path:string)=>Promise<A
     const count=width*width*4,colour=new Uint8Array(count*views.length),values=new Uint16Array(colour.length),classification=new Uint8Array(colour.length);
     const transfer=transferMips.map(()=>new Uint16Array(count*views.length));
     for(const view of views){
-      const [colourFloats,dataFloats,classFloats]=await Promise.all([
+      const [colourFloats,dataFloats,classFloats,transferFloats]=await Promise.all([
         readAttachment(view.index,mip,width,'colour'),readAttachment(view.index,mip,width,'data'),readAttachment(view.index,mip,width,'classification'),
+        hasTransfer?readAttachment(view.index,mip,width,'diffuse-transfer'):undefined,
       ]);
       const layerOffset=view.index*count;
       if(hasTransfer){
-        const coefficients=await readAttachment(view.index,mip,width,'diffuse-transfer');
+        const coefficients=transferFloats!;
         for(let pixel=0;pixel<width*width;pixel++)for(let component=0;component<27;component++){
           const value=coefficients[pixel*27+component],channel=component%3,A=coefficients[pixel*27+channel];
-          if(!Number.isFinite(value)||Math.abs(value)>1.00001||A<0||A>1.00001||Math.abs(value)>A+1e-5)throw new Error('Diffuse transfer coefficient outside its physical range');
-          if(component<3&&Math.abs(A-colourFloats[pixel*4+channel]*colourFloats[pixel*4+3])>2e-5)throw new Error('Diffuse transfer albedo/coverage mismatch');
+          if(!Number.isFinite(value)||Math.abs(value)>1.00001||A<0||A>1.00001||Math.abs(value)>A+1e-5)throw new Error(`Diffuse transfer coefficient outside its physical range: ${attachmentPath(view.index,mip,'diffuse-transfer')}`);
+          if(component<3&&Math.abs(A-colourFloats[pixel*4+channel]*colourFloats[pixel*4+3])>2e-5)throw new Error(`Diffuse transfer albedo/coverage mismatch: ${attachmentPath(view.index,mip,'diffuse-transfer')} against ${attachmentPath(view.index,mip,'colour')}`);
           transfer[Math.floor(component/4)][layerOffset+pixel*4+component%4]=THREE.DataUtils.toHalfFloat(value);
         }
       }
       if(filtering==='coverage-weighted'){
-        const packed=packTreeCaptureLayer(colourFloats,dataFloats,classFloats);
+        let packed:ReturnType<typeof packTreeCaptureLayer>;
+        try{packed=packTreeCaptureLayer(colourFloats,dataFloats,classFloats);}catch(error){
+          // The packer keeps its stricter material tolerances. Identify its
+          // offending source only on failure, without rescanning valid layers.
+          const message=error instanceof Error?error.message:String(error);
+          const channel:Channel=message==='Invalid leaf fraction'?'classification'
+            :colourFloats.some(value=>!Number.isFinite(value)||value<0||value>1.00001)?'colour'
+            :dataFloats.some(value=>!Number.isFinite(value)||Math.abs(value)>1.001)?'data':'classification';
+          throw new Error(`${message}: ${attachmentPath(view.index,mip,channel)}`);
+        }
         colour.set(packed.colour,layerOffset);values.set(packed.data,layerOffset);classification.set(packed.classification,layerOffset);
         continue;
       }
       for(let i=0;i<count;i++){
         const value=colourFloats[i],offset=layerOffset+i;
-        if(!Number.isFinite(value)||value<0||value>1.001)throw new Error('Capture channel is outside its range');
+        if(!Number.isFinite(value)||value<0||value>1.001)throw new Error(`Capture channel is outside its range: ${attachmentPath(view.index,mip,'colour')}`);
         const encoded=i%4===3?value:value<=.0031308?12.92*value:1.055*value**(1/2.4)-.055;
         colour[offset]=Math.round(Math.max(0,Math.min(1,encoded))*255);
       }
       for(let i=0;i<count;i++){
         const value=dataFloats[i],offset=layerOffset+i;
-        if(!Number.isFinite(value)||value < -1.001||value>1.001)throw new Error('Capture channel is outside its range');
+        if(!Number.isFinite(value)||value < -1.001||value>1.001)throw new Error(`Capture channel is outside its range: ${attachmentPath(view.index,mip,'data')}`);
         values[offset]=THREE.DataUtils.toHalfFloat(value);
       }
       for(let i=0;i<width*width;i++){
         const value=classFloats[i],offset=layerOffset+i*4;
-        if(!Number.isFinite(value)||value<0||value>1.001)throw new Error('Capture channel is outside its range');
+        if(!Number.isFinite(value)||value<0||value>1.001)throw new Error(`Capture channel is outside its range: ${attachmentPath(view.index,mip,'classification')}`);
         classification[offset]=Math.round(Math.max(0,Math.min(1,value))*255);
       }
     }
     colours.push({data:colour,width,height:width});data.push({data:values,width,height:width});classes.push({data:classification,width,height:width});bytes+=colour.byteLength+values.byteLength+classification.byteLength;
     transfer.forEach((values,index)=>{transferMips[index].push({data:values,width,height:width});bytes+=values.byteLength;});
   }
+  assertNotAborted();
   // The installed Three DataArrayTexture upload path only uploads level zero.
   // Its CompressedArrayTexture path supports explicit RGBA mip data as well:
   // RGBAFormat selects texSubImage3D, without block compression.
@@ -94,7 +147,7 @@ export async function loadTreeCapture(manifest:any,read:(path:string)=>Promise<A
     texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;
     texture.generateMipmaps=false;texture.flipY=false;texture.needsUpdate=true;
   }
-  return {manifest,views,colourTexture,dataTexture,classTexture,transferTextures,bytes,filtering,
+  return {manifest,views,colourTexture,dataTexture,classTexture,transferTextures,bytes,filtering,verifiedAttachmentIdentifiers,
     dispose(){colourTexture.dispose();dataTexture.dispose();classTexture.dispose();for(const texture of transferTextures)texture.dispose();}};
 }
 export type TreeCapture=Awaited<ReturnType<typeof loadTreeCapture>>;
@@ -286,7 +339,8 @@ else if(captureMask>2.5)gl_FragColor.a=captureCoverage;`);
       const matrices=[u.captureBasis0,u.captureBasis1,u.captureBasis2];
       blend.vertices.forEach((v,i)=>{
         u.captureLayers.value[i]=v.index;const basis=capture.views[v.index];
-        matrices[i].value.setFromMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(...basis.right),new THREE.Vector3(...basis.up),new THREE.Vector3(...basis.towardCamera)));
+        const r=basis.right,up=basis.up,t=basis.towardCamera;
+        matrices[i].value.set(r[0],up[0],t[0],r[1],up[1],t[1],r[2],up[2],t[2]);
       });
       u.captureBillboardRight.value.set(1,0,0).transformDirection(localCamera);u.captureBillboardUp.value.set(0,1,0).transformDirection(localCamera);
       const distance=u.captureEye.value.distanceTo(u.captureCenter.value),radius=u.captureRadius.value;

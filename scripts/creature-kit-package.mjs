@@ -1,13 +1,18 @@
 // Self-contained built creature-kit package. Update is local/offline: compile a
 // committed checkout, copy declared package files, pin source+artifact hashes.
 import {createHash} from 'node:crypto';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,writeFileSync,rmSync,realpathSync,lstatSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,writeFileSync,rmSync,realpathSync,lstatSync,statSync} from 'node:fs';
 import {resolve,join,dirname,relative,sep,basename} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {createRequire} from 'node:module';
+import {parseUniqueJson} from './unique-json.mjs';
 export const KIT_PACKAGE_SCHEMA='creature-kit-built-package-1';
 export const KIT_PACKAGE_ROOT='vendor/creature-kit/package';
+const REQUIRED_PACKAGE_SOURCE_PATHS=Object.freeze([
+  'package.json','tsconfig.json','tsconfig.build.json','README.md','PROVENANCE.md',
+  'assets/briefs/creature-export-quest-3.json','scripts/export-creature.mjs','src/planet-v1/index.ts',
+]);
 const lf=p=>readFileSync(p,'utf8').replace(/\r\n/g,'\n');
 const sha=p=>createHash('sha256').update(lf(p)).digest('hex');
 const git=(root,...args)=>execFileSync('git',['-C',root,...args],{encoding:'utf8'}).trim();
@@ -59,6 +64,7 @@ export function prepareKitPackage(repo,kit){
   // declared runtime/type artifact; noEmit/failed/incomplete builds cannot pin
   // stale code as the latest version.
   const build=resolve(mkdtempSync(join(tmpdir(),'creature-kit-package-')));
+  let preparationFailed=false;
   try{
   execFileSync(process.execPath,[compiler,'-p',join(kit,'tsconfig.build.json'),'--outDir',build],{cwd:kit,stdio:'inherit'});
   if(git(kit,'rev-parse','HEAD')!==commit||sourceRows.some(row=>sha(inside(kit,row.path))!==row.sha256))throw new Error('kit source changed during build; retry from a committed snapshot');
@@ -81,9 +87,17 @@ export function prepareKitPackage(repo,kit){
     sources:sourceRows,files:rows};
   writes.push({path:'vendor/creature-kit/PACKAGE.json',text:JSON.stringify(manifest,null,2)+'\n'});
   return {manifest,writes,removes};
+  }catch(error){
+    preparationFailed=true;
+    throw error;
   }finally{
-    if(dirname(build)!==resolve(tmpdir())||!basename(build).startsWith('creature-kit-package-'))throw new Error('refusing cleanup outside package build staging');
-    rmSync(build,{recursive:true,force:true});
+    try{
+      if(dirname(build)!==resolve(tmpdir())||!basename(build).startsWith('creature-kit-package-'))throw new Error('refusing cleanup outside package build staging');
+      rmSync(build,{recursive:true,force:true});
+    }catch(cleanupError){
+      if(!preparationFailed)throw cleanupError;
+      try{console.error('Creature Kit package staging cleanup failed:',cleanupError);}catch{}
+    }
   }
 }
 /** Preflight all reads before this transaction. On filesystem failure restore
@@ -95,25 +109,63 @@ export function applyKitUpdate(repo,writes,removes=[]){
     for(const row of writes){const target=inside(repo,row.path);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,row.text);}
     for(const path of removes){const target=inside(repo,path);if(existsSync(target))rmSync(target);}
   }catch(error){
-    for(const [path,bytes] of previous){const target=inside(repo,path);if(bytes===null){if(existsSync(target))rmSync(target);}else writeFileSync(target,bytes);}
+    const rollbackErrors=[];
+    for(const [path,bytes] of previous)try{const target=inside(repo,path);if(bytes===null){if(existsSync(target))rmSync(target);}else writeFileSync(target,bytes);}catch(rollbackError){rollbackErrors.push(rollbackError);}
+    if(rollbackErrors.length)throw new AggregateError([error,...rollbackErrors],'Creature-kit update failed and rollback could not restore every owned path',{cause:error});
     throw error;
   }
 }
 export function kitPackageDrift(repo,kit=null){
   const rows=[],manifestPath=join(repo,'vendor/creature-kit/PACKAGE.json');
   if(!existsSync(manifestPath))return ['built creature-kit package manifest missing'];
-  const manifest=JSON.parse(lf(manifestPath)),root=join(repo,KIT_PACKAGE_ROOT);
+  const manifest=parseUniqueJson(lf(manifestPath)),root=join(repo,KIT_PACKAGE_ROOT);
   if(manifest.schema!==KIT_PACKAGE_SCHEMA)rows.push('built package schema mismatch');
-  for(const row of manifest.files){const target=inside(root,row.path);if(!existsSync(target)||sha(target)!==row.sha256)rows.push(`package/${row.path}: artifact hash drift`);}
-  const actual=files(root);for(const path of actual)if(!manifest.files.some(row=>row.path===path))rows.push(`package/${path}: unmanifested artifact`);
+  if(!Array.isArray(manifest.sources)||manifest.sources.length===0)rows.push('built package source provenance missing');
+  else{
+    const sourcePaths=new Set(),sourcePathKeys=new Set(),sourceRows=[];
+    for(const row of manifest.sources){
+      if(!row||typeof row!=='object'||Array.isArray(row)||typeof row.path!=='string'||!row.path||row.path.includes('\\')||/[\x00-\x1f\x7f?#:]/.test(row.path)||row.path.split('/').some(part=>!part||part==='.'||part==='..'||/[ .]$/.test(part))||typeof row.sha256!=='string'||!/^[a-f\d]{64}$/.test(row.sha256)){
+        rows.push('built package source provenance row malformed');continue;
+      }
+      const pathKey=row.path.toLocaleLowerCase('en-US');
+      if(sourcePathKeys.has(pathKey)){rows.push(`built package source provenance duplicate or case-colliding path ${row.path}`);continue;}
+      let target;
+      if(kit)try{target=inside(kit,row.path);}catch{rows.push(`built package source provenance path unsafe: ${row.path}`);continue;}
+      sourcePaths.add(row.path);sourcePathKeys.add(pathKey);sourceRows.push({path:row.path,sha256:row.sha256,target});
+    }
+    for(const path of REQUIRED_PACKAGE_SOURCE_PATHS)if(!sourcePaths.has(path))rows.push(`built package source provenance missing required path ${path}`);
+    if(kit){
+      const currentSources=packageSources(kit);
+      if(JSON.stringify(currentSources)!==JSON.stringify(sourceRows.map(row=>row.path)))rows.push('kit package source file set changed; run update');
+      for(const row of sourceRows)try{if(!existsSync(row.target)||!statSync(row.target).isFile()||sha(row.target)!==row.sha256)rows.push(`kit/${row.path}: package source changed; run update`);}
+      catch{rows.push(`kit/${row.path}: package source changed; run update`);}
+    }
+  }
+  const artifacts=[],artifactPaths=new Set(),artifactPathKeys=new Set();
+  if(!Array.isArray(manifest.files)||manifest.files.length===0)rows.push('built package artifact provenance missing or malformed');
+  else for(const row of manifest.files){
+    if(!row||typeof row!=='object'||Array.isArray(row)||typeof row.path!=='string'||!row.path||row.path.includes('\\')||/[\x00-\x1f?#:]/.test(row.path)||row.path.split('/').some(part=>!part||part==='.'||part==='..'||/[ .]$/.test(part))||typeof row.sha256!=='string'||!/^[a-f\d]{64}$/.test(row.sha256)){
+      rows.push('built package artifact receipt row malformed');continue;
+    }
+    const pathKey=row.path.toLocaleLowerCase('en-US');
+    if(artifactPathKeys.has(pathKey)){rows.push(`built package artifact receipt duplicate or case-colliding path ${row.path}`);continue;}
+    let target;
+    try{target=inside(root,row.path);}
+    catch{rows.push(`built package artifact receipt path unsafe: ${row.path}`);continue;}
+    artifacts.push({path:row.path,sha256:row.sha256,target});artifactPaths.add(row.path);artifactPathKeys.add(pathKey);
+  }
+  for(const artifact of artifacts){
+    try{if(!existsSync(artifact.target)||!statSync(artifact.target).isFile()||sha(artifact.target)!==artifact.sha256)rows.push(`package/${artifact.path}: artifact hash drift`);}
+    catch{rows.push(`package/${artifact.path}: artifact hash drift`);}
+  }
+  const actual=files(root);for(const path of actual)if(!artifactPaths.has(path))rows.push(`package/${path}: unmanifested artifact`);
   const pkg=JSON.parse(lf(join(root,'package.json'))),atlas=JSON.parse(lf(join(repo,'package.json'))),binding=atlas.imports?.['#creature-kit/planet'];
   if(pkg.version!==manifest.kit.version||pkg.name!==manifest.kit.name||pkg.license!==manifest.kit.license)rows.push('built package identity/version/license drift');
+  if(typeof pkg.peerDependencies?.three!=='string'||!pkg.peerDependencies.three.trim()||pkg.peerDependencies.three!==atlas.dependencies?.three)rows.push('built package peer Three compatibility drift');
   if(pkg.exports?.['./planet']?.default!==manifest.entrypoints.planet.default||pkg.exports?.['./planet']?.types!==manifest.entrypoints.planet.types)rows.push('built planet entrypoint drift');
   if(binding?.default!==`./${KIT_PACKAGE_ROOT}/dist/planet-v1/index.js`||binding?.types!==`./${KIT_PACKAGE_ROOT}/dist/planet-v1/index.d.ts`)rows.push('Atlas planet package import is not the pinned public entry');
   if(kit){
     const currentSources=packageSources(kit);
-    if(JSON.stringify(currentSources)!==JSON.stringify(manifest.sources.map(row=>row.path)))rows.push('kit package source file set changed; run update');
-    for(const row of manifest.sources){const target=inside(kit,row.path);if(!existsSync(target)||sha(target)!==row.sha256)rows.push(`kit/${row.path}: package source changed; run update`);}
     if(git(kit,'rev-parse','HEAD')!==manifest.kit.commit)rows.push('kit package commit changed; run update for the latest committed version');
   }
   return rows;

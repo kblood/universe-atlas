@@ -209,6 +209,8 @@ const vector=(value:V3|THREE.Vector3)=>value instanceof THREE.Vector3?value:new 
 export function createOceanWaterMaterial(options:OceanWaterPatchOptions):OceanWaterMaterial{
   let frozenTime=0,freezeWater=false;
   const normalAtlas=acquireWaterNormalAtlas();
+  let released=false;const release=()=>{if(!released){released=true;releaseWaterNormalAtlas();}};
+  try{
   const waveCount=options.waveCount??OCEAN_GERSTNER_WAVE_COUNT;
   const waveSeed=options.waveSeed??hashSeedString('atlas-ocean-fallback/'+Math.round(options.radiusM));
   const waves=generateOceanWaveField(waveSeed,waveCount);
@@ -345,10 +347,11 @@ void main(){
     if(frame.oceanPhaseS!==undefined&&!freezeWater)uniforms.oceanTime.value=frame.oceanPhaseS;
     else if(freezeWater)uniforms.oceanTime.value=frozenTime;
   };
-  let released=false;material.addEventListener('dispose',()=>{if(!released){released=true;releaseWaterNormalAtlas();}});
+  material.addEventListener('dispose',release);
   (material as {waves:GerstnerWave[]}).waves=waves;
   (material as {maxWaveAmplitudeM:number}).maxWaveAmplitudeM=maxWaveAmplitudeM;
   return material;
+  }catch(error){release();throw error;}
 }
 
 export function setOceanWaterPatchFrame(material:OceanWaterMaterial,frame:OceanWaterPatchFrame){material.setFrame(frame);}

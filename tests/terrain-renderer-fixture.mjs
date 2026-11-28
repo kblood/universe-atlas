@@ -17,11 +17,17 @@ const tileCache=globalThis.__atlasTileFixtureCache??=new Map();
  * still resolves to the current tree. */
 export async function rendererModule({prefix='atlas-terrain-fixture-',rendererSource=null}={}){
   const directory=await mkdtemp(join(tmpdir(),prefix)),output=join(directory,'renderer.mjs');
+  const cleanup=async()=>{
+    const target=resolve(directory);
+    if(dirname(target)!==resolve(tmpdir())||!basename(target).startsWith(prefix))throw new Error('refusing to remove '+target);
+    await rm(target,{recursive:true,force:true});
+  };
   const rendererPath=resolve(root,'src/planet-renderer.ts');
   const plugins=rendererSource===null?[]:[{name:'renderer-revision',setup(b){
     b.onLoad({filter:/planet-renderer\.ts$/},async args=>resolve(args.path)===rendererPath?{contents:rendererSource,loader:'ts',resolveDir:dirname(rendererPath)}:undefined);
   }}];
-  await build({bundle:true,platform:'node',format:'esm',outfile:output,logLevel:'silent',plugins,stdin:{resolveDir:root,sourcefile:'terrain-fixture-entry.mjs',contents:`
+  try{
+    await build({bundle:true,platform:'node',format:'esm',outfile:output,logLevel:'silent',plugins,stdin:{resolveDir:root,sourcefile:'terrain-fixture-entry.mjs',contents:`
     import * as THREE from 'three';
     import {buildTile,tileKey} from './src/planet-tiles.ts';
     import * as rendererExports from './src/planet-renderer.ts';
@@ -29,12 +35,9 @@ export async function rendererModule({prefix='atlas-terrain-fixture-',rendererSo
     import {PENDING_TILE_BYTES,TERRAIN_BUDGET_BYTES} from './src/renderer-memory.ts';
     export {THREE,buildTile,tileKey,PlanetRenderer,rendererExports,PENDING_TILE_BYTES,TERRAIN_BUDGET_BYTES};
   `}});
-  const module=await import(pathToFileURL(output).href);
-  return {module,async cleanup(){
-    const target=resolve(directory);
-    if(dirname(target)!==resolve(tmpdir())||!basename(target).startsWith(prefix))throw new Error('refusing to remove '+target);
-    await rm(target,{recursive:true,force:true});
-  }};
+    const module=await import(pathToFileURL(output).href);
+    return {module,cleanup};
+  }catch(error){try{await cleanup();}catch{/* Preserve the build/import error. */}throw error;}
 }
 
 export function maithea(){return system(refByAddress(galaxies('LETHRA-001')[0],'G001/C2128,0,1/0')).planets[1];}
@@ -68,7 +71,15 @@ export function createRenderer(module,body,{hold=()=>false,rendererOptions}={}){
   finally{THREE.TextureLoader.prototype.load=nativeTextureLoad;}
   return {renderer,host,jobs,held,
     releaseHeld(){for(const job of held.splice(0))respond(job);},
-    dispose(){renderer.dispose();host.geometry.dispose();host.material.dispose();globalThis.Worker=SavedWorker;}};
+    dispose(){
+      let cleanupFailed=false,cleanupError;
+      const cleanup=action=>{try{action();}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}};
+      cleanup(()=>renderer.dispose());
+      cleanup(()=>host.geometry.dispose());
+      cleanup(()=>host.material.dispose());
+      cleanup(()=>{globalThis.Worker=SavedWorker;});
+      if(cleanupFailed)throw cleanupError;
+    }};
 }
 
 export const nextTurn=()=>new Promise(resolve=>setImmediate(resolve));

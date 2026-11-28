@@ -6,11 +6,11 @@ import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav
 const out=process.env.ATLAS_RESULTS||'test-results/planet-warmup-render';await mkdir(out,{recursive:true});
 const world=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8')).worlds[1],pose=world.views[0];
 const dists=JSON.parse(process.env.WARMUP_DISTS),report={world:world.bodyId,pose,runs:[]};
-let browser,lock;
+let browser,lock,operationFailed=false;
 try{
   lock=await acquireGpuLock({owner:'warmup settled rendering parity',capture:true,retryMs:30000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});
   for(let di=0;di<dists.length;di++){
-    let server,context;
+    let server,context,runFailed=false;
     try{
       server=await startDistPreview({dist:dists[di]});context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage();
       const run={dist:dists[di],build:server.build,errors:[]};report.runs.push(run);page.on('pageerror',e=>run.errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')run.errors.push(m.text());});
@@ -36,6 +36,17 @@ try{
         a.setProfiling(false);return {enabled,disabled,mutations,restored,ids:a.terrain.tiles.faunaDrawn.map(x=>x.id),forest:a.terrain.tiles.forest.visible};
       });
       await page.screenshot({path:`${out}/${di}.png`});await writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify({dist:di,errors:run.errors,mutations:run.measurement.mutations,restored:run.measurement.restored}));
-    }finally{await context?.close();if(server)await stopServer(server.child);}
+    }catch(error){runFailed=true;throw error;}finally{
+      let cleanupFailed=false,cleanupError;
+      try{await context?.close();}catch(error){cleanupFailed=true;cleanupError=error;}
+      try{if(server)await stopServer(server.child);}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+      if(!runFailed&&cleanupFailed)throw cleanupError;
+    }
   }
-}finally{await browser?.close();await lock?.release();await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){operationFailed=true;throw error;}finally{
+  let cleanupFailed=false,cleanupError;
+  try{await browser?.close();}catch(error){cleanupFailed=true;cleanupError=error;}
+  try{await lock?.release();}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+  try{await writeFile(out+'/report.json',JSON.stringify(report,null,2));}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+  if(!operationFailed&&cleanupFailed)throw cleanupError;
+}

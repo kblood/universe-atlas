@@ -82,6 +82,7 @@ export const NO_LANDING_SITE_MESSAGE = 'No dry ground below the summits was foun
  * candidate is eligible; the caller must stop, never fall back to the eye. */
 export function pickLandingSite(o: LandingPickInput): {direction: V3; heightM: number; index: number} | null {
   const count = o.count ?? 384;
+  if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Landing candidate count must be a non-negative safe integer');
   let best = -Infinity, out: {direction: V3; heightM: number; index: number} | null = null;
   for (let i = 0; i < count; i++) {
     const d = landingCandidate(i, count), h = o.height(d, i);

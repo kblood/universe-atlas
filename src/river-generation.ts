@@ -47,8 +47,9 @@ export function buildRiverRegion(body:Body,catchment:Catchment):RiverRegion {
     // route's geometry: a branch-affecting decision, hence the deterministic
     // atan2 rather than native Math.atan2.
     const a=atan2Det(x,z), h=height(x,z), top=Math.min(h-9,reach*.0065);if(top<55)continue;
+    const sinA=Math.sin(a),sin3A=Math.sin(a*3),cosA=Math.cos(a);
     let margin=Infinity;
-    for(let k=0;k<=24;k++){const t=k/24, px=Math.sin(a)*reach*t+Math.sin(a*3)*850*Math.sin(Math.PI*t),pz=Math.cos(a)*reach*t; margin=Math.min(margin,height(px,pz)-top*t);}
+    for(let k=0;k<=24;k++){const t=k/24, px=sinA*reach*t+sin3A*850*Math.sin(Math.PI*t),pz=cosA*reach*t; margin=Math.min(margin,height(px,pz)-top*t);}
     if(margin>=12)candidates.push({a,reach,score:h+margin*2-reach*.002});
   }
   candidates.sort((a,b)=>b.score-a.score||a.a-b.a);

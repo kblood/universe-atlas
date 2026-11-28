@@ -16,28 +16,113 @@
     select, button { width: 100%; padding: 9px; color: inherit; background: #17263a; border: 1px solid #364d68; border-radius: 5px; }
     button { margin-top: 8px; cursor: pointer; }
     button[aria-pressed="true"] { border-color: #8ce5df; }
-    #status { white-space: pre-wrap; font: 12px ui-monospace, monospace; color: #91c4d5; }
+    .seed-actions { display: flex; gap: 8px; }
+    .seed-actions > button { flex: 1; min-width: 0; }
+    .date-controls { display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: 8px; }
+    .date-controls input { min-width: 0; width: 100%; }
+    #date-exact, #weather-seed { padding: 9px; color: inherit; background: #17263a; border: 1px solid #364d68; border-radius: 5px; }
+    #weather-seed { width: 100%; min-width: 0; }
+    #date-exact[aria-invalid="true"], #weather-seed[aria-invalid="true"] { border-color: #ffaaa5; }
+    #date-error, #weather-seed-error { margin-top: 5px; font-size: 12px; color: #ffaaa5; }
+    #status { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px ui-monospace, monospace; color: #91c4d5; }
+    [role="status"] { min-width: 0; overflow-wrap: anywhere; }
+    #diagnostics { white-space: pre-wrap; overflow-wrap: anywhere; font: 11px ui-monospace, monospace; color: #c3d0df; }
+    #diagnostics-download-status, #preview-png-status { overflow-wrap: anywhere; }
+    #field-summary h2 { font-size: 14px; margin-bottom: 6px; }
+    #field-summary dl { margin: 0; }
+    #field-summary dt { color: #aabbd0; }
+    #field-summary dd { margin: 0 0 6px; }
+    #replay-notice, #replay-sync-status { white-space: pre-wrap; font-size: 12px; color: #f0c98a; }
+    #replay-link-url { width: 100%; min-width: 0; max-width: 100%; padding: 9px; resize: vertical; color: inherit; background: #17263a; border: 1px solid #364d68; border-radius: 5px; font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+    #replay-link-url:focus-visible { outline: 2px solid #8ce5df; outline-offset: 2px; }
     #view { min-width: 0; min-height: 0; position: relative; }
     canvas { width: 100%; height: 100%; display: block; }
     #stamp { position: absolute; left: 16px; top: 14px; padding: 6px 9px; background: #07101ccc; border: 1px solid #41566e; border-radius: 4px; }
     @media (max-width: 760px) { main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } aside { max-height: 43vh; } }
+    @media (max-width: 850px) { .lab-center-link { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; } }
+  </style>
+  <style>
+    @media (max-width: 850px) {
+      button, select, #weather-seed, #date-exact, input[type="range"] { min-height: 44px; }
+    }
   </style>
 </head>
 <body>
 <main>
   <aside>
-    <h1>Cloud rendering comparison</h1><p><a href="../lab-center.html" style="color:inherit">← Lab Center</a></p>
+    <h1>Cloud rendering comparison</h1><p><a class="lab-center-link" href="../lab-center.html" style="color:inherit">← Lab Center</a></p>
     <p>Compare the previous seeded cloud shell with the depth-aware volume. The body, date, sun and camera are held fixed between modes.</p>
+    <label for="weather-seed">Weather seed</label>
+    <input id="weather-seed" type="text" value="LETHRA-CLOUD-LAB" spellcheck="false" autocomplete="off" aria-describedby="weather-seed-help weather-seed-error">
+    <p id="weather-seed-help">Apply 1 to 80 UTF-16 code units after trimming surrounding whitespace, without C0 or DEL controls or unpaired UTF-16 surrogates. Unicode and internal spaces are allowed. Draft edits do not change the weather field; replay links and diagnostics use the applied seed. Discard seed draft restores the applied seed and clears seed validation feedback.</p>
+    <div id="weather-seed-error" role="status" aria-live="polite"></div>
+    <div class="seed-actions">
+      <button id="apply-weather-seed" type="button">Apply weather seed</button>
+      <button id="discard-weather-seed-draft" type="button" aria-describedby="weather-seed-help" disabled>Discard seed draft</button>
+    </div>
     <label for="mode">Representation</label>
     <select id="mode"><option value="shell">Previous textured shell</option><option value="volume">Volumetric raymarch</option><option value="clear">Clouds disabled</option></select>
     <label for="viewpoint">Viewpoint</label>
     <select id="viewpoint"><option value="orbit">Orbital, sunlit limb</option><option value="flight">Flight above cloud tops</option><option value="inside">Inside lower deck</option><option value="surface">Surface looking up</option><option value="nightside">Night limb</option></select>
-    <label for="coverage">Weather coverage <output id="coverageValue">1.0</output></label>
+    <label for="coverage">Volumetric weather coverage <output id="coverageValue">1.0</output></label>
     <input id="coverage" type="range" min="0" max="1.5" value="1" step="0.05">
-    <label for="date">World date (seconds)</label>
-    <input id="date" type="range" min="0" max="21600" value="3700" step="10">
+    <label for="quality">Volumetric quality</label>
+    <select id="quality" aria-describedby="quality-help" disabled><option value="high" selected>High</option><option value="floor">Floor</option></select>
+    <p id="quality-help">Floor reduces scene capture resolution and cloud sampling together using the Atlas profile. Scene antialiasing remains a separate setting. Effective resource choices still depend on renderer support and the resource budget. The selected profile is retained in other modes.</p>
+    <p id="target-resolution-summary" role="status" aria-live="polite" hidden></p>
+    <label for="scene-samples">Captured-scene antialiasing</label>
+    <select id="scene-samples" aria-describedby="scene-samples-help" disabled><option value="0" selected>Off</option><option value="2">2 samples requested</option><option value="4">4 samples requested</option></select>
+    <p id="scene-samples-help">Applies to the captured scene in volumetric mode. Cloud raymarch quality is unchanged. The effective sample count depends on renderer support and resource limits; see diagnostics. Other modes retain this preference, and replay links restore the requested setting.</p>
+    <p id="scene-samples-summary" role="status" aria-live="polite" hidden></p>
+    <label for="date">World date (seconds) <output id="dateValue" for="date date-exact">3700</output></label>
+    <div class="date-controls">
+      <input id="date" type="range" min="0" max="21600" value="3700" step="10">
+      <input id="date-exact" type="number" min="0" max="21600" value="3700" step="10" required aria-label="Exact world date in seconds" aria-describedby="date-error">
+    </div>
+    <div id="date-error" role="status" aria-live="polite"></div>
+    <button id="date-previous-step" type="button" aria-describedby="date-step-help date-playback-status" disabled>Previous 10 seconds</button>
+    <button id="date-next-step" type="button" aria-describedby="date-step-help date-playback-status" disabled>Next 10 seconds</button>
+    <p id="date-step-help">Pauses playback and moves one 10-second step from the applied slider date, replacing any exact-date draft and clearing its validation. Pointer activation replaces a focused draft without committing it first; ordinary field blur, including keyboard navigation, commits the draft. Samples dated cloud states, with no wrap at 0 or 21600 seconds. The chosen playback direction is retained. Step controls require an available, visible preview.</p>
+    <div role="group" aria-label="Applied-date bookmark" aria-describedby="date-bookmark-help date-remembered-value"><button id="date-remember" type="button" disabled>Remember applied date</button><button id="date-return-remembered" type="button" disabled>Return to remembered date</button><button id="date-clear-remembered" type="button" disabled>Clear remembered date</button></div>
+    <p id="date-remembered-value">No applied date remembered in this tab.</p>
+    <p id="date-bookmark-help">Remember pauses playback and stores the applied slider date in seconds. Ordinary field blur, including when clicking Remember, commits a valid exact-date draft before the applied date is saved. Draft text is not saved independently. Return pauses playback, replaces the exact-date draft and reapplies the saved date with current fixture settings; appearance may differ. The bookmark stays in this tab across fixture resets until explicitly cleared or the page is reloaded. Remember and Return require an available, visible preview. Clear only requires a saved bookmark. Returning or page restoration does not start playback. No bookmark data is added to replay links or exports.</p>
+    <p id="date-remembered-status" role="status" aria-live="polite"></p>
+    <label for="date-direction">Date playback direction</label>
+    <select id="date-direction" aria-describedby="date-playback-help"><option value="forward" selected>Forward</option><option value="backward">Backward</option></select>
+    <button id="date-playback" type="button" aria-pressed="false" aria-describedby="date-playback-help date-playback-status" disabled>Play date</button>
+    <p id="date-playback-help">Moves the applied date forward or backward by 10 seconds every 250 ms: 40 sampled date seconds per wall second, with no catch-up for delayed ticks. This samples dated cloud states; backward playback does not reverse a physical simulation. Change direction while paused. Stops at 21600 seconds forward or 0 seconds backward. Manual date edits, replay, copying, downloads and an unavailable or hidden preview pause playback. Resume manually from the retained date. Replay links retain the applied date and do not start playback or store direction.</p>
+    <div id="date-playback-status" role="status" aria-live="polite">Paused. Playback becomes available after the first rendered preview.</div>
     <button id="replay">Replay selected date</button>
-    <div id="status">loading renderer…</div>
+    <button id="reset-fixture-defaults" type="button" aria-describedby="reset-fixture-help">Reset fixture defaults</button>
+    <p id="reset-fixture-help">Resets to seed LETHRA-CLOUD-LAB, textured shell, orbital viewpoint, coverage 1, High quality, scene antialiasing Off and date 3700 seconds with Forward playback direction. Stops playback and replaces seed/date drafts, including invalid or unapplied edits. Your render-only preference is retained.</p>
+    <button id="copy-replay-link" aria-describedby="replay-copy-help">Copy replay link</button>
+    <p id="replay-copy-help">Copies the applied weather settings. If clipboard confirmation is missing after 15 seconds, the URL is shown for manual copying without moving focus. The browser write may still finish.</p>
+    <div id="replay-sync-status" role="status" aria-live="polite" hidden></div>
+    <div id="replay-link-fallback" hidden>
+      <label for="replay-link-url">Replay URL</label>
+      <textarea id="replay-link-url" rows="3" readonly wrap="soft" inputmode="url" spellcheck="false" aria-describedby="replay-link-help"></textarea>
+      <p id="replay-link-help">Select and copy this URL to replay the committed comparison settings.</p>
+    </div>
+    <button id="download-diagnostics" disabled aria-describedby="diagnostics-download-status">Download diagnostics JSON</button>
+    <div id="diagnostics-download-status" role="status" aria-live="polite"></div>
+    <button id="save-preview-png" type="button" disabled aria-describedby="preview-png-status">Save preview PNG</button>
+    <p id="preview-canvas-size" hidden></p>
+    <div id="preview-png-status" role="status" aria-live="polite">PNG export becomes available after the first rendered preview. Pointer clicks use committed settings without applying a focused date draft. Enter, Replay selected date or leaving the field applies a valid date. Encoding stops waiting after 15 seconds so you can retry.</div>
+    <label for="render-on-change"><input id="render-on-change" type="checkbox"> Render only when controls change</label>
+    <p>Diagnostics report a fixed cloud-field sample at direction [0, 0, 1]. Volume-subsystem diagnostics are included in every mode; shell and clear mode do not render the volume. Resource memory values estimate declared render resources, not measured device memory. Downloads contain the latest rendered snapshot.</p>
+    <div id="status" role="status" aria-live="polite">Preparing diagnostics…</div>
+    <div id="replay-notice" role="status" aria-live="polite"></div>
+    <section id="field-summary" aria-labelledby="field-summary-heading" aria-describedby="field-summary-help" hidden>
+      <h2 id="field-summary-heading">Fixed seeded weather-field sample</h2>
+      <dl>
+        <dt>Sampled world date</dt><dd id="field-sampled-date"></dd>
+        <dt>Field coverage</dt><dd id="field-coverage"></dd>
+        <dt>Cloud-top height</dt><dd id="field-cloud-top"></dd>
+        <dt>Sample direction</dt><dd>[0, 0, 1]</dd>
+      </dl>
+      <p id="field-summary-help">This fixed direction samples the seeded weather field at the rendered date. Field coverage is separate from the volumetric coverage multiplier and does not measure cloud coverage in the preview image.</p>
+    </section>
+    <pre id="diagnostics" aria-label="Current cloud rendering diagnostics">Waiting for the first rendered frame…</pre>
   </aside>
   <div id="view"><span id="stamp">loading</span></div>
 </main>

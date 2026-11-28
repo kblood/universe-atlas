@@ -231,6 +231,7 @@ export class GalaxySpace {
       this.dirty = true;
       if (chunkKey(next) === this.cell) this.arrived(chunk);
     } catch (e) {
+      if (this.stopped) return;
       this.retryAt = performance.now() + 5000;
       if (this.failures++ === 0) this.failed(String(e));
     } finally {
@@ -322,6 +323,15 @@ export class GalaxySpace {
     const positions=this.historical.geometry.getAttribute('position') as THREE.BufferAttribute;
     return positions.getX(index)<1e8?star:null;
   }
+  catalogueAtIndex(cloud:THREE.Points,index:number,t:bigint):SystemRef|null {
+    if(this.lastWorldNs!==t||!Number.isInteger(index)||index<0)return null;
+    const refs=cloud===this.anchors?this.refs:cloud===this.nearby?this.nearbyRefs:null;
+    const ref=refs?.[index];
+    if(!ref)return null;
+    const alive=cloud.geometry.getAttribute('alive'),positions=cloud.geometry.getAttribute('position');
+    if(!alive||!positions||index>=alive.count||index>=positions.count)return null;
+    return alive.getX(index)>0?ref:null;
+  }
   findPopulation(id:string,t:bigint):HistoricalStar|undefined {
     const star=this.historicalStars.find(item=>item.id===id);
     if(!star||star.birthNs>t||star.deathNs<=t)return undefined;
@@ -357,7 +367,11 @@ export class GalaxySpace {
       residentChunks: this.wanted.filter((c) => this.cache.has(chunkKey(c)))
         .length,
       visibleBudget: 27 * 512,
-      anchorSample: this.refs.slice(0, 4),
+      anchorSample: this.refs.slice(0, 4).map((ref) => ({
+        ...ref,
+        cell: [...ref.cell] as V3,
+        position: [...ref.position] as V3,
+      })),
     };
   }
 }

@@ -9,7 +9,11 @@ import {classify} from './known-failures.mjs';
 export const classOf = title => (/^(HARD|CONTRACT|VISUAL-ADVISORY|INFO):/.exec(title) || [, 'HARD'])[1];
 export function appendLine(path, row) {
   const fd = openSync(path, 'a');
-  try { writeSync(fd, JSON.stringify(row) + '\n'); fsyncSync(fd); } finally { closeSync(fd); }
+  let appendFailed = false;
+  // Always close once; preserve the append failure over a secondary close failure.
+  try { writeSync(fd, JSON.stringify(row) + '\n'); fsyncSync(fd); }
+  catch (error) { appendFailed = true; throw error; }
+  finally { try { closeSync(fd); } catch (error) { if (!appendFailed) throw error; } }
 }
 const rel = f => (isAbsolute(f || '') ? relative(process.cwd(), f) : f || '').replaceAll('\\', '/');
 
@@ -37,12 +41,13 @@ export default async function* tierReporter(source) {
       const status = d.todo ? 'todo' : d.skip ? 'skip' : fail ? 'fail' : 'pass';
       const msgs = sub.get(file) ?? [];sub.delete(file);
       if (fail && d.details?.error) msgs.unshift(String(d.details.error.cause?.message ?? d.details.error.message ?? d.details.error).slice(0, 600));
-      pending.set(file, {t: new Date().toISOString(), file, step: process.env.ATLAS_TIER_STEP || file, test: title, class: classOf(title), status,
+      const row={t: new Date().toISOString(), file, step: process.env.ATLAS_TIER_STEP || file, test: title, class: classOf(title), status,
         skipReason: typeof d.skip === 'string' ? d.skip : typeof d.todo === 'string' ? d.todo : undefined,
         coverage: aware && (tier === 'smoke' || tier === 'work') ? 'subset' : 'full', ms: Math.round(d.details?.duration_ms ?? 0),
-        known: fail && classify([{title, file}], known).matched.length > 0, attempt: Number(process.env.ATLAS_TIER_ATTEMPT || 1), diag: msgs});
-      setTimeout(() => flush(file), 100).unref();
-      yield `${fail ? 'FAIL' : status.toUpperCase()} ${file} :: ${title}\n`;
+        known: fail && classify([{title, file}], known).matched.length > 0, attempt: Number(process.env.ATLAS_TIER_ATTEMPT || 1), diag: msgs};
+      pending.set(file,row);
+      setTimeout(() => {if(pending.get(file)===row)flush(file);}, 100).unref();
+      yield `${status.toUpperCase()} ${file} :: ${title}\n`;
     }
   }
   for (const file of [...pending.keys()]) flush(file);

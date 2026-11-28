@@ -81,7 +81,7 @@ self.onmessage=async({data})=>{
         if(!census)throw new Error('Forest census is not configured');
         const started=performance.now(),addresses=forestPatchAddresses(data.center,radiusM,data.rangeM);
         const packed=new Float64Array(addresses.length*4);
-        addresses.forEach((a,i)=>packed.set([a.face,a.n,a.x,a.y],i*4));
+        for(let i=0;i<addresses.length;i++){const a=addresses[i]!,offset=i*4;packed[offset]=a.face;packed[offset+1]=a.n;packed[offset+2]=a.x;packed[offset+3]=a.y;}
         self.postMessage({type:'selection',generation,requestId:selectionRequest,context:census.context,packed,selectionMs:performance.now()-started},[packed.buffer]);
       }catch(error){self.postMessage({type:'error',phase:'selection',generation,requestId:selectionRequest,context:census?.context??null,error:String(error)});}
       return;
@@ -97,7 +97,7 @@ self.onmessage=async({data})=>{
     requestId=data.requestId;
     if(!census)throw new Error('Forest census is not configured');
     if(!Array.isArray(data.addresses)||data.addresses.length>MAX_BATCH_PATCHES)throw new Error('Forest census batch limit exceeded');
-    const addresses:ForestPatchAddress[]=data.addresses.map((address:ForestPatchAddress)=>{
+    const addresses:ForestPatchAddress[]=Array.from(data.addresses,(address:ForestPatchAddress)=>{
       validateForestPatchAddress(address);if(address.n!==census!.n)throw new Error('Forest census grid mismatch');return {...address};
     });
     job={addresses,index:0,active:false,results:[],started:performance.now(),slices:0,maxSliceMs:0};schedule();

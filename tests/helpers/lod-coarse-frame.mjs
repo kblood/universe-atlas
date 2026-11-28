@@ -45,7 +45,10 @@ export function frameConfig(tier = 'default') {
 export const CONTROL = Object.freeze({carveFactor: 2, edgeOffsetM: 1, stepM: 10});
 
 const pct = (a, q) => {const s = Float64Array.from(a).sort();return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN;};
-export const stats = a => ({count: a.length, p50: pct(a, .5), p99: pct(a, .99), max: a.length ? Math.max(...a) : NaN});
+export const stats = a => {
+  let maximum = -Infinity;for (const value of a) maximum = Math.max(maximum, value);
+  return {count: a.length, p50: pct(a, .5), p99: pct(a, .99), max: a.length ? maximum : NaN};
+};
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const unit = p => {const l = Math.hypot(...p);return p.map(v => v / l);};
 
@@ -55,7 +58,8 @@ const unit = p => {const l = Math.hypot(...p);return p.map(v => v / l);};
 export function frameViolations(pair, roomM, epsUpM) {
   let below = 0, above = 0;
   for (let i = 0; i < pair.parent.length; i++) {
-    // Written as !(... <= bound) so a non-finite height counts as a violation.
+    // Non-finite height evidence violates both directions; finite pairs retain the supplied bounds, including Infinity.
+    if (!Number.isFinite(pair.parent[i]) || !Number.isFinite(pair.child[i])) { below++; above++; continue; }
     if (!(pair.parent[i] - pair.child[i] <= roomM)) below++;
     if (!(pair.child[i] - pair.parent[i] <= epsUpM)) above++;
   }
@@ -65,7 +69,7 @@ export function frameViolations(pair, roomM, epsUpM) {
  * the shared direction) lies more than epsUpM above the parent's STORED height. Non-finite counts as a violation. */
 export function carvingFrameViolations(pair, epsUpM) {
   let above = 0;
-  for (let i = 0; i < pair.parent.length; i++) if (!(pair.childPoint[i] - pair.parent[i] <= epsUpM)) above++;
+  for (let i = 0; i < pair.parent.length; i++) if (!Number.isFinite(pair.parent[i]) || !Number.isFinite(pair.childPoint[i]) || !(pair.childPoint[i] - pair.parent[i] <= epsUpM)) above++;
   return above;
 }
 /** EDGE: matched edge vertices whose stored surface or morph-start heights differ (not Object.is), and rendered vertex

@@ -8,7 +8,7 @@ import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav.ts';
 const out=process.env.ATLAS_RESULTS||'test-results/fauna-moving-coat-seam';await mkdir(out,{recursive:true});const world=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8')).worlds[0];
 const date=String(BigInt(world.date)+BigInt(process.env.FAUNA_COAT_OFFSET_SECONDS||0)*1000000000n);
-let server,browser,lock;const report={ok:false,errors:[],frames:[],target:world.target.id,scope:'natural production near-rig hysteresis of the same reticulated genotype, paired94m camera plus moving snapshots; visual review required'};
+let server,browser,lock,operationFailed=false;const report={ok:false,errors:[],frames:[],target:world.target.id,scope:'natural production near-rig hysteresis of the same reticulated genotype, paired94m camera plus moving snapshots; visual review required'};
 try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=server.build;lock=await acquireGpuLock({owner:'actual moving near to LOD coat seam',capture:true,retryMs:30000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',e=>report.errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
  const params=new URLSearchParams({seed:'LETHRA-001',g:'G001',system:world.bodyId.split('/planet/')[0],body:world.bodyId,date:world.date,wv:encodeVersions(CURRENT_VERSIONS),mv:MODEL_MANIFEST_ID,'fauna-lod-prototype':'float'});await page.goto(server.base+'?'+params);await page.waitForFunction(()=>window.__atlas?.ready&&window.__atlas.terrain.tiles.ready,undefined,{timeout:180000});
  const radius=await page.evaluate(()=>window.__atlas.state.body.radiusM),at=new THREE.Vector3(...world.target.position).multiplyScalar(radius),up=at.clone().normalize(),ref=Math.abs(up.y)>.92?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0),tangent=new THREE.Vector3().crossVectors(ref,up).normalize();
@@ -19,4 +19,12 @@ try{server=await startDistPreview({dist:process.env.ATLAS_DIST});report.build=se
   if(label==='near94')assert(state.owners.some(x=>x.tier==='near'));if(label==='lod94')assert(state.owners.some(x=>x.tier.startsWith('lod')));
   if(label==='near94'||label==='lod94'){await page.evaluate(()=>window.__atlas.setExplorationPaused(false));for(let i=1;i<=3;i++){await page.waitForTimeout(400);await capture(label+'-moving'+i,true);}await page.evaluate(()=>window.__atlas.setExplorationPaused(true));}
  }assert.deepEqual(report.errors,[]);report.ok=true;
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){operationFailed=true;report.ok=false;throw error;}finally{
+ let finalizationFailed=false,finalizationError;
+ const finalize=async action=>{try{await action();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}};
+ await finalize(()=>browser?.close());
+ await finalize(()=>lock?.release());
+ await finalize(()=>server?stopServer(server.child):undefined);
+ await finalize(()=>writeFile(out+'/report.json',JSON.stringify(report,null,2)));
+ if(!operationFailed&&finalizationFailed)throw finalizationError;
+}

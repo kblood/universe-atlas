@@ -149,8 +149,7 @@ export function sampleRiverRegion(region:RiverRegion,d:[number,number,number],ba
   // at its ellipse, taper it to zero at that river's wet edge, and use smooth
   // endpoint slopes. This prevents a lake collar from lifting a dry riverbank
   // while still avoiding the old lake-edge handoff to a distant river bank.
-  const riverEdge=canonicalRiverEdgeDistance(region,px,pz);
-  if(outward>=lakeCorridor)return fallback;
+  const riverEdge=outward>=lakeCorridor?Infinity:canonicalRiverEdgeDistance(region,px,pz);
   const ratio=Number.isFinite(riverEdge)?outward/Math.max(1e-9,outward+riverEdge):0,riverConstraint=1-ratio*ratio*(3-2*ratio);
   const bank=clamp(1-outward/lakeCorridor,0,1)*riverConstraint,smooth=bank*bank*(3-2*bank),lakeRock=lake.water+(baseHeightM-lake.water)*(1-smooth);
   // Both the lake shape and blend have zero slope at the shoreline. The collar

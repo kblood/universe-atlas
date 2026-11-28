@@ -12,8 +12,9 @@ import {enterOrdinaryHabitat,canonicalControl,failureDiagnostics} from './helper
 import {faunaGroundHeight,FAUNA_GROUND_N,FAUNA_GROUND_HALF_M,FAUNA_GROUND_STEP_M} from '../src/fauna-ground.ts';
 assert.equal(process.env.PLANET_COMPOSER_COHORT_START,'1');process.env.PLANET_COMPOSER_COHORT_EXTRACT_ONLY='1';
 const out=resolve(process.env.ATLAS_RESULTS);await mkdir(out,{recursive:true});const fixture=JSON.parse(await readFile(new URL('./fixtures/planet-composer-migration-scenarios.json',import.meta.url),'utf8')).worlds.find(x=>x.index===0);
-const require=createRequire('C:/LLM/IWSDK/universe-atlas/package.json'),{chromium}=require('playwright'),report={scope:'actual ordinary paused arrival input extraction only; NOT migration acceptance',ok:false};let server,lock,browser,page;
+const require=createRequire('C:/LLM/IWSDK/universe-atlas/package.json'),{chromium}=require('playwright'),report={scope:'actual ordinary paused arrival input extraction only; NOT migration acceptance',ok:false};let server,lock,browser,page,operationFailed=false;
 const stringify=x=>JSON.stringify(x,(_,v)=>typeof v==='number'&&!Number.isFinite(v)?String(v):v,2);
+const errorText=error=>{try{return String(error?.stack??error);}catch{return 'Unable to format error';}};
 try{
  server=await startDistPreview({root:process.env.ATLAS_BUILD_ROOT,dist:process.env.ATLAS_DIST});report.build=await(await fetch(new URL('build-info.json',server.base))).json();assert.equal(report.build.commit,process.env.ATLAS_EXPECT_SHA);assert.equal(report.build.dirty,false);
  lock=await acquireGpuLock({owner:'actual paused planetary cohort fixture extraction',capture:true,retryMs:10000,timeoutMs:60000});browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});page=await browser.newPage({viewport:{width:1440,height:1000}});report.errors=[];page.on('pageerror',e=>report.errors.push(String(e)));report.arrival=await enterOrdinaryHabitat(page,server.base,fixture);
@@ -26,4 +27,17 @@ try{
  const core=await import(pathToFileURL(resolve(process.env.PLANET_COMPOSER_KIT,'src/planet-composer.ts')).href);for(const c of data.candidates){compareMember(c.member,expected.get(c.id));assert.equal(core.planetComposerSourceIdentity(c.definition,{presentation:'realism-1',codePin:data.kitCommit}).key,c.sourceKey);assert(c.matrix.length===16&&c.matrix.every(Number.isFinite));}
  let maxGroundDifferenceM=0;for(const p of data.groundProfiles)for(const s of p.samples)maxGroundDifferenceM=Math.max(maxGroundDifferenceM,Math.abs(faunaGroundHeight(Float64Array.from(p.rawGrid),s.x,s.z)*p.relief-s.heightM));assert(maxGroundDifferenceM<1e-10);
  const bytes=await readFile(out+'/cohort.json');report.receipt={path:out+'/cohort.json',sha256:createHash('sha256').update(bytes).digest('hex'),candidates:data.candidates.length,canonicalResidents:control.members.length,groundProfiles:data.groundProfiles.length,maxGroundDifferenceM,sourceIdentitiesExact:true,canonicalIdentityGenomesExact:true,canonicalAnchorToleranceM:1e-12,maxAnchorDifferenceM,actualClockPaused:true};report.diagnostics=await failureDiagnostics(page);await page.screenshot({path:out+'/ordinary-paused-arrival.png'});assert.deepEqual(report.errors,[]);assert.deepEqual(await(await fetch(new URL('build-info.json',server.base))).json(),report.build);report.ok=true;
-}catch(e){report.failure=String(e.stack??e);if(page)report.diagnostics=await failureDiagnostics(page).catch(x=>({error:String(x)}));await page?.screenshot({path:out+'/failure.png'}).catch(()=>{});throw e;}finally{await browser?.close();await lock?.release();if(server?.child)await stopServer(server.child);await writeFile(out+'/report.json',stringify(report));}
+}catch(e){
+ operationFailed=true;report.ok=false;report.failure=errorText(e);
+ try{if(page)report.diagnostics=await failureDiagnostics(page);}catch(error){report.diagnostics={error:errorText(error)};}
+ try{await page?.screenshot({path:out+'/failure.png'});}catch{}
+ throw e;
+}finally{
+ let finalizationFailed=false,finalizationError;
+ const recordFinalizationFailure=error=>{report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}};
+ try{await browser?.close();}catch(error){recordFinalizationFailure(error);}
+ try{await lock?.release();}catch(error){recordFinalizationFailure(error);}
+ try{if(server?.child)await stopServer(server.child);}catch(error){recordFinalizationFailure(error);}
+ try{await writeFile(out+'/report.json',stringify(report));}catch(error){recordFinalizationFailure(error);}
+ if(!operationFailed&&finalizationFailed)throw finalizationError;
+}

@@ -38,13 +38,11 @@ export type Membership = {speciesId:string;suitability:number;occupied:boolean;r
 export type DatedBiosphere = {dateMyr:number;dateNs:string;stage:'unformed'|'forming'|'sterile'|'microbial'|'complex';surfaceAvailable:boolean;species:Species[];digest:string};
 export type Placement = {id:string;speciesId:string|null;rockId:string|null;variant:number;x:number;z:number;rotation:number;scale:number};
 
-// was 'biosphere-lab-2': reseeded by (seed, bodyAddress) instead of a bare
-// profile string (contract §2.4 rekey — two planets sharing a profile no
-// longer share a biosphere history), and world.formationMyr/surfaceMyr can
-// now be anchored to a real PlanetLifecycle instead of always being an
-// independently-seeded fictional offset. Species existence timing output
-// changes for every caller, hence the bump (docs/time-and-coordinates-contract.md §6.2).
-export const BIOSPHERE_VERSION = 'biosphere-lab-3';
+// v4 changes the seed/address tuple encoding to remove delimiter ambiguity.
+// v3 used `${seed}/${bodyAddress}`, so ('a/b','c') and ('a','b/c') shared
+// every generated identity. Keep the pair unambiguous and version the changed
+// histories/identities (docs/time-and-coordinates-contract.md §6.2).
+export const BIOSPHERE_VERSION = 'biosphere-lab-4';
 const MAX_SEED_LENGTH = 160;
 export const MIN_DATE_MYR = -20_000, MAX_DATE_MYR = 20_000;
 const PLOT_M = 64, MAX_PLACEMENTS = 700, VARIANT_COUNT = 4;
@@ -226,7 +224,7 @@ export type RealPlanetClock = {surfaceMyr:number};
 export function generateBiosphere(seed:string, profile:PlanetProfile, bodyAddress:string, realClock?:RealPlanetClock):BiosphereWorld {
   requireSeed(seed); requireProfile(profile); requireBodyAddress(bodyAddress);
   if (realClock!==undefined && (!Number.isFinite(realClock.surfaceMyr) || !Number.isInteger(realClock.surfaceMyr) || realClock.surfaceMyr<=0 || realClock.surfaceMyr>MAX_DATE_MYR)) throw new Error(`realClock.surfaceMyr must be a finite positive integer up to ${MAX_DATE_MYR}`);
-  const key=`${seed}/${bodyAddress}`;
+  const key=JSON.stringify([seed,bodyAddress]);
   const formationMyr=realClock?0:-12_000+Math.floor(random01(`${key}/formation`)*1_000);
   const surfaceMyr=realClock?realClock.surfaceMyr:formationMyr+80+Math.floor(random01(`${key}/surface`)*140);
   const planetId=`${BIOSPHERE_VERSION}/planet/${digest(`${profile}/${key}`)}`, name=`${pick(worldWords,`${key}/world`)} ${pick(placeWords,`${key}/world-place`)}`;
@@ -262,6 +260,8 @@ export function generateBiosphere(seed:string, profile:PlanetProfile, bodyAddres
  * one of the four `PlanetProfile` values — this helper is only for callers
  * deriving a profile from a real body instead of picking one by hand. */
 export function profileFromPhysicalProperties(body:{water:number; temperatureK:number}, starStage:'unformed'|'main-sequence'|'giant'|'remnant'):PlanetProfile {
+  if (!body || typeof body!=='object' || !Number.isFinite(body.water)) throw new Error('body.water must be finite');
+  if (!Number.isFinite(body.temperatureK)) throw new Error('body.temperatureK must be finite');
   if (starStage!=='main-sequence' && starStage!=='giant') return 'airless';
   if (!(body.water>0)) return 'airless';
   if (body.temperatureK>=295) return 'arid';
@@ -320,7 +320,7 @@ export function specimenTraits(species:Species,variant:number,stage:'juvenile'|'
 export function communityPlacements(world:BiosphereWorld,habitatId:string,dateMyr:number):Placement[] {
   worldLooksValid(world); requireDate(dateMyr); if(typeof habitatId!=='string' || !habitatId) throw new Error('habitatId is required');
   const habitat=world.habitats.find(h=>h.id===habitatId); if(!habitat) throw new Error(`Unknown habitat: ${habitatId}`);
-  if (!biosphereAt(world,dateMyr).surfaceAvailable) return [];
+  if (dateMyr<world.surfaceMyr) return [];
   const candidates: (Placement & {priority:number})[]=[];
   for (const rock of world.rocks) for(let slot=0;slot<14;slot++) { const key=`${world.seed}/plot/${habitatId}/rock/${rock.id}/${slot}`; candidates.push({id:key,speciesId:null,rockId:rock.id,variant:slot%VARIANT_COUNT,x:round(random01(`${key}/x`)*PLOT_M-PLOT_M/2,3),z:round(random01(`${key}/z`)*PLOT_M-PLOT_M/2,3),rotation:round(random01(`${key}/r`)*Math.PI*2,4),scale:round(.65+random01(`${key}/s`)*.8,3),priority:random01(`${key}/p`)}); }
   for (const species of world.species) { const membership=habitatMembership(world,species,habitat,dateMyr); if(!membership.occupied) continue; const slots=species.kind==='grass'?100:species.kind==='shrub'?34:species.kind==='tree'?18:5; for(let slot=0;slot<slots;slot++) { const key=`${world.seed}/plot/${habitatId}/species/${species.id}/${slot}`; if(random01(`${key}/presence`)>membership.suitability) continue; candidates.push({id:key,speciesId:species.id,rockId:null,variant:slot%VARIANT_COUNT,x:round(random01(`${key}/x`)*PLOT_M-PLOT_M/2,3),z:round(random01(`${key}/z`)*PLOT_M-PLOT_M/2,3),rotation:round(random01(`${key}/r`)*Math.PI*2,4),scale:round(.72+random01(`${key}/s`)*.55,3),priority:random01(`${key}/p`)}); } }

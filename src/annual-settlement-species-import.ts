@@ -97,7 +97,7 @@ export async function readAnnualSettlementSpeciesAttachment(input:Uint8Array,con
   if(annual.adoption.records.length>1024)fail('composition history exceeds 1024 records');
   const residents=await reviewSettlementResidentAllocationLedger(sources.residentAllocationLedger);current();
   const resident=residents.active.find((row:JsonObject)=>row.recordSha256===document.parents.residentAllocationRecordSha256);
-  if(!resident)fail('explicit resident parent is not active in the complete supplied history');
+  if(!resident)throw new TypeError('Annual settlement Species: explicit resident parent is not active in the complete supplied history');
   const projection=bodyProjection(sources.refinementAnnualBody,r.target.body);
   if(!same(projection,sources.residentAnnualBody)||canonical(projection)!==owner.observations.canonicalBodyJson)fail('complete resident annual source differs from full selected-body projection/current import');
   const spatial=await reviewCivilizationSpatialAttachment(originals.spatial,owner.observations,owner.annualBodyPin,isCurrent);current();

@@ -82,10 +82,21 @@ export function generateTierSets() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(SELF)) {
-  const i = process.argv.indexOf('--reason'), reason = i < 0 ? null : process.argv[i + 1];
-  if (!reason) throw new Error('usage: npm run tier-sets:generate -- --reason "<why>" (recorded in the history ledger)');
+  const args=process.argv.slice(2);
+  if(args.length!==2||args[0]!=='--reason'||!args[1]?.trim()||args[1].trim().startsWith('-'))
+    throw new Error('usage: npm run tier-sets:generate -- --reason "<why>" (one nonblank reason is required and recorded in the history ledger)');
+  const reason=args[1];
   const path = new URL('../../tests/tier-sets.json', SELF);
-  let history = [];try {history = JSON.parse(readFileSync(path, 'utf8')).history ?? [];} catch {}
+  let previousSource;
+  try {previousSource = readFileSync(path, 'utf8');} catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  let history = [];
+  if (previousSource !== undefined) {
+    const previous = JSON.parse(previousSource);
+    if (!Array.isArray(previous?.history)) throw new Error('tests/tier-sets.json: history must be an array');
+    history = previous.history;
+  }
   const sets = generateTierSets(), commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {encoding: 'utf8'}).trim();
   history.push({date: new Date().toISOString().slice(0, 10), commit, sha256: sets.sha256, inputs: sets.inputs, reason});
   writeFileSync(path, JSON.stringify({...sets, history}, null, 1) + '\n');

@@ -170,6 +170,10 @@ test('profileFromPhysicalProperties is a deterministic, address-independent clas
   assert.equal(profileFromPhysicalProperties({water:.4,temperatureK:300},'main-sequence'),'arid');
   assert.equal(profileFromPhysicalProperties({water:.4,temperatureK:270},'giant'),'cold');
   assert.equal(profileFromPhysicalProperties({water:.4,temperatureK:286},'giant'),'temperate');
+  for(const temperatureK of [Number.NaN,Number.POSITIVE_INFINITY,Number.NEGATIVE_INFINITY])
+    assert.throws(()=>profileFromPhysicalProperties({water:.4,temperatureK},'main-sequence'),/body\.temperatureK must be finite/);
+  for(const water of [Number.NaN,Number.POSITIVE_INFINITY,Number.NEGATIVE_INFINITY])
+    assert.throws(()=>profileFromPhysicalProperties({water,temperatureK:286},'main-sequence'),/body\.water must be finite/);
 });
 // Contract §2.4: "world.formationMyr/world.surfaceMyr ... become derived
 // from the real PlanetLifecycle: formationMyr = 0 ... surfaceMyr =

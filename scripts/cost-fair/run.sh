@@ -19,6 +19,12 @@
 set -u
 H=$(pwd)/scripts/cost-fair; SLOT=$(pwd)/tests/helpers/test-slot.mjs; N=${N:-30}
 : "${REF:?}" "${REF2:?}" "${CAND:?}" "${OUT:?}"
+node -e '
+  const n=process.argv[1];
+  if(!/^[0-9]+$/.test(n)||!Number.isSafeInteger(Number(n))||Number(n)<=0){
+    console.error("cost-fair run.sh: N must be a positive decimal safe integer");process.exit(64);
+  }
+' -- "$N" || exit 64
 node "$H/slot-held.mjs"; held=$?
 if [ $held = 10 ]; then :
 elif [ $held = 11 ] && [ -z "${COST_FAIR_SLOT_ENTERED:-}" ]; then
@@ -26,6 +32,7 @@ elif [ $held = 11 ] && [ -z "${COST_FAIR_SLOT_ENTERED:-}" ]; then
   exec node "$SLOT" -- sh "$0"
 else echo "cost-fair run.sh: refused (slot-held exit $held, entered=${COST_FAIR_SLOT_ENTERED:-}): never nest; start the batch at the top level" >&2; exit 2; fi
 
+node "$H/source-manifest.mjs" "$OUT" "$REF" "$REF2" "$CAND" || exit 5
 mkdir -p "$OUT/rec"
 want="N=$N REF=$REF REF2=$REF2 CAND=$CAND"
 if [ -f "$OUT/protocol.txt" ]; then
@@ -45,10 +52,10 @@ start() { seq=$((seq + 1)); tag="$1 $2 $3 $4 i=$i"; rf="$OUT/rec/$(printf %04d $
 finish() { if [ $1 = 0 ] && [ "$(wc -l < "$rf.tmp")" = 1 ]; then mv "$rf.tmp" "$rf.json"; else { echo "exit=$1"; cat "$rf.tmp" 2>/dev/null; } > "$rf.fail"; rm -f "$rf.tmp"; fi
   echo "$(date +%T) $tag exit=$1" >> "$OUT/exits.log"; }
 c1() { start c1 $4 $1 $3 || return 0
-  node $H/c1-ab.mjs $1 "$REF" "$2" "$PC/points-$1" $3 $4 "$rf.tmp" >> "$OUT/c1.log" 2>&1 < /dev/null; finish $?; }
+  node "$H/c1-ab.mjs" $1 "$REF" "$2" "$PC/points-$1" $3 $4 "$rf.tmp" >> "$OUT/c1.log" 2>&1 < /dev/null; finish $?; }
 orbit() { if [ $3 = ref ]; then A="$REF"; B="$2"; else A="$2"; B="$REF"; fi
   start orbit $4 $1 $3 || return 0
-  node $H/orbit-ab.mjs $1 "$A" "$B" 7 "" "$4|first=$3" > "$rf.tmp" 2>> "$OUT/orbit.err" < /dev/null; finish $?; }
+  node "$H/orbit-ab.mjs" $1 "$A" "$B" 7 "" "$4|first=$3" > "$rf.tmp" 2>> "$OUT/orbit.err" < /dev/null; finish $?; }
 i=1
 while [ $i -le $N ]; do
   seq=$(((i - 1) * 16))
@@ -59,6 +66,7 @@ while [ $i -le $N ]; do
   done
   i=$((i + 1))
 done
+node "$H/source-manifest.mjs" "$OUT" "$REF" "$REF2" "$CAND" || exit 5
 for t in c1 orbit; do for x in "$OUT"/rec/*-$t-*.json; do [ -f "$x" ] && cat "$x"; done > "$OUT/$t.jsonl"; done
 nf=0; for x in "$OUT"/rec/*.fail; do [ -f "$x" ] && nf=$((nf + 1)); done
 echo "$(date +%T) DONE c1=$(wc -l < "$OUT/c1.jsonl") orbit=$(wc -l < "$OUT/orbit.jsonl") failed=$nf" >> "$OUT/exits.log"

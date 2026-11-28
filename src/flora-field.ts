@@ -54,7 +54,7 @@ export type Vec3 = [number, number, number];
 // ---------------------------------------------------------------------------
 
 export type FloraKind = 'tree' | 'shrub' | 'grass' | 'flower';
-export const FLORA_KIND_NAMES: readonly FloraKind[] = ['tree', 'flower', 'grass', 'shrub'];
+export const FLORA_KIND_NAMES: readonly FloraKind[] = Object.freeze(['tree', 'flower', 'grass', 'shrub']);
 export const FLORA_LOD_COUNT = 3;
 
 // ---------------------------------------------------------------------------

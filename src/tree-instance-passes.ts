@@ -12,8 +12,8 @@ export class TreeInstancePasses {
   private readonly restore:(()=>void)[]=[];
   private readonly meshes:readonly InstancedMesh[];
   constructor(meshes:readonly InstancedMesh[]){
-    this.meshes=meshes;
-    for(const mesh of meshes){
+    this.meshes=[...new Set(meshes)];
+    for(const mesh of this.meshes){
       const render=mesh.onBeforeRender,rendered=mesh.onAfterRender,before=mesh.onBeforeShadow,after=mesh.onAfterShadow;
       const onRender:typeof render=function(this:InstancedMesh,...args){
         // Reflection/capture cameras keep the previous full-union submission.
@@ -68,7 +68,10 @@ export class TreeInstancePasses {
 export class TreeInstanceRows {
   private readonly rows:{attribute:BufferAttribute;ranges:InstanceUpdateRanges}[];
   constructor(attributes:readonly BufferAttribute[]){
-    if(attributes.some(a=>!(a as BufferAttribute&{isInstancedBufferAttribute?:boolean}).isInstancedBufferAttribute))throw new Error('Expected owned tree instance attributes');
+    for(let i=0;i<attributes.length;i++){
+      const attribute=attributes[i],instance=attribute as BufferAttribute&{isInstancedBufferAttribute?:boolean;meshPerAttribute?:number};
+      if(!(i in attributes)||!instance?.isInstancedBufferAttribute||instance.meshPerAttribute!==1)throw new Error('Expected owned tree instance attributes');
+    }
     this.rows=[...new Set(attributes)].map(attribute=>({attribute,ranges:new InstanceUpdateRanges()}));
   }
   swap(a:number,b:number,count:number){

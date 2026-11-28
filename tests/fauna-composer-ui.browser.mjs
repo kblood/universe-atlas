@@ -13,7 +13,7 @@ const errors=[],evidence=[];
 const snapshot=async()=>Object.fromEntries(await Promise.all(['fauna-composer.ts','fauna-composer-recipe.ts','fauna-composer-rig.ts','fauna-composer-mesh.ts','creature-lab-composer.ts','creature-lab.ts','creature-lab-state.ts'].map(async name=>[name,createHash('sha256').update(await readFile(new URL(`../src/${name}`,import.meta.url))).digest('hex')])));
 const sourceBefore=await snapshot();
 await withGpuLock({owner:'composer-independent-ui',timeoutMs:60000,staleMs:Infinity},async()=>{
- const browser=await chromium.launch({headless:true,args:browserArgs});let activePage;
+ const browser=await chromium.launch({headless:true,args:browserArgs});let activePage,operationFailed=false;
  try {
   const context=await browser.newContext({viewport:{width:1440,height:1080}}),page=await context.newPage();
   activePage=page;
@@ -146,6 +146,43 @@ await withGpuLock({owner:'composer-independent-ui',timeoutMs:60000,staleMs:Infin
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new Error('Intentional clipboard-denied fixture');}}}));
   await page.click('#share-specimen');await page.waitForSelector('#share-link',{state:'visible'});const link=await page.locator('#share-link').inputValue();const shared=await settle();assert.equal(shared.playing,false);assert.equal(new URL(link).searchParams.get('mode'),'composer');assert(new URL(link).searchParams.get('compareRecipe'));await shoot('comparison-shared');
   await page.goto(link,{waitUntil:'networkidle'});const replay=await settle();assert.equal(replay.playing,false);assert.equal(replay.time,shared.time);assert.equal(replay.motion,shared.motion);assert.equal(replay.compare,true);assert.deepEqual(replay.actors.map(a=>a.encoded),shared.actors.map(a=>a.encoded));assert.deepEqual(replay.actors.map(a=>a.pose.positions),shared.actors.map(a=>a.pose.positions));
+  // Paused comparison close-ups follow the editing target without rebuilding or changing the replay.
+  assert.equal(replay.actors.length,2);assert.notEqual(replay.actors[0].encoded,replay.actors[1].encoded);assert.equal(replay.editTarget,'first');
+  const vectorEpsilon=1e-4; // Allow small OrbitControls damping/round-off differences.
+  const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+  const cameraTarget=()=>page.evaluate(()=>window.__creatureLab.camera.target);
+  const anchor=(s,focus)=>{
+   if(focus==='eyes'){assert(s.eyeFrame,'selected actor has an eye frame');return s.eyeFrame.centre;}
+   assert(s.headEnvelope,'selected actor has head bounds');return s.headEnvelope.min.map((v,i)=>(v+s.headEnvelope.max[i])/2);
+  };
+  const unchanged=s=>{
+   assert.equal(s.playing,false,'target change stays paused');assert.equal(s.time,replay.time,'target change preserves time');
+   assert.equal(s.builds,replay.builds,'target change never rebuilds');
+   assert.deepEqual(s.actors.map(a=>a.recipe),replay.actors.map(a=>a.recipe),'target change preserves both recipes');
+   assert.deepEqual(s.actors.map(a=>a.encoded),replay.actors.map(a=>a.encoded),'target change preserves encoded recipes');
+  };
+  const bodyTarget=await cameraTarget();
+  for(const side of ['second','first']){
+   await page.selectOption('#composer-edit-target',side);const body=await settle();unchanged(body);assert.equal(body.focus,'body');
+   assert(distance(await cameraTarget(),bodyTarget)<vectorEpsilon,'body framing keeps the whole comparison target');
+  }
+  for(const focus of ['head','eyes']){
+   await page.selectOption('#composer-focus',focus);const original=await settle();unchanged(original);
+   const oldAnchor=anchor(original,focus),oldTarget=await cameraTarget();
+   assert(distance(oldTarget,oldAnchor)<vectorEpsilon,`${focus}: first target matches its anchor`);
+   await page.selectOption('#composer-edit-target','second');const switched=await settle();unchanged(switched);assert.equal(switched.editTarget,'second');
+   const newAnchor=anchor(switched,focus),newTarget=await cameraTarget();
+   assert(distance(newAnchor,oldAnchor)>vectorEpsilon*10,`${focus}: comparison anchors are distinct`);
+   assert(distance(newTarget,newAnchor)<vectorEpsilon,`${focus}: switched target matches second anchor`);
+   assert(distance(newTarget,oldTarget)>vectorEpsilon*10,`${focus}: switched camera leaves first animal`);
+   await page.selectOption('#composer-edit-target','first');const restored=await settle();unchanged(restored);assert.equal(restored.editTarget,'first');
+   const restoredAnchor=anchor(restored,focus),restoredTarget=await cameraTarget();
+   assert(distance(restoredAnchor,oldAnchor)<vectorEpsilon,`${focus}: first anchor is unchanged`);
+   assert(distance(restoredTarget,restoredAnchor)<vectorEpsilon,`${focus}: camera returns to first anchor`);
+   assert(distance(restoredTarget,newTarget)>vectorEpsilon*10,`${focus}: restored camera leaves second animal`);
+   evidence.push({check:'comparison-target-refit',focus,oldAnchor,oldTarget,newAnchor,newTarget,restoredAnchor,restoredTarget,builds:restored.builds,time:restored.time});
+  }
+  await page.selectOption('#composer-focus','body');unchanged(await settle());
   await page.selectOption('#composer-edit-target','second');assert.equal(await page.locator('#composer-head').inputValue(),replay.actors[1].recipe.head,'replayed DOM values match second recipe');await page.locator('#neutral').check();await page.locator('#skeleton').check();await settle();await shoot('comparison-neutral-skeleton');await page.locator('#neutral').uncheck();await page.locator('#skeleton').uncheck();
   await page.setViewportSize({width:390,height:844});await shoot('mobile-comparison');assert(await page.locator('#composer-preset').isVisible());await page.setViewportSize({width:1440,height:1080});
   // Malformed version and duplicate identity must reject visibly, then recover via preset.
@@ -156,6 +193,16 @@ await withGpuLock({owner:'composer-independent-ui',timeoutMs:60000,staleMs:Infin
   await page.selectOption('#mode','gallery');await page.waitForFunction(()=>window.__creatureLab.composer===null);await page.selectOption('#mode','composer');await settle();
   evidence.push({check:'full-replay',shared,replay,memBefore,memAfter,link});assert.deepEqual(errors,[]);
   await writeFile(join(output,'report.json'),JSON.stringify({passed:true,target:target.href,errors,evidence,sourceBefore,sourceAfter:await snapshot(),sourceHashMeaning:'Local workspace snapshots; deployed bundle provenance must be supplied independently by build manifest',visualAcceptance:false},null,2));
- }catch(error){const current=await activePage?.evaluate(()=>({composer:window.__creatureLab?.composer,body:document.body.innerText.slice(0,6000)})).catch(()=>null);await activePage?.screenshot({path:join(output,'failure.png'),fullPage:true}).catch(()=>{});await writeFile(join(output,'failure.json'),JSON.stringify({error:String(error),errors,evidence,current,sourceBefore,sourceAfter:await snapshot()},null,2));throw error;}finally{await browser.close();}
+ }catch(error){
+  operationFailed=true;
+  let current=null,sourceAfter=null;
+  try{current=await activePage?.evaluate(()=>({composer:window.__creatureLab?.composer,body:document.body.innerText.slice(0,6000)}));}catch{}
+  try{await activePage?.screenshot({path:join(output,'failure.png'),fullPage:true});}catch{}
+  try{sourceAfter=await snapshot();}catch{}
+  try{await writeFile(join(output,'failure.json'),JSON.stringify({error:String(error),errors,evidence,current,sourceBefore,sourceAfter},null,2));}catch{}
+  throw error;
+ }finally{
+  try{await browser.close();}catch(error){if(!operationFailed)throw error;}
+ }
 });
 console.log('Composer UI technical assertions pass; inspect screenshots separately. GPU clear.');

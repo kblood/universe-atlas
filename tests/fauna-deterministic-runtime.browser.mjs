@@ -7,7 +7,7 @@ import {acquireGpuLock} from './helpers/gpu-lock.mjs';
 import {sampleDeterministicPlanetWindow} from './helpers/deterministic-planet-window.mjs';
 import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav.ts';
 const out=process.env.ATLAS_RESULTS;await mkdir(out,{recursive:true});const world=JSON.parse(await readFile('C:/LLM/IWSDK/Assets/_assetctl/life-presentation-20261009/baseline-flight/replay.json','utf8')).worlds[1],pose=world.views.find(v=>v.clearance===30);
-const report={ok:false,errors:[],runs:[],scope:'Same build, both orders; exact180 simulation steps of1ms, real CPU/GPU profiler clocks. Steady motion diagnostic, not natural gameplay FPS. Default overflow primitives and opt-in connected skins differ in geometry quality.'};let server,lock,browser;
+const report={ok:false,errors:[],runs:[],scope:'Same build, both orders; exact180 simulation steps of1ms, real CPU/GPU profiler clocks. Steady motion diagnostic, not natural gameplay FPS. Default overflow primitives and opt-in connected skins differ in geometry quality.'};let server,lock,browser,primaryFailed=false;
 const hash=buffer=>createHash('sha256').update(buffer).digest('hex');
 const stats=values=>{const sorted=[...values].sort((a,b)=>a-b),at=q=>sorted[Math.min(sorted.length-1,Math.ceil(q*sorted.length)-1)];return {samples:sorted.length,p50:at(.5),p95:at(.95),p99:at(.99),max:sorted.at(-1)};};
 try{
@@ -29,4 +29,16 @@ try{
  if(process.env.ATLAS_DIAGNOSTIC_ONLY==='1'){report.ok=report.setupOnly.settled;assert.deepEqual(report.errors,[]);}else {
  const base=report.runs[0];for(const run of report.runs){assert.equal(run.dateHash,base.dateHash);assert.deepEqual(run.ids,base.ids);assert.deepEqual(run.nearIds,base.nearIds);assert.deepEqual(run.initialGenotypes,base.initialGenotypes);for(const name of ['poses','present','camera','near','nearWorld'])assert.equal(run.buffers[name].sha256,base.buffers[name].sha256,`Changed ${name} input`);}
  const on=report.runs.filter(x=>x.enabled);assert.equal(on[0].buffers.palettes.sha256,on[1].buffers.palettes.sha256);assert.deepEqual(on[0].poolSlots,on[1].poolSlots);const source=run=>run.before.lod.ownership.filter(x=>x.sourceDigest).map(({id,sourceDigest,genomeKey})=>({id,sourceDigest,genomeKey}));assert.deepEqual(source(on[0]),source(on[1]));report.inputGate={dates:true,canonicalActivitiesAndWorldPoses:true,camera:true,visibleIds:true,sharedNearPalettes:true,sharedNearWorldMatrices:true,optInPalettesBothOrders:true,optInSourceDigests:true,coldWorkers:0};assert.deepEqual(report.errors,[]);report.ok=true;}
-}finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);await writeFile(out+'/report.json',JSON.stringify(report,null,2));}
+}catch(error){primaryFailed=true;report.ok=false;throw error;}
+finally{
+ let finalizationFailed=false,finalizationError;
+ const finalize=async action=>{
+  try{await action();}
+  catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}
+ };
+ await finalize(()=>browser?.close());
+ await finalize(()=>lock?.release());
+ await finalize(()=>server&&stopServer(server.child));
+ await finalize(()=>writeFile(out+'/report.json',JSON.stringify(report,null,2)));
+ if(!primaryFailed&&finalizationFailed)throw finalizationError;
+}

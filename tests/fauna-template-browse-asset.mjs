@@ -24,6 +24,7 @@ const report={ok:false,source:path.resolve(directory),sourceSha256:createHash('s
   maxEdgeStretch:1,minEdgeCompression:1,maxMuzzleResidualM:0,maxHoofDisplacementM:0,minSoleY:Infinity,maxLocalBoneTranslationM:0,samples:[],failures:[]};
 const point=new T.Vector3();
 function skin(parts,root){const inverse=root.matrixWorld.clone().invert();return parts.map(part=>Array.from({length:part.geometry.attributes.position.count},(_,i)=>part.getVertexPosition(i,new T.Vector3()).applyMatrix4(part.matrixWorld).applyMatrix4(inverse)));}
+let operationFailed=false,operationError;
 try{
  for(const controls of cases){
   const instance=template.instantiate();instance.apply(controls);const browse=createFaunaTemplateBrowse(instance);
@@ -53,6 +54,14 @@ try{
  }
  for(const[metric,bound,direction]of[['maxEdgeStretch',limits.edgeStretchMax,'max'],['minEdgeCompression',limits.edgeCompressionMin,'min'],['maxMuzzleResidualM',limits.muzzleResidualM,'max'],['maxHoofDisplacementM',limits.hoofDisplacementM,'max'],['minSoleY',-limits.soleBelowFloorM,'min'],['maxLocalBoneTranslationM',limits.localBoneTranslationM,'max']])if(direction==='max'?report[metric]>bound:report[metric]<bound)report.failures.push({metric,value:report[metric],bound,direction});
  report.ok=report.failures.length===0;
-}finally{template.dispose();await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');}
+}catch(error){operationFailed=true;operationError=error;report.ok=false;
+}finally{
+ let finalizationFailed=false,finalizationError;
+ const finalize=async action=>{try{await action();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}};
+ await finalize(()=>template.dispose());
+ await finalize(async()=>{await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');});
+ if(operationFailed)throw operationError;
+ if(finalizationFailed)throw finalizationError;
+}
 console.log(JSON.stringify({...report,samples:report.samples.map(s=>({controls:s.controls,measurements:s.measurements,frames:s.frames.length})),report:reportPath}));
 assert.ok(report.ok,`Actual browse audit failed: ${JSON.stringify(report.failures)}`);

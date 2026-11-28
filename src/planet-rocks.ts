@@ -388,9 +388,12 @@ export class PlanetRocks {
   }
   private batchIndex(family:number,variant:number,lod:number){return (family*ROCK_VARIANTS+variant)*ROCK_LOD_COUNT+lod;}
   private disposeBatches(){
-    this.cancelJob();
-    for(const b of this.batches){this.group.remove(b.mesh);b.mesh.geometry.dispose();b.material.dispose();b.mesh.dispose();}
-    this.batches=[];
+    let failed=false,firstError:unknown;
+    const cleanup=(action:()=>void)=>{try{action();}catch(error){if(!failed){failed=true;firstError=error;}}};
+    cleanup(()=>this.cancelJob());
+    const batches=this.batches;this.batches=[];
+    for(const b of batches){cleanup(()=>{this.group.remove(b.mesh);});cleanup(()=>b.mesh.geometry.dispose());cleanup(()=>b.material.dispose());cleanup(()=>b.mesh.dispose());}
+    if(failed)throw firstError;
   }
   private clearResidents(){
     for(const t of this.tiers){t.residents.clear();t.wanted=[];t.records=[];t.queue=[];t.queueIndex=0;t.valid=false;t.truncated=0;}
@@ -785,9 +788,12 @@ export class PlanetRocks {
   }
   dispose(){
     if(this.disposed)return;
-    this.disposed=true;this.disposeBatches();
+    this.disposed=true;let failed=false,firstError:unknown;
+    const cleanup=(action:()=>void)=>{try{action();}catch(error){if(!failed){failed=true;firstError=error;}}};
+    cleanup(()=>this.disposeBatches());
     // Wanted lists, records and queues go too, so nothing rock-owned stays reachable.
-    this.clearResidents();
-    this.group.removeFromParent();
+    cleanup(()=>this.clearResidents());
+    cleanup(()=>{this.group.removeFromParent();});
+    if(failed)throw firstError;
   }
 }

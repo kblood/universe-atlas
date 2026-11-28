@@ -1,5 +1,6 @@
-import {mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
+import {mkdirSync,writeFileSync,readFileSync,existsSync,readdirSync} from 'node:fs';
+import {pathToFileURL,fileURLToPath} from 'node:url';
+import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {raster,carvingStructure,rasterFromArray,slopes,crests,windowRelief,prominence,depressions,bandPowers,betaFromOctaves,q,flowAccumulationD8,hillshade,writePng,measureSites,syntheticSampler,judgeM3,frame,localMap} from '../tests/helpers/mountain-metrics.mjs';
 import {ERODED_CONTROL,ERODED_CONTROL_VERSION,CONTROL_SITES,buildErodedControl,centralCrop} from '../tests/helpers/mountain-eroded-control.mjs';
@@ -27,6 +28,33 @@ const OUT=new URL(candidateE?'../test-results/mountains/M3-r5/E/':candidateC?'..
 const save=(name,data)=>writeFileSync(new URL(name,OUT),JSON.stringify(data,null,2)+'\n');
 const digest=r=>createHash('sha256').update(Buffer.from(r.h.buffer)).digest('hex');
 const sourceSha=()=>createHash('sha256').update(readFileSync(LEGACY_SOURCE)).digest('hex');
+// Conservative A/B timing identity: current terrain and all local harness inputs,
+// alongside the historical fixture digest retained separately as sourceSha256.
+function benchmarkIdentity(){
+  const root=fileURLToPath(new URL('../',import.meta.url)),version='mountain-carving-ab-benchmark-1';
+  const files=['scripts/mountain-render-carving.mjs'];
+  const optional=['package.json','package-lock.json','npm-shrinkwrap.json','yarn.lock','pnpm-lock.yaml','bun.lock','bun.lockb'];
+  function visit(relative){
+    for(const entry of readdirSync(join(root,relative),{withFileTypes:true})){
+      const path=`${relative}/${entry.name}`;
+      if(entry.isDirectory())visit(path);
+      else if(entry.isFile())files.push(path);
+      else throw new Error(`Unsupported benchmark identity entry: ${path}`);
+    }
+  }
+  visit('src');visit('tests');
+  const hash=createHash('sha256').update(version+'\n');
+  for(const path of files.concat(optional).sort()){
+    let bytes;
+    try{bytes=readFileSync(join(root,path));}catch(error){
+      if(error.code!=='ENOENT'||!optional.includes(path))throw error;
+      hash.update(JSON.stringify([path,null])+'\n');continue;
+    }
+    hash.update(JSON.stringify([path,bytes.length])+'\n');hash.update(bytes);
+  }
+  return {version,sha256:hash.digest('hex')};
+}
+const sameBenchmarkIdentity=(a,b)=>a?.version===b.version&&a?.sha256===b.sha256;
 function render(name,r){
   writePng(new URL(name+'-hillshade.png',OUT),r.n,r.n,hillshade(r,5000));
   const f=flowAccumulationD8(r),rgb=Buffer.alloc(r.n*r.n*3);
@@ -135,7 +163,7 @@ function retention(ts){
   return result;
 }
 async function benchmark(){
-  const initialSourceSha256=sourceSha();
+  const initialSourceSha256=sourceSha(),identity=benchmarkIdentity();
   const {terrainSampler}=await import('../src/terrain.ts');
   const {maithea,fib}=await import('../tests/terrain-climate-fixtures.mjs');
   const ts=terrainSampler(maithea()),args=[];
@@ -150,13 +178,13 @@ async function benchmark(){
     rounds[key].push((performance.now()-t)*1e6/args.length);console.log('BENCH round '+r+' '+key+' '+rounds[key].at(-1));
   }
   const ns=Object.fromEntries(Object.entries(rounds).map(([k,v])=>[k,q(v,.5)]));
-  if(sourceSha()!==initialSourceSha256)throw new Error('Source changed during benchmark');
-  const result={class:'INFO',sourceSha256:initialSourceSha256,samples:args.length,rounds,nsPerSample:ns,ratio:{A:ns.A/ns.terrain,B:ns.B/ns.terrain},weightedRatio:{A:.1*ns.A/ns.terrain,B:.1*ns.B/ns.terrain},beltLandShare:.10,budget:.08,checksum,cpuQuietSlot:'Not acquired by this script; coordinator should run --bench under its CPU slot.'};
+  if(sourceSha()!==initialSourceSha256||!sameBenchmarkIdentity(benchmarkIdentity(),identity))throw new Error('Source or benchmark inputs changed during benchmark');
+  const result={class:'INFO',sourceSha256:initialSourceSha256,benchmarkIdentity:identity,samples:args.length,rounds,nsPerSample:ns,ratio:{A:ns.A/ns.terrain,B:ns.B/ns.terrain},weightedRatio:{A:.1*ns.A/ns.terrain,B:.1*ns.B/ns.terrain},beltLandShare:.10,budget:.08,checksum,cpuQuietSlot:'Not acquired by this script; coordinator should run --bench under its CPU slot.'};
   save('benchmark.json',result);
   const reportPath=new URL('report.json',OUT);
   if(existsSync(reportPath)){
     const report=JSON.parse(readFileSync(reportPath,'utf8'));
-    if(report.sourceSha256===result.sourceSha256){report.benchmark=result;for(const k of ['A','B'])report.table[k].nsPerSample=ns[k];save('report.json',report);}
+    if(report.sourceSha256===result.sourceSha256&&sameBenchmarkIdentity(report.benchmarkIdentity,identity)){report.benchmark=result;for(const k of ['A','B'])report.table[k].nsPerSample=ns[k];save('report.json',report);}
   }
   console.log('BENCH result '+JSON.stringify(result));return result;
 }
@@ -187,10 +215,12 @@ async function acceptance(){
   for(const [name,ts] of [['envelope',rampSampler(()=>0)],['A',rampSampler(carvingAM)],['B',rampSampler(carvingBM)],['alpine',syntheticSampler(R,'alpine')]])proxy[name]=retention(ts);
   console.log('RETENTION '+JSON.stringify(proxy));
   const benchPath=new URL('benchmark.json',OUT),cachedBench=existsSync(benchPath)?JSON.parse(readFileSync(benchPath,'utf8')):null;
-  const bench=cachedBench?.sourceSha256===sourceSha()?cachedBench:null;
+  const identity=benchmarkIdentity();
+  const bench=cachedBench?.sourceSha256===sourceSha()&&sameBenchmarkIdentity(cachedBench?.benchmarkIdentity,identity)?cachedBench:null;
   const table=Object.fromEntries([...Object.entries(candidates),...Object.entries(controls)].map(([k,v])=>[k,{rows:v.rows,nsPerSample:bench?.nsPerSample[k]??null}]));
   const winner=MOUNTAIN_CARVING.METHOD,pass=candidates[winner].rows.every(r=>r.pass)&&Object.values(candidates).every(c=>!c.coast.violations&&!c.coast.zeroOutsideViolations&&!c.coast.positiveCarving);
   const result={candidateDesign:{A:'A2',B:'Accepted round-1 B, unchanged'},acceptedWinner:null,visualReview:{"status":"BLOCKED","A":"A2 has smooth trunk bands, repeated comb-like wall gullies, rounded coarse tributary ends and sharp active-cone transitions; conspicuously geometric, not an eroded range.","B":"Irregular bending near-vertical gullies and rough side detail alternate with broad smooth slopes; strong preferred direction and measured drainage failures remain."},structure:{class:'INFO',A:candidates.A.structure,B:candidates.B.structure,...controlStructure},version:MOUNTAIN_CARVING_VERSION,sourceSha256:sourceSha(),constants:MOUNTAIN_CARVING,class:'CONTRACT',winner,pass,status:pass?'NUMERIC_PASS_REQUIRES_VISUAL_REVIEW':'BLOCKED',candidates,controls,table,retention:proxy,benchmark:bench};
+  result.benchmarkIdentity=identity;
   save('report.json',result);
   console.table(Object.fromEntries(Object.entries(table).map(([k,v])=>[k,Object.fromEntries(v.rows.map(r=>[r.id,`${r.actual} ${r.pass?'PASS':'FAIL'}`]))])));
   console.log('ACCEPTANCE '+(pass?'PASS':'BLOCKED')+' winner '+winner);if(!pass)process.exitCode=1;
@@ -363,6 +393,10 @@ async function benchmarkE(){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  const args=process.argv.slice(2),candidateFlags=args.filter(arg=>arg==='--candidate'||arg.startsWith('--candidate='));
+  if(candidateFlags.length>1)throw new Error('--candidate may be specified only once');
+  if(candidateFlags.length===1&&(candidateFlags[0]!=='--candidate'||!['C','E'].includes(args[args.indexOf('--candidate')+1])))
+    throw new Error('--candidate requires C or E (use --candidate C or --candidate E)');
   mkdirSync(OUT,{recursive:true});
   if(candidateE){if(process.argv.includes('--bench'))await benchmarkE();else await acceptanceE();}
   else if(candidateC){if(process.argv.includes('--calibrate'))await calibrateC();else if(process.argv.includes('--bench'))await benchmarkC();else await acceptanceC();}

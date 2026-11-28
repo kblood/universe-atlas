@@ -185,11 +185,13 @@ function auditSurface(instance){
   report.ok=report.failures.length===0;
   return report;
 }
+let operationFailed=false,operationError;
 try{
   const cases=options.includes('--all-controls')?[{}, {juvenile:1}, {bodyCondition:1,legLength:1}, {legLength:-1}]:[{}];
   if(options.includes('--all-controls'))for(const values of[...FAUNA_TEMPLATE_CONTROLS.flatMap(id=>[sidecar.controls[id].min,1].map(value=>({[id]:value}))),{juvenile:1,legLength:-1,neckLength:1}])if(!cases.some(c=>JSON.stringify(c)===JSON.stringify(values)))cases.push(values);
   for(const controls of cases){
     const instance=template.instantiate();
+    let instanceOperationFailed=false,instanceOperationError;
     try{
       instance.apply(controls);
       const motion=options.includes('--walk')?createFaunaTemplateMotion(instance):null;
@@ -204,14 +206,24 @@ try{
         report.samples.push({controls,pose:{...pose,time},...result});
         for(const reason of result.failures)report.failures.push({controls,pose:{...pose,time},reason});
       }
-    }finally{instance.dispose();}
+    }catch(error){instanceOperationFailed=true;instanceOperationError=error;report.ok=false;
+    }finally{
+      try{instance.dispose();}catch(error){report.ok=false;if(!instanceOperationFailed)throw error;}
+      if(instanceOperationFailed)throw instanceOperationError;
+    }
   }
   // Keep the original top-level neutral result fields for existing report readers.
   const neutral=report.samples[0];report.components=neutral.components;report.mainComponent=neutral.mainComponent;report.intersections=neutral.intersections;
   report.maximumIntersectionCount=Math.max(...report.samples.map(s=>s.mainComponent.properIntersectionCount));
   report.ok=report.failures.length===0;
+}catch(error){operationFailed=true;operationError=error;report.ok=false;
 }finally{
-  template.dispose();await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
+  let finalizationFailed=false,finalizationError;
+  const finalize=async action=>{try{await action();}catch(error){report.ok=false;if(!finalizationFailed){finalizationFailed=true;finalizationError=error;}}};
+  await finalize(()=>template.dispose());
+  await finalize(async()=>{await fs.mkdir(path.dirname(path.resolve(reportPath)),{recursive:true});await fs.writeFile(reportPath,JSON.stringify(report,null,2)+'\n');});
+  if(operationFailed)throw operationError;
+  if(finalizationFailed)throw finalizationError;
 }
 console.log(JSON.stringify({...report,components:report.components.map(({bounds,...c})=>c),intersections:report.intersections.slice(0,2),samples:report.samples.map(s=>({controls:s.controls,pose:s.pose,ok:s.ok,crossings:s.mainComponent.properIntersectionCount})),report:path.resolve(reportPath)}));
 assert.ok(report.ok,`Skin topology failed in ${report.failures.length} checks; see ${reportPath}`);

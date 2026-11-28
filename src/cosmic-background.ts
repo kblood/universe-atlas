@@ -62,11 +62,11 @@ function earlyIndex(seconds: number): number {
   return lo;
 }
 
-function earlyLnA(seconds: number): number {
+function earlyLnA(seconds: number, index?: number): number {
   if (seconds <= 0) return -Infinity;
   const first = rawSeconds[0] * TIME_NORMALIZATION;
   if (seconds <= first) return MIN_LNA + 0.5 * Math.log(seconds / first);
-  const i = earlyIndex(seconds);
+  const i = index ?? earlyIndex(seconds);
   const a = rawSeconds[i] * TIME_NORMALIZATION;
   const b = rawSeconds[i + 1] * TIME_NORMALIZATION;
   const fraction = Math.max(0, Math.min(1, (Math.log(seconds) - Math.log(a)) / (Math.log(b) - Math.log(a))));
@@ -115,12 +115,13 @@ export type CosmicBackground = {
 export function cosmicBackgroundAt(t: Ns): CosmicBackground {
   if (t <= 0n) return {lnScaleFactor:-Infinity,hubblePerSecond:Infinity,
     photonTemperatureK:null,comovingParticleHorizonMpc:0,opacity:'unknown',fidelity:'explanatory'};
-  const lnScaleFactor = backgroundLnScaleFactorAt(t);
-  const hubblePerSecond = hubblePerSecondAtLnA(lnScaleFactor);
   const seconds = Number(t) / Number(NS);
+  const earlyI = t <= CATALOGUE_EPOCH_NS ? earlyIndex(seconds) : undefined;
+  const lnScaleFactor = t < CATALOGUE_EPOCH_NS ? earlyLnA(seconds,earlyI) : backgroundLnScaleFactorAt(t);
+  const hubblePerSecond = hubblePerSecondAtLnA(lnScaleFactor);
   let horizon: number;
   if (t <= CATALOGUE_EPOCH_NS) {
-    const i = earlyIndex(seconds);
+    const i = earlyI!;
     const loTime = rawSeconds[i] * TIME_NORMALIZATION;
     const hiTime = rawSeconds[i + 1] * TIME_NORMALIZATION;
     const fraction = Math.max(0, Math.min(1, (seconds - loTime) / (hiTime - loTime)));

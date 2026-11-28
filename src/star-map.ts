@@ -48,7 +48,16 @@ function buildStarMap(g: Galaxy, count: number) {
   };
 }
 export function starMap(g: Galaxy, count = 10000) {
-  const key = g.seed + "/" + count;
+  const key = JSON.stringify([
+    g.seed,
+    g.id,
+    g.type,
+    g.radiusLy,
+    g.arms,
+    g.phase,
+    g.pitch,
+    count,
+  ]);
   let data = maps.get(key);
   if (!data) {
     data = buildStarMap(g, count);

@@ -6,7 +6,7 @@ export const TREE_VIEW_VERSION='tree-full-octahedral-1';
 export const TREE_VIEW_GRID=9;
 const sign=(x:number)=>x<0?-1:1;
 function unit(v:TreeViewVector):TreeViewVector {
-  if(v.length!==3||v.some(x=>!Number.isFinite(x)))throw new Error('View direction must contain three finite components');
+  if(v.length!==3||!Number.isFinite(v[0])||!Number.isFinite(v[1])||!Number.isFinite(v[2]))throw new Error('View direction must contain three finite components');
   // Avoid overflow/underflow for otherwise valid nonzero directions.
   const scale=Math.max(...v.map(Math.abs));
   if(scale===0)throw new Error('View direction must be nonzero');

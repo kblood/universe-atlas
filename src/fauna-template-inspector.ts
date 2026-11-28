@@ -3,16 +3,25 @@ import type { CreatureRig } from './creature-rig.ts';
 import type { createFaunaTemplate, FaunaTemplateValues } from './fauna-template.ts';
 import { createFaunaTemplateMotion, type FaunaTemplateGait, type FaunaTemplateMotionResult } from './fauna-template-motion.ts';
 
+const HEAD_BONE_PATTERN = /head|skull/i;
+
 export type LoadedFaunaTemplate = ReturnType<typeof createFaunaTemplate>;
 /** Authored review candidate with a centred gait. In-place inspection does not
  * establish stationary world contacts; travel-mode validation is separate. */
 export function createFaunaTemplateInspector(template: LoadedFaunaTemplate, values: FaunaTemplateValues, options: { pose?: FaunaTemplateGait } = {}) {
+  const pose = options.pose ?? 'neutral';
+  if (pose !== 'neutral' && pose !== 'idle' && pose !== 'walk') throw new Error('Unknown template gait');
   const instance = template.instantiate(), group = new THREE.Group();
-  group.add(instance.root); instance.apply(values);
-  const neutralRoot = instance.root.position.clone();
+  let neutralRoot: THREE.Vector3;
   let driver: ReturnType<typeof createFaunaTemplateMotion>, motion: FaunaTemplateMotionResult | null = null;
-  try { driver = createFaunaTemplateMotion(instance); }
-  catch (error) { instance.dispose(); throw error; }
+  try {
+    group.add(instance.root); instance.apply(values);
+    neutralRoot = instance.root.position.clone();
+    driver = createFaunaTemplateMotion(instance);
+  } catch (error) {
+    try { instance.dispose(); } catch { /* Preserve the initialization error. */ }
+    throw error;
+  }
   const helper = new THREE.SkeletonHelper(instance.root);
   helper.visible = false; helper.renderOrder = 10;
   const helperMaterial = helper.material as THREE.LineBasicMaterial;
@@ -27,6 +36,7 @@ export function createFaunaTemplateInspector(template: LoadedFaunaTemplate, valu
     }
   });
   let disposed = false;
+  const boundsSample = new THREE.Vector3();
   const adapter: CreatureRig & {
     templateInstance: typeof instance;
     setMorphs(values: FaunaTemplateValues): void;
@@ -35,11 +45,13 @@ export function createFaunaTemplateInspector(template: LoadedFaunaTemplate, valu
   } = {
     group, templateInstance: instance,
     update(time) {
-      motion = driver.update(time, { gait: options.pose ?? 'neutral', inPlace: true });
+      motion = driver.update(time, { gait: pose, inPlace: true });
       group.updateMatrixWorld(true);
+      let maxPenetration = 0;
+      for (const foot of motion.feet) maxPenetration = Math.max(maxPenetration, -foot.minSoleHeightM);
       return { time, gait: motion.gait === 'walk' ? 'walk' : 'idle', root: [0, 0, 0],
         feet: motion.feet.map(f => ({ id: f.id, position: [...f.contact], target: [...f.target], stance: f.stance })),
-        maxPenetration: Math.max(0, ...motion.feet.map(f => -f.minSoleHeightM)), maxReachError: motion.maxReachErrorM, jointCount: instance.bones.size };
+        maxPenetration, maxReachError: motion.maxReachErrorM, jointCount: instance.bones.size };
     },
     setMorphs(next) {
       instance.root.position.copy(neutralRoot); instance.resetPose(); instance.apply(next);
@@ -47,47 +59,58 @@ export function createFaunaTemplateInspector(template: LoadedFaunaTemplate, valu
     },
     setSkeletonVisible(value) { helper.visible = value; },
     setNeutral(value) {
+      const neutralColor = value ? new THREE.Color('#a7a7a7') : null;
       for (const [material, original] of saved) {
-        material.color.copy(value ? new THREE.Color('#a7a7a7') : original.color);
+        material.color.copy(neutralColor ?? original.color);
         material.vertexColors = value ? false : original.vertexColors; material.map = value ? null : original.map; material.needsUpdate = true;
       }
     },
     bounds(head = false) {
-      group.updateMatrixWorld(true); const box = new THREE.Box3(), p = new THREE.Vector3();
+      group.updateMatrixWorld(true); const box = new THREE.Box3();
       instance.root.traverse(o => {
         if (!(o instanceof THREE.Mesh)) return;
+        o.updateWorldMatrix(true, false);
         const count = o.geometry.getAttribute('position')?.count || 0;
         const indices = o.geometry.getAttribute('skinIndex'), weights = o.geometry.getAttribute('skinWeight');
+        const skinned = o instanceof THREE.SkinnedMesh ? o : undefined;
+        let headBones: boolean[] | undefined;
+        let unskinnedHead: boolean | undefined;
         const isHead = (index: number) => {
-          if (!(o instanceof THREE.SkinnedMesh)) return /head|eye|ear|muzzle|nose/i.test(o.name);
+          if (!skinned) { if (unskinnedHead === undefined) unskinnedHead = /head|eye|ear|muzzle|nose/i.test(o.name); return unskinnedHead; }
+          if (!headBones) headBones = skinned.skeleton.bones.map(source => { let bone: THREE.Object3D | null = source; while (bone && !HEAD_BONE_PATTERN.test(bone.name)) bone = bone.parent; return !!bone; });
           let weight = 0;
           for (let component = 0; component < 4; component++) {
-            let bone: THREE.Object3D | null = o.skeleton.bones[indices.getComponent(index, component)] || null;
-            while (bone && !/head|skull/i.test(bone.name)) bone = bone.parent;
-            if (bone) weight += weights.getComponent(index, component);
+            if (headBones[indices.getComponent(index, component)]) weight += weights.getComponent(index, component);
           }
           return weight > .5;
         };
         for (let i = 0; i < count; i++) {
           if (head && !isHead(i)) continue;
-          o.getVertexPosition(i, p); box.expandByPoint(o.localToWorld(p));
+          o.getVertexPosition(i, boundsSample); box.expandByPoint(boundsSample.applyMatrix4(o.matrixWorld));
         }
       });
       return box;
     },
     diagnostics() {
-      const box = adapter.bounds(), size = box.getSize(new THREE.Vector3());
+      const box = adapter.bounds(), size = box.getSize(boundsSample).toArray();
       const metadata = template as LoadedFaunaTemplate & { sourceHash?: string; sourceUrl?: string };
       const min = box.min.toArray(), max = box.max.toArray();
       return { id: template.sidecar.id, version: template.sidecar.schemaVersion,
         sourceHash: metadata.sourceHash ?? null, sourceUrl: metadata.sourceUrl ?? null,
         status: 'reference-motion-candidate', controls: instance.controls(), influences: instance.influences(), bones: [...instance.bones.keys()],
         motion: motion ? structuredClone(motion) : null, motionMeasurements: structuredClone(driver.measurements),
-        bounds: { min, max, size: size.toArray(), finite: !box.isEmpty() && [...min, ...max, ...size.toArray()].every(Number.isFinite) } };
+        bounds: { min, max, size, finite: !box.isEmpty() && min.every(Number.isFinite) && max.every(Number.isFinite) && size.every(Number.isFinite) } };
     },
     dispose() {
       if (disposed) return; disposed = true;
-      helper.geometry.dispose(); helperMaterial.dispose(); helper.removeFromParent(); instance.dispose(); group.removeFromParent();
+      let cleanupFailed = false, cleanupError: unknown;
+      const cleanup = (action: () => void) => { try { action(); } catch (error) { if (!cleanupFailed) { cleanupFailed = true; cleanupError = error; } } };
+      cleanup(() => helper.geometry.dispose());
+      cleanup(() => helperMaterial.dispose());
+      cleanup(() => helper.removeFromParent());
+      cleanup(() => instance.dispose());
+      cleanup(() => group.removeFromParent());
+      if (cleanupFailed) throw cleanupError;
     },
   };
   return adapter;

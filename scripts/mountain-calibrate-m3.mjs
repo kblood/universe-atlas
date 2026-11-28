@@ -5,11 +5,21 @@
 //   node scripts/mountain-calibrate-m3.mjs [--jobs 4] [--out test-results/mountains/M3-r5/calibration]
 //   node scripts/mountain-calibrate-m3.mjs --field <name>     (one field, JSON on stdout)
 import {spawn} from 'node:child_process';
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync,rmSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {measureSites,judgeM3,depressionPits,depressions,q,MOUNTAIN_THRESHOLDS,MOUNTAIN_THRESHOLDS_SUPERSEDED,syntheticSampler} from '../tests/helpers/mountain-metrics.mjs';
 import {RAMP,steadyStateStrip,stripSampler,noiseCarveSampler,loadRejectedA0,loadRejectedR5,rampCarvingSampler,resampledErodedControl,RESAMPLE_OFFSETS,CALIBRATION_CONTROLS_VERSION} from '../tests/helpers/mountain-calibration-controls.mjs';
 const arg=(k,d)=>{const i=process.argv.indexOf('--'+k);return i>0?process.argv[i+1]:d;};
+function requestedJobs(argv){
+  if(argv.some(value=>value.startsWith('--jobs=')))throw new Error('use --jobs followed by one positive safe integer');
+  const indices=argv.flatMap((value,index)=>value==='--jobs'?[index]:[]);
+  if(indices.length>1)throw new Error('--jobs may be specified only once');
+  if(indices.length===0)return 4;
+  const operand=argv[indices[0]+1],jobs=Number(operand);
+  if(typeof operand!=='string'||!/^\d+$/.test(operand)||!Number.isSafeInteger(jobs)||jobs<=0)
+    throw new Error('--jobs requires one separate positive safe integer in decimal digits');
+  return jobs;
+}
 const SITES=Array.from({length:8},(_,k)=>({d:[Math.cos(k*1e6/RAMP.R),0,Math.sin(k*1e6/RAMP.R)]}));
 const OFF=[37,53];
 // class: P = physically eroded positive, Niso = isotropic negative, Nstraight = straight fan/comb
@@ -66,20 +76,40 @@ export function deriveRule(results){const by=c=>results.filter(r=>r.cls===c);
       separable:Math.max(...by('P').map(pit))<=50&&Math.min(...results.filter(r=>r.pitNeg).map(pit))>50}};}
 
 if(process.argv[1]===fileURLToPath(import.meta.url)){
+  const jobs=requestedJobs(process.argv.slice(2));
   const one=arg('field',null);
+  if(process.argv.includes('--field')&&!one)throw new Error('--field requires a nonempty field name');
   if(one){console.log(JSON.stringify(await measureField(one)));}
-  else{const out=arg('out','test-results/mountains/M3-r5/calibration'),jobs=+arg('jobs',4),names=Object.keys(FIELDS),results=[];mkdirSync(out,{recursive:true});
+  else{const out=arg('out','test-results/mountains/M3-r5/calibration'),names=Object.keys(FIELDS),results=[];mkdirSync(out,{recursive:true});
+    rmSync(out+'/calibration.json',{force:true});
     let next=0,failed=0;const self=fileURLToPath(import.meta.url);
-    const run=()=>new Promise(res=>{const loop=()=>{if(next>=names.length)return res();const n=names[next++];let so='',se='';
-      const p=spawn(process.execPath,[self,'--field',n]);p.stdout.on('data',d=>so+=d);p.stderr.on('data',d=>se+=d);
-      p.on('close',code=>{if(code){failed++;console.error(n,'exit',code,se.slice(-2000));}else{const r=JSON.parse(so.trim().split('\n').pop());results.push(r);console.error(n,r.cls,JSON.stringify(r.rows),r.seconds.toFixed(1)+'s');}loop();});};loop();});
-    await Promise.all(Array.from({length:jobs},run));
+    const run=()=>new Promise(res=>{const loop=()=>{if(next>=names.length)return res();const n=names[next++];let so='',se='',handled=false;
+      const spawnError=error=>{if(handled)return;handled=true;failed++;console.error(n,'spawn error',String(error).slice(-2000));loop();};
+      let p;try{p=spawn(process.execPath,[self,'--field',n]);}catch(error){spawnError(error);return;}
+      p.on('error',spawnError);p.stdout.on('data',d=>so+=d);p.stderr.on('data',d=>se+=d);
+      p.on('close',(code,signal)=>{if(handled)return;handled=true;
+        try{if(code!==0){failed++;console.error(n,'exit',code,'signal',signal,se.slice(-2000));}else{
+          try{const r=JSON.parse(so.trim().split('\n').pop());
+            if(!r||r.name!==n||r.cls!==FIELDS[n].cls)throw new Error('unexpected result identity');
+            if(!r.rows||typeof r.rows!=='object'||Array.isArray(r.rows))throw new Error('invalid result rows');
+            if(!Number.isFinite(r.seconds))throw new Error('invalid result seconds');
+            const required=FIELDS[n].raster?['pits025Per1000km2P50','pitsPer1000km2P50','fill10ShareP50']:
+              [...MOUNTAIN_THRESHOLDS,...MOUNTAIN_THRESHOLDS_SUPERSEDED].map(row=>row.id);
+            for(const id of required)if(!Number.isFinite(r.rows[id]))throw new Error('invalid measurement row '+id);
+            const summary=JSON.stringify(r.rows),seconds=r.seconds.toFixed(1)+'s';
+            console.error(n,r.cls,summary,seconds);results.push(r);
+          }catch(error){failed++;console.error(n,'result error',String(error).slice(-2000),'stdout',so.slice(-2000),'stderr',se.slice(-2000));}
+        }}finally{loop();}
+      });};loop();});
+    await Promise.all(Array.from({length:Math.min(jobs,names.length)},run));
+    const complete=failed===0&&results.length===names.length;
     results.sort((a,b)=>names.indexOf(a.name)-names.indexOf(b.name));
     const rule=deriveRule(results),frozen=Object.fromEntries(MOUNTAIN_THRESHOLDS.map(r=>[r.id,r.value]));
-    const agrees=JSON.stringify(frozen.axisCoherence40kmP50)===JSON.stringify([rule.coherence.lo,rule.coherence.hi])&&frozen.pits025Per1000km2P50===rule.pits.bound;
-    const evidence={version:CALIBRATION_CONTROLS_VERSION,date:'2026-10-05',offsetM:OFF,rule,frozenRows:frozen,ruleAgreesWithFrozenRows:agrees,
+    const derivedAgrees=JSON.stringify(frozen.axisCoherence40kmP50)===JSON.stringify([rule.coherence.lo,rule.coherence.hi])&&frozen.pits025Per1000km2P50===rule.pits.bound;
+    const agrees=complete&&derivedAgrees;
+    const evidence={version:CALIBRATION_CONTROLS_VERSION,date:'2026-10-05',offsetM:OFF,expected:names.length,completed:results.length,failed,complete,rule,frozenRows:frozen,ruleAgreesWithFrozenRows:agrees,derivedAgreementIgnoringCompleteness:derivedAgrees,
       judged:Object.fromEntries(results.filter(r=>!r.name.endsWith('resampled')).map(r=>[r.name,Object.fromEntries(judgeM3(r.rows).map(j=>[j.id,j.pass]))])),results};
     writeFileSync(out+'/calibration.json',JSON.stringify(evidence,null,1));
-    console.log(JSON.stringify({rule,agrees,failed}));
+    console.log(JSON.stringify({rule,agrees,failed,expected:names.length,completed:results.length,complete}));
     process.exitCode=failed||!agrees||!rule.coherence.separable||!rule.pits.separable?1:0;}
 }

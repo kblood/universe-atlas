@@ -52,6 +52,7 @@ window.specimen={ids:Object.keys(COMPOSER_PRESETS),draw(id,view,motion='neutral'
 </script>`;
 await withGpuLock({owner:'composer-independent-visual',timeoutMs:60000,staleMs:Infinity},async()=>{
  const browser=await chromium.launch({headless:true,args:browserArgs});
+ let operationFailed=false;
  try{
   const page=await browser.newPage({viewport:{width:960,height:720}});
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -84,7 +85,12 @@ await withGpuLock({owner:'composer-independent-visual',timeoutMs:60000,staleMs:I
   await page.setViewportSize({width:1920,height:1200});await page.setContent(`<style>body{margin:0;background:#202529;color:white;font:18px system-ui;display:grid;grid-template-columns:repeat(3,1fr)}figure{margin:0;padding:6px}img{width:100%;display:block}figcaption{padding:4px}</style>${planetFigures.join('')}`);await page.screenshot({path:join(output,'planet-noon-contact-sheet.png'),fullPage:true});
   const figures=await Promise.all(samples.filter(s=>s.view==='hero'&&s.motion==='neutral').map(async s=>`<figure><img src="data:image/png;base64,${(await readFile(join(output,s.file))).toString('base64')}"><figcaption>${s.id}</figcaption></figure>`));
   await page.setViewportSize({width:1920,height:1560});await page.setContent(`<style>body{margin:0;background:#202529;color:white;font:20px system-ui;display:grid;grid-template-columns:repeat(4,1fr)}figure{margin:0;padding:6px}img{width:100%;display:block}figcaption{padding:4px}</style>${figures.join('')}`);await page.screenshot({path:join(output,'contact-sheet.png'),fullPage:true});
- }finally{await browser.close();}
+ }catch(error){
+  operationFailed=true;
+  throw error;
+ }finally{
+  try{await browser.close();}catch(error){if(!operationFailed)throw error;}
+ }
 });
 const after=await snapshot();
 await writeFile(join(output,'report.json'),JSON.stringify({technicalChecks:errors.length===0,visualAcceptance:false,errors,sourceBefore:before,sourceAfter:after,sourceStable:JSON.stringify(before)===JSON.stringify(after),lighting:{preset:'planet-noon',shadows:true,metreScaleComparison:true,fillKeyRatio:planetLighting.fillKeyRatio,exposure:planetLighting.exposure,camera:{kind:'orthographic',...METRE_VIEW},

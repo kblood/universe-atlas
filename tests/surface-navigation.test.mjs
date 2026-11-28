@@ -36,7 +36,7 @@ test('existing bounded quaternion stepping converges at the tighter physical arr
 });
 
 test('invalid geometry cannot announce arrival and main wires the physical rule to both gates',()=>{
-  for(const [angle,radius] of [[NaN,1],[Infinity,1],[-1,1],[0,NaN],[0,0],[0,-1]])assert.equal(surfaceSiteReached(angle,radius),false);
+  for(const [angle,radius] of [[NaN,1],[Infinity,1],[-1,1],[Math.PI+1e-12,1],[4,1],[0,NaN],[0,0],[0,-1]])assert.equal(surfaceSiteReached(angle,radius),false);
   const source=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
   const journey=source.slice(source.indexOf('if (surfaceJourney && residentSystem)'),source.indexOf('if (planetLook)',source.indexOf('if (surfaceJourney && residentSystem)')));
   assert.match(journey,/surfaceSiteReached\(angle,body\.radiusM\)/);

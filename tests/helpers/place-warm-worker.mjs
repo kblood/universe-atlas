@@ -35,7 +35,7 @@ export function warmInWorker(jobs) {
     const w = new Worker(new URL(import.meta.url), {workerData: {jobs: jobs.map(({world, d, opts}) => ({world, d, opts}))}});
     w.once('message', m => {resolve(m);w.terminate();});
     w.once('error', reject);
-    w.once('exit', code => {if (code !== 0 && code !== 1) reject(new Error(`place-warm-worker exited ${code}`));});
+    w.once('exit', code => {reject(new Error(`place-warm-worker exited ${code}`));});
   });
 }
 

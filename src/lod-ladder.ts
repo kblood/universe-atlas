@@ -84,9 +84,9 @@ export function firstLevelAtOrBelowEdge(radiusM: number, edgeM: number, maxLevel
  * has hydrology, fineContactLevel = max(contactLevel, min(24, ceil(log2(2R / (32 * .09))))).
  * Written as integer loops so the same value comes out without log2. */
 export function contactLevelFor(radiusM: number): number {
-  let level = 0;
-  while (2 ** level < 2 * radiusM / (32 * 1.4)) level++;
-  return Math.max(14, Math.min(20, level));
+  let level = 14;
+  while (level < 20 && 2 ** level < 2 * radiusM / (32 * 1.4)) level++;
+  return level;
 }
 export function fineContactLevelFor(radiusM: number, hasHydrology = true): number {
   const contact = contactLevelFor(radiusM);

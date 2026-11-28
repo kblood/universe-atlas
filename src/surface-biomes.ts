@@ -1,4 +1,4 @@
-import {hash64,noise,type Body,type V3} from './catalog.ts';
+import {hash64,type Body,type V3} from './catalog.ts';
 import {spinStateFor} from './stellar-evolution.ts';
 import {CLIMATE_VERSION,climateForcingFor,climateForcingFromParams,createClimateSample,surfaceClimate,temperateHabitat,type ClimateForcing} from './surface-climate.ts';
 import {planetGeophysics} from './planet-geophysics.ts';
@@ -97,16 +97,15 @@ export function forestBodyEligible(body:Body):boolean {
   return !!body.water&&body.temperatureK>=250&&body.temperatureK<=325&&body.type!=='Volcanic world';
 }
 export function biomeClassifier(body:Body,waterLevelM:number=0){
-  const seed=Number(hash64(body.seed+'/macro-v1')&0xffffffffn);
   // One climate closure and one scratch sample per classifier, never per call.
   const climate=surfaceClimate(forcingForBody(body)),s=createClimateSample();
   const frozen=body.type==='Ice world';
   const forestBody=forestBodyEligible(body);
   const datum=climateDatumM(waterLevelM);
   return (direction:V3,height:number,upDot=1)=>{
-    const moisture=noise(direction[0]*5+13,direction[1]*5+37,direction[2]*5+19,seed+30);
     const aboveSea=height-waterLevelM;
     climate(direction,height-datum,s);
+    const moisture=s.legacyMoisture;
     const slope=Math.acos(Math.max(-1,Math.min(1,upDot)))*180/Math.PI;
     const ocean=!!body.water&&height<waterLevelM;
     const snow=frozen?1:body.water?s.snowFraction:0;

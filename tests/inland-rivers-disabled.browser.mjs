@@ -71,6 +71,7 @@ const snapshot = () => page.evaluate(() => {
 });
 
 let report = { ok: false, base, buildInfo, seed, systemId, bodyId, dateNs: dateNs.toString(), expectedOcean: expected.ocean };
+let operationFailed = false;
 try {
   await page.goto(`${base}?${params}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(id => window.__atlas?.ready && window.__atlas.state.level === 'body'
@@ -121,10 +122,17 @@ try {
   await writeFile(`${out}/report.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {
-  report = { ...report, failure: String(error), state: await snapshot().catch(() => null), errors };
-  await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2));
-  await page.screenshot({ path: `${out}/failure.png` }).catch(() => {});
+  operationFailed = true;
+  let state = null;
+  try { state = await snapshot(); } catch {}
+  try {
+    report = { ...report, failure: String(error), state, errors };
+    await writeFile(`${out}/failure.json`, JSON.stringify(report, null, 2));
+  } catch {}
+  try { await page.screenshot({ path: `${out}/failure.png` }); } catch {}
   throw error;
 } finally {
-  await browser.close();
+  try { await browser.close(); } catch (error) {
+    if (!operationFailed) throw error;
+  }
 }

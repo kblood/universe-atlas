@@ -297,8 +297,11 @@ export function craterHeightDeltaAt(field: CraterField, dir: V3): number {
   for (const list of neighbourVoxels(field, dir))
     for (const c of list) {
       if (c.formationNs > field.ageCutoffNs) continue;
-      const q: V3 = [c.center[0] * field.radiusM, c.center[1] * field.radiusM, c.center[2] * field.radiusM];
-      const dist = detHypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+      const dist = detHypot(
+        p[0] - c.center[0] * field.radiusM,
+        p[1] - c.center[1] * field.radiusM,
+        p[2] - c.center[2] * field.radiusM,
+      );
       if (dist >= c.radiusM * 1.15) continue;
       const value = craterProfile(c, dist);
       if (Math.abs(value) > Math.abs(dominant)) dominant = value;

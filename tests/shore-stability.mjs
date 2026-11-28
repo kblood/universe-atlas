@@ -104,6 +104,7 @@ try{
  }
  assert.deepEqual(errors,[]);
  const report={ok:true,base,kind,landingMs,roi:[560,740,500,180],toleranceChannel:2,staticMaximumChangedPixels:Math.max(...frames.slice(1).map(f=>f.changedPixels)),staticFrames:frames,coverageFrames:coverage,start,end:await snapshot(),rebase,errors};
+ if(process.env.ATLAS_SHORE_ASSERT)report.ok=report.staticMaximumChangedPixels===0&&Math.max(...coverage.map(f=>f.backgroundPixels))===0;
  await writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log('shore: review complete');
  if(process.env.ATLAS_SHORE_ASSERT){assert.equal(report.staticMaximumChangedPixels,0,'frozen shore pixels must remain stable');assert.equal(Math.max(...coverage.map(f=>f.backgroundPixels)),0,'shore ROI must have full ground/water coverage');}
 }catch(e){await writeFile(out+'/failure.json',JSON.stringify({error:String(e),state:await snapshot(),errors},null,2));await page.screenshot({path:out+'/failure.png'});throw e;}

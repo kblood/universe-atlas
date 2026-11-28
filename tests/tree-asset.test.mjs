@@ -8,6 +8,21 @@ import {prepareTreeLODPair,treeVertexMeters,treeWindPhase,TREE_REFERENCE_HEIGHT_
 import {UNIVERSE_END_NS} from '../src/world-time.ts';
 import {TreeInstancePasses,TreeInstanceRows} from '../src/tree-instance-passes.ts';
 import {CompactInstanceSlots} from '../src/compact-instance-slots.ts';
+import {treePreviewFilename} from '../src/tree-preview-source-identity.ts';
+
+test('tree preview source identity preserves exact GLB hashes and reports unavailable hashes honestly',()=>{
+  const lod0='a'.repeat(64),lod1='b'.repeat(64);
+  const capture={lod:0,population:3,date:'0',width:2560,height:1440};
+  assert.equal(treePreviewFilename({lod0:{hashStatus:'available',sha256:lod0},lod1:{hashStatus:'available',sha256:lod1}},capture),
+    `tree-preview-source-lod0-sha256-${lod0}-lod1-sha256-${lod1}-lod0-3trees-0ns-2560x1440.png`);
+  assert.ok(treePreviewFilename({lod0:{hashStatus:'available',sha256:lod0},lod1:{hashStatus:'available',sha256:lod1}},capture).length<255,
+    'full source identities stay within common filename component limits');
+  assert.equal(treePreviewFilename({lod0:{hashStatus:'unavailable',sha256:lod0},lod1:{hashStatus:'available',sha256:lod1}},capture),
+    `tree-preview-source-lod0-unavailable-lod1-sha256-${lod1}-lod0-3trees-0ns-2560x1440.png`);
+  assert.equal(treePreviewFilename({lod0:{hashStatus:'available',sha256:'B'.repeat(64)},lod1:{hashStatus:'available',sha256:lod1}},capture),
+    `tree-preview-source-lod0-unavailable-lod1-sha256-${lod1}-lod0-3trees-0ns-2560x1440.png`);
+  assert.match(treePreviewFilename(null,capture),/source-lod0-unavailable-lod1-unavailable/);
+});
 
 test('tree camera prefix and full shadow union preserve callbacks, materials and zero-camera casters',()=>{
   const meshes=[0,1].map(()=>new THREE.InstancedMesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial(),8));
@@ -107,6 +122,44 @@ function rewriteJson(input,mutate){
   const binaryHeader=20+jsonLength;view.setUint32(binaryHeader,doc.binary.length,true);view.setUint32(binaryHeader+4,0x004e4942,true);out.set(doc.binary,binaryHeader+8);
   return out.buffer;
 }
+
+function minimalTreeContractGlb(){
+  const format={_WIND:'SCALAR',_BRANCH_LEVEL:'SCALAR',_LEAF_CENTER:'VEC3',_LEAF_PIVOT:'VEC3',POSITION:'VEC3',NORMAL:'VEC3',TEXCOORD_0:'VEC2',TANGENT:'VEC4'};
+  const json={asset:{version:'2.0'},buffers:[{byteLength:16}],
+    bufferViews:Array.from({length:4},(_,index)=>({buffer:0,byteOffset:index*4,byteLength:4})),
+    accessors:Object.values(format).map(type=>({componentType:5126,count:1,type})),
+    images:Array.from({length:4},(_,index)=>({bufferView:index,mimeType:'image/png'})),
+    textures:Array.from({length:4},(_,source)=>({source})),samplers:[],
+    materials:[{name:'MAT_AtlasBark'},{name:'MAT_AtlasFoliage',alphaMode:'MASK',pbrMetallicRoughness:{baseColorTexture:{index:0}}}],
+    meshes:[{primitives:[0,1].map(material=>({material,attributes:Object.fromEntries(Object.keys(format).map((name,index)=>[name,index]))}))}],
+    nodes:[{mesh:0}],
+  };
+  const encoded=new TextEncoder().encode(JSON.stringify(json)),jsonLength=(encoded.length+3)&~3;
+  const binary=new Uint8Array(16).fill(7),total=12+8+jsonLength+8+binary.length,out=new Uint8Array(total),view=new DataView(out.buffer);
+  view.setUint32(0,0x46546c67,true);view.setUint32(4,2,true);view.setUint32(8,total,true);
+  view.setUint32(12,jsonLength,true);view.setUint32(16,0x4e4f534a,true);out.fill(32,20,20+jsonLength);out.set(encoded,20);
+  const binaryHeader=20+jsonLength;view.setUint32(binaryHeader,binary.length,true);view.setUint32(binaryHeader+4,0x004e4942,true);out.set(binary,binaryHeader+8);
+  return out.buffer;
+}
+
+test('Tree Asset Lab GLB contract runs without production files and rejects external resources',()=>{
+  const valid=minimalTreeContractGlb();
+  assert.doesNotThrow(()=>prepareTreeLODPair(valid,valid.slice(0)),'a self-contained author-6 pair is accepted');
+  const padded=rewriteJson(valid,json=>{json.buffers[0].byteLength=13;json.bufferViews.forEach(view=>{view.byteLength=1;});});
+  assert.doesNotThrow(()=>prepareTreeLODPair(padded,padded.slice(0)),'up to three bytes of valid BIN chunk padding are accepted');
+  const oversizedDeclaration=rewriteJson(valid,json=>{json.buffers[0].byteLength=20;});
+  assert.throws(()=>prepareTreeLODPair(oversizedDeclaration,valid),/GLB buffer byteLength does not match/,
+    'the declared buffer cannot extend past the embedded BIN chunk');
+  const viewInPadding=rewriteJson(padded,json=>{json.bufferViews[3].byteOffset=13;});
+  assert.throws(()=>prepareTreeLODPair(viewInPadding,padded),/GLB bufferView is outside the declared buffer/,
+    'bufferViews cannot address BIN chunk padding outside the declared buffer');
+  const externalBuffer=rewriteJson(valid,json=>{json.buffers[0].uri='data:application/octet-stream;base64,AA==';});
+  assert.throws(()=>prepareTreeLODPair(externalBuffer,valid),/Only self-contained author-6 GLBs are supported/,
+    'a buffer URI is rejected even when it is a data URI');
+  const externalImage=rewriteJson(valid,json=>{json.images[0].uri='https://example.invalid/private.png';});
+  assert.throws(()=>prepareTreeLODPair(externalImage,valid),/Expected an embedded PNG/,
+    'an external image URI is rejected before the glTF loader can fetch it');
+});
 
 test('wind phase uses Euclidean BigInt dates at negative, period, and universe endpoints',()=>{
   const dates=[-TREE_WIND_PERIOD_NS-1n,-TREE_WIND_PERIOD_NS,-1n,0n,1n,TREE_WIND_PERIOD_NS-1n,TREE_WIND_PERIOD_NS,TREE_WIND_PERIOD_NS+1n,UNIVERSE_END_NS];

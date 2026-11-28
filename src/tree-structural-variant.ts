@@ -39,8 +39,8 @@ function hash(text:string){
 /** Stratified channel values: every channel visits each eighth of its range
  * exactly once across the pool, so no two-variant pool collapses together. */
 function stratified(kind:ForestTreeKind,channel:string){
-  const order=Array.from({length:FOREST_VARIANT_COUNT},(_,i)=>i)
-    .sort((a,b)=>hash(JSON.stringify([FOREST_VARIANT_VERSION,kind,channel,a]))-hash(JSON.stringify([FOREST_VARIANT_VERSION,kind,channel,b]))||a-b);
+  const order=Array.from({length:FOREST_VARIANT_COUNT},(_,index)=>({index,key:hash(JSON.stringify([FOREST_VARIANT_VERSION,kind,channel,index]))}))
+    .sort((a,b)=>a.key-b.key||a.index-b.index).map(item=>item.index);
   const unit=new Array<number>(FOREST_VARIANT_COUNT);
   order.forEach((variant,rank)=>{unit[variant]=(rank+.5)/FOREST_VARIANT_COUNT;});
   return unit;
@@ -106,7 +106,7 @@ export function forestVariantRemovesLeaf(variant:ForestStructuralVariant|null,pi
 /** Conservative culling growth for every pool member. `radiusM` must already
  * enclose all supported heights and wind; leaf-card offsets stay metric. */
 export function forestVariantEnvelope(pool:readonly ForestStructuralVariant[]){
-  if(!Array.isArray(pool)||pool.length>FOREST_VARIANT_COUNT||pool.some((v:ForestStructuralVariant,i:number)=>v.index!==i||![...v.crownScale,...v.lean,v.twistRad,v.thinning,v.clumpRefM].every(Number.isFinite)||
+  if(!Array.isArray(pool)||pool.length>FOREST_VARIANT_COUNT||Array.from(pool).some((v:ForestStructuralVariant,i:number)=>!v||v.index!==i||!Array.isArray(v.crownScale)||v.crownScale.length!==2||!Array.isArray(v.lean)||v.lean.length!==2||![...v.crownScale,...v.lean,v.twistRad,v.thinning,v.clumpRefM].every(Number.isFinite)||
     v.crownScale.some((s:number)=>s<=0)||v.thinning<0||v.thinning>=1||v.clumpRefM<=0))throw new Error('Invalid forest structural variant pool');
   return {scale:Math.max(1,...pool.flatMap(v=>v.crownScale)),leanFraction:Math.max(0,...pool.map(v=>Math.hypot(...v.lean)))};
 }

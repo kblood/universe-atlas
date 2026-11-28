@@ -36,7 +36,12 @@ const VIEWS = [
   { name: 'alt500', clearanceM: 500, aimM: 900 },
 ];
 const VARIANTS = { ground: [null, 450, 350, 150], alt50: [null, 450, 350, 250, 150], alt160: [null, 450, 350, 250, 150], alt500: [null, 150] };
-const only = process.env.ATLAS_VIEWS ? new Set(process.env.ATLAS_VIEWS.split(',')) : null;
+const viewsOption = process.env.ATLAS_VIEWS;
+const only = viewsOption ? new Set(viewsOption.split(',')) : null;
+const acceptedViews = VIEWS.map(view => view.name);
+if (only && [...only].some(name => !acceptedViews.includes(name))) {
+  throw new Error(`ATLAS_VIEWS must be a comma-separated list of these view names, without empty entries: ${acceptedViews.join(', ')}.`);
+}
 
 await mkdir(out, { recursive: true });
 const pose = JSON.parse(await readFile(poseFile, 'utf8'));
@@ -219,6 +224,7 @@ async function runView(view) {
   await save();
 }
 
+let operationFailed = false;
 try {
   report.state = null;
   for (const view of VIEWS) if (!only || only.has(view.name)) await runView(view);
@@ -226,12 +232,27 @@ try {
   report.renderer = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); const e = gl?.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unavailable'; });
   report.ok = report.errors.length === 0;
 } catch (error) {
+  operationFailed = true;
   report.failure = String(error?.stack ?? error);
   await page?.screenshot({ path: `${out}/failure.png` }).catch(() => {});
   console.error(error); process.exitCode = 1;
 } finally {
   report.finishedAt = new Date().toISOString();
-  await save();
-  await browser.close();
+  let finalizationFailed = false, finalizationError;
+  try {
+    await save();
+  } catch (error) {
+    finalizationFailed = true;
+    finalizationError = error;
+  }
+  try {
+    await browser.close();
+  } catch (error) {
+    if (!finalizationFailed) {
+      finalizationFailed = true;
+      finalizationError = error;
+    }
+  }
+  if (!operationFailed && finalizationFailed) throw finalizationError;
   log(`done ok=${report.ok} errors=${report.errors.length}`);
 }

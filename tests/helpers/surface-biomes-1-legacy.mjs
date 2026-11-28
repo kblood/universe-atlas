@@ -6,6 +6,7 @@
 // registering node:test cases.
 import {hash64,noise} from '../../src/catalog.ts';
 
+export const LEGACY_BIOME_VERSION='surface-biomes-1';
 const clampL=(x)=>Math.max(0,Math.min(1,x));
 export function legacyClassifier(body,waterLevelM=0){
   const seed=Number(hash64(body.seed+'/macro-v1')&0xffffffffn);
@@ -21,7 +22,7 @@ export function legacyClassifier(body,waterLevelM=0){
     const weights=[sand*(1-snow)*(1-rock),(1-sand)*(1-snow)*(1-rock),rock*(1-snow),snow];
     if(!body.water&&!frozen){weights[0]=.65*(1-rock);weights[1]=0;weights[2]=1-weights[0];weights[3]=0;}
     const name=ocean?'Ocean':frozen?'Ice field':body.type==='Volcanic world'?'Volcanic rock':!body.water?(slope>24?'Rock escarpment':'Regolith plain'):snow>.6?'Alpine / polar snow':slope>30?'Rock escarpment':height<120?'Coastal sand':moisture<.43?'Dry upland':height>2300?'Mountain meadow':'Temperate ground';
-    return {version:'surface-biomes-1',name,slopeDeg:slope,moisture,weights,ocean,
+    return {version:LEGACY_BIOME_VERSION,name,slopeDeg:slope,moisture,weights,ocean,
       forestPotential:!!body.water&&body.temperatureK>=250&&body.temperatureK<=325&&body.type!=='Volcanic world'&&!ocean&&snow<.2&&height>160&&height<2300&&slope<28&&moisture>.48};
   };
 }

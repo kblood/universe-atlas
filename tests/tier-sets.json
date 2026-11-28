@@ -1,6 +1,6 @@
 {
  "version": "tier-sets-1",
- "sha256": "90bb43c065f3928bf91a3396a825cca48b92bf81c15021c693bd7c1f0e2f4bce",
+ "sha256": "3190f57d7db6183848a0eb4c53b588e5032d80503d066a4b6fb9d8631aaf6c6a",
  "inputs": {
   "OROGEN_LAYOUT_VERSION": "orogen-layout-4",
   "MASSIF_ENVELOPE_VERSION": "massif-envelope-4",
@@ -549,6 +549,30 @@
     "TERRAIN_VERSION": "terrain-1.10.1-forest-colour"
    },
    "reason": "Forest palette contrast only: TERRAIN_VERSION becomes terrain-1.10.1-forest-colour; physical terrain and selected sample sites unchanged"
+  },
+  {
+   "date": "2026-10-21",
+   "commit": "13b6937",
+   "sha256": "2a28114a5a2c9cd25963b74a38d1c53d8905aaf0c9a7f390400f05aa5ddfb6f8",
+   "inputs": {
+    "OROGEN_LAYOUT_VERSION": "orogen-layout-4",
+    "MASSIF_ENVELOPE_VERSION": "massif-envelope-4",
+    "LOD_LADDER_VERSION": "lod-ladder-4",
+    "TERRAIN_VERSION": "terrain-1.10.1-forest-colour"
+   },
+   "reason": "Validation only: allow an empty initial history only when tier-sets.json is absent; reject existing unreadable or invalid JSON and missing, null or non-array history before generation. Smoke selections unchanged; no regeneration."
+  },
+  {
+   "date": "2026-10-21",
+   "commit": "13b6937",
+   "sha256": "3190f57d7db6183848a0eb4c53b588e5032d80503d066a4b6fb9d8631aaf6c6a",
+   "inputs": {
+    "OROGEN_LAYOUT_VERSION": "orogen-layout-4",
+    "MASSIF_ENVELOPE_VERSION": "massif-envelope-4",
+    "LOD_LADDER_VERSION": "lod-ladder-4",
+    "TERRAIN_VERSION": "terrain-1.10.1-forest-colour"
+   },
+   "reason": "Reject malformed tier-set generator arguments"
   }
  ]
 }

@@ -34,7 +34,7 @@ const urlFor=t=>{const params=new URLSearchParams({seed:'LETHRA-001',g:'G001',sy
   params.set('walk',eye.toArray().join(','));params.set('heading',heading.toArray().join(','));params.set('date',t);params.set('wv',encodeVersions(CURRENT_VERSIONS));return `${base}?${params}`;};
 const shifted=(BigInt(date)+1750000000n).toString();
 const browser=await chromium.launch({headless:true,args:browserArgs});
-const errors=[];let phase='start';let page=null;
+const errors=[];let phase='start';let page=null;let operationFailed=false;
 const cleanShot='header,#breadcrumbs,#timeline,#panel,#labels,.view-caption,.view-actions,footer,#flight-hud,#flight-reticle,#compat-notice{display:none!important}';
 const checkpoint=async()=>{const s=await page?.evaluate(id=>{const a=window.__atlas;return a?{ready:a.ready,date:a.date?.offsetNs,grounded:a.travel?.walking?.grounded??null,position:a.travel?.walking?.position??null,trace:a.faunaTrace?.([id])??null,faunaDrawn:a.terrain?.tiles?.faunaDrawn?.length,faunaNear:a.terrain?.tiles?.faunaNear,forestAssets:a.forestAssets,surfaceLighting:a.surfaceLighting,tiles:{lifePending:a.terrain?.tiles?.lifePending,faunaTerrainPending:a.terrain?.tiles?.faunaTerrainPending,terrainPending:a.terrain?.tiles?.pending}}:null},targetId).catch(()=>null);await writeFile(`${out}/progress.json`,JSON.stringify({phase,state:s,errors},null,2));return s;};
 const wait=async(name,predicate,timeout=150000,arg)=>{phase=name;await checkpoint();await page.waitForFunction(predicate,arg,{timeout});return checkpoint();};
@@ -152,4 +152,12 @@ try{
   await writeFile(`${out}/report.json`,JSON.stringify(summary,null,2));
   assert.deepEqual(errors,[],'no page or console errors');
   console.log(JSON.stringify(summary,null,2));
-}catch(e){await checkpoint();await page?.screenshot({path:`${out}/failure.png`}).catch(()=>{});await writeFile(`${out}/failure.json`,JSON.stringify({phase,error:String(e),errors},null,2));throw e;}finally{await browser.close();}
+}catch(e){
+  operationFailed=true;
+  try{await checkpoint();}catch{}
+  try{await page?.screenshot({path:`${out}/failure.png`});}catch{}
+  try{await writeFile(`${out}/failure.json`,JSON.stringify({phase,error:String(e),errors},null,2));}catch{}
+  throw e;
+}finally{
+  try{await browser.close();}catch(error){if(!operationFailed)throw error;}
+}

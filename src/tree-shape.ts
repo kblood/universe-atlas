@@ -18,6 +18,7 @@ export function treeQuaternion(direction:THREE.Vector3,yaw:number,target:THREE.Q
 /** Matched metre-normalized silhouettes for near branches and distant crowns.
  * All geometry is authored here; no textures or external generated assets. */
 export function createLegacyTreeGeometry(detail:number){
+  if(detail!==0&&detail!==1)throw new Error('Unsupported legacy tree detail');
   const positions:number[]=[],normals:number[]=[],colors:number[]=[];
   const add=(g:THREE.BufferGeometry,scale:V3,position:V3,color:V3)=>{
     g.scale(...scale);g.translate(...position);

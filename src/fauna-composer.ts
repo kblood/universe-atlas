@@ -62,8 +62,10 @@ export function patchComposerGlossShader(shader: {vertexShader: string; fragment
     if (n !== 1) throw new Error(`composer gloss: ${stage} anchor ${anchor} occurs ${n} times`);
     return out.replace(anchor, replacement);
   }, src);
-  shader.vertexShader = apply(shader.vertexShader, COMPOSER_GLOSS_PATCH.vertex, 'vertex');
-  shader.fragmentShader = apply(shader.fragmentShader, COMPOSER_GLOSS_PATCH.fragment, 'fragment');
+  const vertexShader = apply(shader.vertexShader, COMPOSER_GLOSS_PATCH.vertex, 'vertex');
+  const fragmentShader = apply(shader.fragmentShader, COMPOSER_GLOSS_PATCH.fragment, 'fragment');
+  shader.vertexShader = vertexShader;
+  shader.fragmentShader = fragmentShader;
 }
 /** The creature's coloured material: vertex colours, roughness 0.82, and the gloss channel. */
 export function createComposerColouredMaterial(): THREE.MeshStandardMaterial {
@@ -95,8 +97,10 @@ export function patchComposerCoatCrispShader(shader: {vertexShader: string; frag
     if (n !== 1) throw new Error(`composer coat crisp: ${stage} anchor ${anchor} occurs ${n} times`);
     return out.replace(anchor, replacement);
   }, src);
-  shader.vertexShader = apply(shader.vertexShader, COMPOSER_COAT_CRISP_PATCH.vertex, 'vertex');
-  shader.fragmentShader = `#define COAT_PATTERN ${crisp.code}\n` + apply(shader.fragmentShader, COMPOSER_COAT_CRISP_PATCH.fragment, 'fragment');
+  const vertexShader = apply(shader.vertexShader, COMPOSER_COAT_CRISP_PATCH.vertex, 'vertex');
+  const fragmentShader = `#define COAT_PATTERN ${crisp.code}\n` + apply(shader.fragmentShader, COMPOSER_COAT_CRISP_PATCH.fragment, 'fragment');
+  shader.vertexShader = vertexShader;
+  shader.fragmentShader = fragmentShader;
 }
 /** The coloured material with the crisp coat (skin-5): the gloss channel plus the per-fragment coat pattern of `crisp`
  * between the geometry's coatL0..coatL2 layers. One program per crisp pattern; the pattern parameters are uniforms. */

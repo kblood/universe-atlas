@@ -108,9 +108,9 @@ async function profileWindow(kind,name,durationMs){
   if(!before.ready)throw Error('Atlas is not ready');
   if(kind==='walk'&&!before.travel?.walkingGrounded)throw Error('A grounded walker is required for a held walking-key profile');
   const startedAt=new Date().toISOString(),start=Date.now();
-  await page.evaluate(()=>{window.__atlas.setProfiling(true);window.__atlas.resetProfile();});
   let keyHeld=false,intervalProfile=null,after=null,drainedProfile=null;
   try{
+    await page.evaluate(()=>{window.__atlas.setProfiling(true);window.__atlas.resetProfile();});
     if(kind==='walk'){await page.keyboard.down('w');keyHeld=true;}
     await page.waitForTimeout(durationMs);
     intervalProfile=await page.evaluate(()=>window.__atlas.renderProfile);
@@ -118,10 +118,13 @@ async function profileWindow(kind,name,durationMs){
     if(keyHeld)await page.keyboard.up('w').catch(()=>{});
     // Timer queries resolve asynchronously. This bounded tail keeps both the
     // interval-end snapshot and a later snapshot with delayed GPU results.
-    await page.waitForTimeout(250);
-    drainedProfile=await page.evaluate(()=>window.__atlas.renderProfile).catch(()=>null);
-    await page.evaluate(()=>window.__atlas.setProfiling(false)).catch(()=>{});
-    after=await profilingContext().catch(error=>({error:String(error)}));
+    try{
+      await page.waitForTimeout(250);
+      drainedProfile=await page.evaluate(()=>window.__atlas.renderProfile).catch(()=>null);
+    }finally{
+      await page.evaluate(enabled=>window.__atlas.setProfiling(enabled),before.currentProfile?.enabled===true).catch(()=>{});
+      after=await profilingContext().catch(error=>({error:String(error)}));
+    }
   }
   const elapsedMs=Date.now()-start,stats=intervalProfile?.statistics??{},resolved=drainedProfile?.statistics??{};
   const sampleCounts=Object.fromEntries(Object.entries(stats).map(([series,value])=>[series,value.samples]));
@@ -133,11 +136,11 @@ async function profileWindow(kind,name,durationMs){
       rawSampleCounts:sampleCounts,intervalEndProfile:intervalProfile,afterQueryDrainProfile:drainedProfile,
       resolvedSampleCounts:Object.fromEntries(Object.entries(resolved).map(([series,value])=>[series,value.samples])),
       gpuAvailable:intervalProfile?.gpuAvailable??false,skippedQueries:intervalProfile?.skippedQueries??null,
-      disjointQueries:intervalProfile?.disjointQueries??null,expiredQueries:intervalProfile?.expiredQueries??null},errors:[...errors]};
+      disjointQueries:intervalProfile?.disjointQueries??null,expiredQueries:intervalProfile?.expiredQueries??null,invalidQueries:intervalProfile?.invalidQueries??null},errors:[...errors]};
   await writeFile(join(output,`${name}.profile.json`),JSON.stringify(report,null,2));
   return {file:`${name}.profile.json`,ok:report.ok,elapsedMs,samples:sampleCounts,
     gpuAvailable:report.measurement.gpuAvailable,skippedQueries:report.measurement.skippedQueries,
-    disjointQueries:report.measurement.disjointQueries,errors:[...errors]};
+    disjointQueries:report.measurement.disjointQueries,invalidQueries:report.measurement.invalidQueries,errors:[...errors]};
 }
 async function dragAxis(pixels,axis){
   let remaining=pixels;

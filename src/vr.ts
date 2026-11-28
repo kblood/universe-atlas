@@ -35,6 +35,7 @@ export class AtlasVR {
   }[] = [];
   private ray = new THREE.Raycaster();
   private temp = new THREE.Vector3();
+  private dragDelta = new THREE.Vector3();
   private rotation = new THREE.Matrix4();
   private lastRoot: THREE.Group | null = null;
   private page = 0;
@@ -43,6 +44,7 @@ export class AtlasVR {
   private hover = "";
   private lastPaint = 0;
   private session: XRSession | null = null;
+  private toggling = false;
   private saved = {
     position: new THREE.Vector3(),
     quaternion: new THREE.Quaternion(),
@@ -175,20 +177,34 @@ export class AtlasVR {
       this.button.textContent = "VR unavailable";
     }
   }
-  private async toggle() {
-    if (this.session) {
-      await this.session.end();
-      return;
-    }
+  async exit() {
+    if (this.toggling || !this.session) return;
+    const session = this.session;
+    this.toggling = true;
     try {
-      this.session = await navigator.xr!.requestSession("immersive-vr", {
-        requiredFeatures: ["local-floor"],
-      });
-      await this.renderer.xr.setSession(this.session);
-    } catch (e) {
-      await this.session?.end().catch(() => {});
-      this.session = null;
-      this.host.status("Could not enter VR: " + String(e));
+      try { await session.end(); }
+      catch (error) { if (this.session === session) this.host.status("Could not exit VR: " + String(error)); }
+    } finally {
+      this.toggling = false;
+    }
+  }
+  private async toggle() {
+    if (this.toggling) return;
+    if (this.session) { await this.exit(); return; }
+    this.toggling = true;
+    try {
+      try {
+        this.session = await navigator.xr!.requestSession("immersive-vr", {
+          requiredFeatures: ["local-floor"],
+        });
+        await this.renderer.xr.setSession(this.session);
+      } catch (e) {
+        await this.session?.end().catch(() => {});
+        this.session = null;
+        this.host.status("Could not enter VR: " + String(e));
+      }
+    } finally {
+      this.toggling = false;
     }
   }
   private resetDesktopRoot() {
@@ -273,7 +289,7 @@ export class AtlasVR {
       const old = this.dragging.get(controller);
       if (old) {
         controller.getWorldPosition(this.temp);
-        root.position.add(this.temp.clone().sub(old));
+        root.position.add(this.dragDelta.subVectors(this.temp, old));
         old.copy(this.temp);
       }
       this.point(controller, false);

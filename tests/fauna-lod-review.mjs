@@ -31,7 +31,12 @@ function poseRig(rig,pose){const positions=Object.values(pose.pose.positions),qu
   if(rig.skeleton.boneMatrices.slice(pose.palette.length).some(v=>v!==0))throw new Error('Nonzero padded bone texture slots');
   if(differences.length)throw new Error('Canonical palette mismatch '+JSON.stringify(differences.slice(0,4)));
 }
-function pixels(mesh,mask){scene.add(mesh);scene.overrideMaterial=mask?maskMaterial:null;renderer.setRenderTarget(target);renderer.setScissorTest(false);renderer.setViewport(0,0,360,360);scene.background.set(mask?'#000000':'#25313b');renderer.clear();renderer.render(scene,camera);const pixels=new Uint8Array(360*360*4);renderer.readRenderTargetPixels(target,0,0,360,360,pixels);scene.remove(mesh);return pixels;}
+function pixels(mesh,mask){
+  let failed=false;
+  try{scene.add(mesh);scene.overrideMaterial=mask?maskMaterial:null;renderer.setRenderTarget(target);renderer.setScissorTest(false);renderer.setViewport(0,0,360,360);scene.background.set(mask?'#000000':'#25313b');renderer.clear();renderer.render(scene,camera);const pixels=new Uint8Array(360*360*4);renderer.readRenderTargetPixels(target,0,0,360,360,pixels);return pixels;}
+  catch(error){failed=true;throw error;}
+  finally{try{scene.remove(mesh);}catch(error){if(!failed)throw error;}}
+}
 function metrics(sourceMask,mask,sourceLit,lit){let union=0,intersection=0,sourceCount=0,retained=0,colour=0,footUnion=0,footIntersection=0;let yMin=360,yMax=0;
   for(let i=0;i<360*360;i++)if(sourceMask[i*4]>0){const y=Math.floor(i/360);yMin=Math.min(yMin,y);yMax=Math.max(yMax,y);}
   const footTop=yMin+(yMax-yMin)*.22;
@@ -43,10 +48,19 @@ function metrics(sourceMask,mask,sourceLit,lit){let union=0,intersection=0,sourc
     colourScope:'lit RGB includes changed normals/lighting and coat interpolation; not an isolated coat field metric',footScope:'bottom22% of source projected silhouette; review contact anatomy independently'};
 }
 async function review(rowIndex,poseName='rest',view='side'){
-  const row=data.rows[rowIndex],pose=row.poses.find(p=>p.name===poseName),source=rigFor(row,row.source,rowIndex+'/source');poseRig(source,pose);
+  if(!Number.isInteger(rowIndex)||rowIndex<0||rowIndex>=data.rows.length)throw new Error('Invalid review row index');
+  const row=data.rows[rowIndex],pose=typeof poseName==='string'?row.poses.find(p=>p.name===poseName):undefined;
+  if(!pose)throw new Error('Unknown review pose');
+  let distance=null;
+  if(view!=='side'&&view!=='front'){
+    if(typeof view!=='string'||!view.startsWith('distance'))throw new Error('Unknown review view');
+    const suffix=view.slice(8);
+    distance=Number(suffix);
+    if(!suffix.trim()||!Number.isFinite(distance)||distance<=0)throw new Error('Invalid review distance');
+  }
+  const source=rigFor(row,row.source,rowIndex+'/source');poseRig(source,pose);
   source.mesh.computeBoundingBox();
   const box=new THREE.Box3().setFromObject(source.mesh),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),span=Math.max(size.x,size.y,size.z)*.64;
-  const distance=view.startsWith('distance')?Number(view.slice(8)):null;
   if(distance){camera=new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(48)/2)*360/1000)),1,.01,1000);
     camera.position.copy(center).add(new THREE.Vector3(0,.25,1).normalize().multiplyScalar(distance));}
   else{camera=new THREE.OrthographicCamera(-span,span,span,-span,.01,100);camera.position.copy(center).add(view==='front'?new THREE.Vector3(12,0,0):new THREE.Vector3(0,0,12));}
@@ -76,7 +90,11 @@ async function review(rowIndex,poseName='rest',view='side'){
       packedComparison={maxChannelDifference:max,differentPixels:different,silhouettePixelDifferences:maskDifferences};}
     panels.push({method:method.method,target:level.target,reached:level.reached,triangles:level.triangleCount??row.triangleCount,vertices:level.vertexCount??row.vertexCount,...metrics(sourceMask,mask,sourceLit,lit),
       ...(fragmentControl?{sameShaderControl:metrics(sourceMask,mask,fragmentControl,lit)}:{}),...(packedComparison?{packedComparison}:{})});
-    renderer.setRenderTarget(null);renderer.setViewport(column*360,(2-band)*360,360,360);renderer.setScissor(column*360,(2-band)*360,360,360);renderer.setScissorTest(true);scene.background.set('#25313b');scene.add(rig.mesh);renderer.clear();renderer.render(scene,camera);scene.remove(rig.mesh);
+    renderer.setRenderTarget(null);renderer.setViewport(column*360,(2-band)*360,360,360);renderer.setScissor(column*360,(2-band)*360,360,360);renderer.setScissorTest(true);scene.background.set('#25313b');
+    let failed=false;
+    try{scene.add(rig.mesh);renderer.clear();renderer.render(scene,camera);}
+    catch(error){failed=true;throw error;}
+    finally{try{scene.remove(rig.mesh);}catch(error){if(!failed)throw error;}}
   }
   renderer.setScissorTest(false);last={id:row.id,pose:poseName,view,sourceDigest:row.sourceDigest,panels,
     ...(distance?{pixelScale:{distanceM:distance,runtimeFovDegrees:48,runtimeHeightPx:1000,panelCropPx:360,cropFovDegrees:camera.fov,scope:'central pixel-equivalent crop; standalone flat-ground body view, not actual planetary camera'}}:{})};

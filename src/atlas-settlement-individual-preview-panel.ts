@@ -27,8 +27,8 @@ type Host={getOwner:()=>SettlementIndividualPreviewOwner|null;current:()=>boolea
  replace:(owner:SettlementIndividualPreviewOwner,value:RetainedSettlementIndividualPreview|null)=>boolean};
 export const retainedIndividualPreviewBytes=(value:RetainedSettlementIndividualPreview|null)=>value?.originalBytes.length??0;
 const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-const ref=(value:{id:string;revision:number})=>({id:value.id,revision:value.revision});
-const key=(value:{id:string;revision:number})=>JSON.stringify([value.id,value.revision]);
+const ref=(value:JsonObject):{id:string;revision:number}=>{const id=value.id,revision=value.revision;if(typeof id!=='string'||typeof revision!=='number'||!Number.isSafeInteger(revision)||revision<1)throw new TypeError('Exact biological record reference required.');return{id,revision};};
+const key=(value:JsonObject)=>{const exact=ref(value);return JSON.stringify([exact.id,exact.revision]);};
 const emptyDraft=()=>({id:'',revision:'',individual:'',representation:'',x:'',y:'',z:'',yaw:''});
 /** Include review identity, not just retained source identity: re-review retires
  * all previously issued intents even when the original bytes are unchanged. */

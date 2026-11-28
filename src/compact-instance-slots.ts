@@ -40,13 +40,13 @@ export class CompactInstanceSlots<T,S> {
     }
     for(let index=this.items.length-1;index>=0;index--){
       const id=this.key(this.items[index]);if(this.wanted.has(id))continue;
-      this.indices.delete(id);
       const last=this.items.length-1;
       if(index!==last){
         const moved=this.items[last];
         this.states[index]=write(index,moved,this.states[index]);
         this.items[index]=moved;this.indices.set(this.key(moved),index);
       }
+      this.indices.delete(id);
       this.items.pop();this.states.pop();
     }
     for(const item of items){
@@ -66,22 +66,24 @@ export class CompactInstanceSlots<T,S> {
     if(items.length>this.capacity)throw new Error('Compact instance capacity exceeded');
     for(let index=this.items.length-1;index>=0;index--){
       if(retained(this.items[index]))continue;
-      this.indices.delete(this.key(this.items[index]));
+      const id=this.key(this.items[index]);
       const last=this.items.length-1;
       if(index!==last){
         const moved=this.items[last];
         this.states[index]=write(index,moved,this.states[index]);
         this.items[index]=moved;this.indices.set(this.key(moved),index);
       }
+      this.indices.delete(id);
       this.items.pop();this.states.pop();
     }
     for(const item of items){
       // A hinted slot holding this very item already maps its identity there.
-      const hint=slotHint(item);let index:number;
+      const hint=slotHint(item);let index:number,publishId:string|undefined;
       if(hint>=0&&hint<this.items.length&&this.items[hint]===item)index=hint;
-      else{const id=this.key(item);index=this.indices.get(id)??this.items.length;this.indices.set(id,index);}
+      else{const id=this.key(item);index=this.indices.get(id)??this.items.length;if(!this.indices.has(id))publishId=id;}
       this.states[index]=write(index,item,this.states[index]);
       this.items[index]=item;
+      if(publishId!==undefined)this.indices.set(publishId,index);
     }
     return this.items.length;
   }

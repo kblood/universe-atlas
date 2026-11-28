@@ -49,7 +49,11 @@ function resolveFastWalkPoint(addr){
 }
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:browserArgs});
-const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
+let page,operationFailed=false;
+const errors=[];
+const snapshot=()=>page.evaluate(()=>({travel:window.__atlas?.travel,terrain:window.__atlas?.terrain,date:window.__atlas?.date}));
+try{
+page=await browser.newPage({viewport:{width:1440,height:1000}});
 page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 if(process.env.ATLAS_WORKER_FAULT)await page.addInitScript(()=>{
   const NativeWorker=window.Worker;let failed=false;
@@ -57,8 +61,6 @@ if(process.env.ATLAS_WORKER_FAULT)await page.addInitScript(()=>{
     constructor(url,options){super(url,options);if(String(url).includes('planet-worker')&&!failed){failed=true;setTimeout(()=>this.dispatchEvent(new ErrorEvent('error',{cancelable:true,message:'injected terrain-worker fault'})),50);}}
   };
 });
-const snapshot=()=>page.evaluate(()=>({travel:window.__atlas?.travel,terrain:window.__atlas?.terrain,date:window.__atlas?.date}));
-try{
   const fastWalk=process.env.ATLAS_WALK_FAST?resolveFastWalkPoint(address):null;
   if(fastWalk)console.log('resolved ATLAS_WALK_FAST landing point: '+JSON.stringify(fastWalk));
   await page.goto(base+'?'+new URLSearchParams({seed:address.seed,g:address.g,system:address.system,body:address.body})
@@ -148,5 +150,5 @@ try{
 // The diagnostic block is isolated so it can never replace the real failure:
 // a dead/unready page makes snapshot() throw, and that TypeError used to
 // propagate in place of the underlying TimeoutError, reporting the wrong cause.
-}catch(error){try{const s=await snapshot();console.log(JSON.stringify({walk:s?.travel?.walking,landing:s?.travel?.landing,surface:s?.travel?.surface,terrain:s?.terrain?.tiles,date:s?.date}));}catch(diagnosticError){console.log(JSON.stringify({diagnosticsUnavailable:String(diagnosticError)}));}console.log(errors);try{await page.screenshot({path:out+'/failure.png'});}catch{}throw error;}
-finally{await browser.close();}
+}catch(error){operationFailed=true;if(page){try{try{const s=await snapshot();console.log(JSON.stringify({walk:s?.travel?.walking,landing:s?.travel?.landing,surface:s?.travel?.surface,terrain:s?.terrain?.tiles,date:s?.date}));}catch(diagnosticError){console.log(JSON.stringify({diagnosticsUnavailable:String(diagnosticError)}));}console.log(errors);}catch{}try{await page.screenshot({path:out+'/failure.png'});}catch{}}throw error;}
+finally{try{await browser.close();}catch(error){if(!operationFailed)throw error;}}

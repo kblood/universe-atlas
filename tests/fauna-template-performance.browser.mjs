@@ -34,7 +34,7 @@ const errors = [], report = {
 try {
   await withGpuLock({owner: 'fauna-template-render-performance', timeoutMs: 60000, staleMs: Infinity}, async () => {
     const browser = await chromium.launch({headless: true, args: browserArgs});
-    let page;
+    let page, teardownComplete = false, primaryFailed = false;
     try {
       report.browserVersion = browser.version();
       page = await browser.newPage({viewport: {width: 1440, height: 900}, deviceScaleFactor: 1});
@@ -57,14 +57,30 @@ try {
         await page.screenshot({path: join(output, `${count}-animals.png`)});
       }
       report.churn = await page.evaluate(() => window.faunaPerformance.churn());
-      report.teardown = await page.evaluate(() => window.faunaPerformance.dispose());
+      report.teardown = await page.evaluate(() => window.faunaPerformance.dispose()).catch(error => {
+        errors.push(error?.message ?? String(error));
+        throw error;
+      });
+      teardownComplete = true;
       assert.deepEqual(errors, []);
-      report.ok = true;
+    } catch (error) {
+      primaryFailed = true;
+      throw error;
     } finally {
-      if (page) await page.evaluate(() => window.faunaPerformance?.dispose()).catch(e => errors.push(e.message));
-      await browser.close();
+      let cleanupFailed = false, cleanupError;
+      const cleanup = async action => {
+        try { await action(); }
+        catch (error) {
+          errors.push(error?.message ?? String(error));
+          if (!cleanupFailed) { cleanupFailed = true; cleanupError = error; }
+        }
+      };
+      if (page && !teardownComplete) await cleanup(() => page.evaluate(() => window.faunaPerformance?.dispose()));
+      await cleanup(() => browser.close());
+      if (!primaryFailed && cleanupFailed) throw cleanupError;
     }
   });
+  report.ok = true;
 } catch (error) { report.error = error.stack ?? String(error); process.exitCode = 1; }
 finally {
   report.finishedAt = new Date().toISOString();

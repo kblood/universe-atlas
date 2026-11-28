@@ -38,6 +38,8 @@ import { sine, detCos, detAtan2, expNeg } from './det-math.ts';
 import * as THREE from 'three';
 
 export const PLANET_CLOUDS_VERSION = 'planet-clouds-1';
+/** Maximum RGBA cloud-map allocation: 4,194,304 texels (16 MiB). */
+export const MAX_CLOUD_TEXTURE_PIXELS = 4_194_304;
 
 const NS = 1_000_000_000n;
 const HOUR_NS = 3600n * NS;
@@ -56,7 +58,7 @@ export type CloudParams = {
   /** Rotation period in seconds (`SpinState.spinPeriodS` from
    * `stellar-evolution.ts`, once wired in by the caller). */
   spinPeriodS: number;
-  /** Cloud-cell turnover window override, ns. Default: `DEFAULT_WINDOW_NS`. */
+  /** Positive cloud-cell turnover duration in ns. Default: `DEFAULT_WINDOW_NS`. */
   windowNs?: bigint;
 };
 
@@ -96,6 +98,25 @@ function cloudSeedCode(seed: string, bodyAddress: string): number {
   return Number(hash64(seed + '/' + bodyAddress + '/clouds-v1') & 0xffffffffn);
 }
 
+function cloudWindowNs(params: CloudParams): bigint {
+  const windowNs = params.windowNs ?? DEFAULT_WINDOW_NS;
+  if (typeof windowNs !== 'bigint' || windowNs <= 0n)
+    throw new RangeError('Cloud windowNs must be a positive bigint duration');
+  return windowNs;
+}
+
+/** Reject malformed physical inputs before they can create non-finite cloud fields or geometry. */
+export function validateCloudParams(params: CloudParams): bigint {
+  if (!params || typeof params !== 'object') throw new TypeError('Cloud params must be an object');
+  if (!Number.isFinite(params.temperatureK) || params.temperatureK < 0)
+    throw new RangeError('Cloud temperatureK must be a finite non-negative kelvin value');
+  if (!Number.isFinite(params.radiusM) || params.radiusM <= 0)
+    throw new RangeError('Cloud radiusM must be a finite positive metre value');
+  if (!Number.isFinite(params.spinPeriodS) || params.spinPeriodS <= 0)
+    throw new RangeError('Cloud spinPeriodS must be a finite positive second value');
+  return cloudWindowNs(params);
+}
+
 /** Gaussian-ish moisture falloff around a temperate band, via the portable
  * `expNeg` (not `Math.exp`) so the *shape* of the moisture curve can't drift
  * across engines even though it only feeds a continuous shading value. */
@@ -124,11 +145,15 @@ export function cloudCoverAt(
   dir: V3,
   t: bigint,
 ): CloudSample {
+  const windowNs = validateCloudParams(params);
   if (!params.hasAtmosphere) return { coverage: 0, heightM: 0 };
   if (!params.gasGiant && !params.hasOcean) return { coverage: 0, heightM: 0 };
 
-  const windowNs = params.windowNs ?? DEFAULT_WINDOW_NS;
-  const seedCode = cloudSeedCode(seed, bodyAddress);
+  return cloudCoverAtWithSeedCode(cloudSeedCode(seed, bodyAddress), params, dir, t, windowNs);
+}
+
+/** Shared field query so a shell update can reuse one seed hash for all texels. */
+function cloudCoverAtWithSeedCode(seedCode: number, params: CloudParams, dir: V3, t: bigint, windowNs: bigint): CloudSample {
 
   // Band count: faster rotation -> tighter/more zonal bands (Jupiter-style).
   const referenceSpinS = 36 * 3600; // ~1.5 Earth days, reference rotation rate
@@ -195,6 +220,10 @@ export type CloudShell = {
  * (matches `PlanetAtmosphere`'s construction pattern in
  * `planet-atmosphere.ts`, unit-sphere geometry scaled by the host group). */
 export function createCloudShell(params: CloudParams, width = 256, height = 128): CloudShell {
+  validateCloudParams(params);
+  if (!Number.isSafeInteger(width) || width <= 0 || !Number.isSafeInteger(height) || height <= 0 ||
+      width * height > MAX_CLOUD_TEXTURE_PIXELS || !Number.isSafeInteger(width * height * 4))
+    throw new RangeError(`Cloud texture dimensions must be positive safe integers within the ${MAX_CLOUD_TEXTURE_PIXELS}-pixel budget with a safe RGBA buffer size`);
   const topM = params.gasGiant ? 60000 : 8000;
   const depth = topM / Math.max(1, params.radiusM);
   const geometry = new THREE.SphereGeometry(1 + depth, 48, 24);
@@ -217,18 +246,36 @@ export function createCloudShell(params: CloudParams, width = 256, height = 128)
   mesh.renderOrder = 2;
   mesh.frustumCulled = false;
   const tint = params.gasGiant ? [225, 215, 195] : [255, 255, 255];
+  // These angles depend only on the fixed texture grid. Keep them out of the
+  // per-update pixel loop so playback recomputes only the time-varying field.
+  const longitudeSin = new Float64Array(width), longitudeCos = new Float64Array(width);
+  const latitudeSin = new Float64Array(height), latitudeCos = new Float64Array(height);
+  for (let x = 0; x < width; x++) {
+    const theta = ((x + 0.5) / width) * Math.PI * 2;
+    longitudeSin[x] = sine(theta);
+    longitudeCos[x] = detCos(theta);
+  }
+  for (let y = 0; y < height; y++) {
+    const phi = ((y + 0.5) / height) * Math.PI;
+    latitudeSin[y] = sine(phi);
+    latitudeCos[y] = detCos(phi);
+  }
   const update = (seed: string, bodyAddress: string, t: bigint) => {
+    const windowNs = validateCloudParams(params);
+    const seedCode = params.hasAtmosphere && (params.gasGiant || params.hasOcean)
+      ? cloudSeedCode(seed, bodyAddress)
+      : null;
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
-        const theta = ((x + 0.5) / width) * Math.PI * 2,
-          phi = ((y + 0.5) / height) * Math.PI;
-        const dir: V3 = [-Math.cos(theta) * Math.sin(phi), Math.cos(phi), Math.sin(theta) * Math.sin(phi)];
-        const s = cloudCoverAt(seed, bodyAddress, params, dir, t);
-        const i = (y * width + x) * 4;
+        const dir: V3 = [-longitudeCos[x]! * latitudeSin[y]!, latitudeCos[y]!, longitudeSin[x]! * latitudeSin[y]!];
+        const coverage = seedCode === null ? 0 : cloudCoverAtWithSeedCode(seedCode, params, dir, t, windowNs).coverage;
+        // SphereGeometry maps northern latitudes to high V; DataTexture rows
+        // start at low V, so store the north-first field in reverse row order.
+        const i = ((height - 1 - y) * width + x) * 4;
         data[i] = tint[0];
         data[i + 1] = tint[1];
         data[i + 2] = tint[2];
-        data[i + 3] = Math.round(clamp01(s.coverage) * 255);
+        data[i + 3] = Math.round(clamp01(coverage) * 255);
       }
     texture.needsUpdate = true;
   };

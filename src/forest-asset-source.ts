@@ -1,4 +1,5 @@
 import type {ForestTreeFamilyInput,ForestTreeKind} from './forest-tree-family-library.ts';
+import {parseUniqueJson} from './unique-json.ts';
 
 export const FOREST_BUNDLE_BYTE_LIMIT=64*1024*1024;
 const MANIFEST_LIMIT=1024*1024;
@@ -83,7 +84,7 @@ export class ForestAssetSource{
     for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return bytes.buffer;
   }
   private async fetchBundle(signal:AbortSignal):Promise<LoadedForestAssets>{
-    const manifest=validateForestBundle(JSON.parse(new TextDecoder().decode(await this.read(this.manifestUrl,MANIFEST_LIMIT,signal))));
+    const manifest=validateForestBundle(parseUniqueJson(new TextDecoder().decode(await this.read(this.manifestUrl,MANIFEST_LIMIT,signal))));
     const directory=new URL('.',this.manifestUrl);let bytes=0;
     const inputs:ForestTreeFamilyInput[]=[];
     // Sequential resource reads bound temporary copies and avoid decoding or
@@ -97,7 +98,7 @@ export class ForestAssetSource{
         files[role]=data;bytes+=data.byteLength;
       }
       inputs.push({kind:family.kind,lod0:files.lod0,lod1:files.lod1,
-        foliageMipSidecar:{manifest:JSON.parse(new TextDecoder().decode(files.mipManifest)),data:files.mipPayload}});
+        foliageMipSidecar:{manifest:parseUniqueJson(new TextDecoder().decode(files.mipManifest)),data:files.mipPayload}});
     }
     return {version:manifest.version,bytes,inputs};
   }

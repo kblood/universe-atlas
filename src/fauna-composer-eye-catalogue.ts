@@ -38,7 +38,7 @@ export const EYE_IRIS_IDS = [...FACE_ROUND_IRIS_IDS, ...CATALOGUE_IRIS_IDS] as c
 export type EyeIrisId = typeof EYE_IRIS_IDS[number];
 /** Linear RGB of the appended iris colours (the face round's nine stay in fauna-composer-face.ts, frozen). */
 export const CATALOGUE_IRIS_RGB: Readonly<Record<typeof CATALOGUE_IRIS_IDS[number], readonly [number, number, number]>> = Object.freeze({
-  blue: [0.10, 0.22, 0.40], copper: [0.48, 0.13, 0.02], 'grey-green': [0.26, 0.30, 0.13],
+  blue: Object.freeze([0.10, 0.22, 0.40] as const), copper: Object.freeze([0.48, 0.13, 0.02] as const), 'grey-green': Object.freeze([0.26, 0.30, 0.13] as const),
 });
 
 /** The composer faces (the recipe's `head` values), duplicated here to keep this module import-free. */

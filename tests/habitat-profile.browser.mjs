@@ -7,7 +7,7 @@ import {CURRENT_VERSIONS,MODEL_MANIFEST_ID,encodeVersions} from '../src/time-nav
 const out=process.env.ATLAS_RESULTS||'test-results/habitat-profile';await mkdir(out,{recursive:true});
 const fixture=JSON.parse(await readFile('test-results/habitat-near-before/replay.json','utf8')).worlds[0],pose=fixture.views.find(v=>v.clearance===20);
 const dists=JSON.parse(process.env.HABITAT_PROFILE_DISTS||'[]'),report={pose,fixture,windows:[],classification:'diagnostic; no performance acceptance'};
-for(const dist of dists){let server,lock,browser;
+for(const dist of dists){let server,lock,browser,operationFailed=false;
   try{
     server=await startDistPreview({dist});lock=await acquireGpuLock({owner:'habitat uncaptured timing '+dist,capture:true,retryMs:30000});
     browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--enable-gpu']});const page=await browser.newPage({viewport:{width:1440,height:1000}});
@@ -34,5 +34,12 @@ for(const dist of dists){let server,lock,browser;
       const top=profile.nodes.map(n=>({function:n.callFrame.functionName,url:n.callFrame.url,line:n.callFrame.lineNumber,ms:(weights.get(n.id)||0)/1000})).sort((a,b)=>b.ms-a.ms).slice(0,15);
       await writeFile(out+'/cpu-top.json',JSON.stringify(top,null,2));console.log(JSON.stringify({cpuTop:top}));}
     console.log(JSON.stringify({dist,samples:result.samples,p95:result.p95,max:result.max,longFrames:result.longFrames.length}));
-  }finally{await browser?.close();await lock?.release();if(server)await stopServer(server.child);}
+  }catch(error){operationFailed=true;throw error;}
+  finally{
+    let cleanupFailed=false,cleanupError;
+    try{await browser?.close();}catch(error){cleanupFailed=true;cleanupError=error;}
+    try{await lock?.release();}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+    try{if(server)await stopServer(server.child);}catch(error){if(!cleanupFailed){cleanupFailed=true;cleanupError=error;}}
+    if(!operationFailed&&cleanupFailed)throw cleanupError;
+  }
 }

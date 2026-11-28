@@ -29,7 +29,8 @@ export class DrainageMap{
     };
     this.worker.onerror=event=>{event.preventDefault();this.fail(event.message||'Drainage worker failed');};
     this.timeout=setTimeout(()=>this.fail('Drainage analysis timed out. Retry when ready.'),30000);
-    this.worker.postMessage({body});
+    try{this.worker.postMessage({body});}
+    catch(error){this.dispose();throw error;}
   }
   private fail(error:string){if(this.disposed)return;clearTimeout(this.timeout);this.worker.terminate();this.error=error;this.status='error';this.group.visible=false;this.changed();}
   private geometry(positions:number[]|Float32Array){

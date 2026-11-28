@@ -36,7 +36,11 @@ export function acquireGroundPbrTextures(anisotropy=1):GroundPbrLease{
   let released=false;
   return {ready:lease.ready,soilColor:lease.soilColor,soilNormal:lease.soilNormal,rockColor:lease.rockColor,rockNormal:lease.rockNormal,release(){
     if(released)return;released=true;lease.refs=Math.max(0,lease.refs-1);
-    if(lease.refs===0&&sharedGroundPbr===lease){for(const texture of lease.textures)texture.dispose();sharedGroundPbr=null;}
+    if(lease.refs===0&&sharedGroundPbr===lease){
+      sharedGroundPbr=null;let failed=false,firstError:unknown;
+      for(const texture of lease.textures)try{texture.dispose();}catch(error){if(!failed){failed=true;firstError=error;}}
+      if(failed)throw firstError;
+    }
   }};
 }
 
@@ -73,8 +77,10 @@ export function detailPixels(size=256){
       const cx=ix+i,cy=iy+j,dx=cx+hash(mod(cx,24),mod(cy,24),21)-gx,dy=cy+hash(mod(cx,24),mod(cy,24),39)-gy,d=dx*dx+dy*dy;
       if(d<first){second=first;first=d;}else if(d<second)second=d;
     }
-    const grain=field(u,v,16)*.45+field(u,v,64)*.35+field(u,v,128)*.2;
-    data.set([grain*255,Math.max(0,1-Math.sqrt(first)*1.5)*255,Math.min(1,(Math.sqrt(second)-Math.sqrt(first))*5)*255,field(u,v,128)*255],(y*size+x)*4);
+    const fineField=field(u,v,128),grain=field(u,v,16)*.45+field(u,v,64)*.35+fineField*.2;
+    const offset=(y*size+x)*4;
+    data[offset]=grain*255;data[offset+1]=Math.max(0,1-Math.sqrt(first)*1.5)*255;
+    data[offset+2]=Math.min(1,(Math.sqrt(second)-Math.sqrt(first))*5)*255;data[offset+3]=fineField*255;
   }
   return {data,width:size};
 }

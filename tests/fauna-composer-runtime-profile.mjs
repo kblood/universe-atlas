@@ -12,6 +12,7 @@ import {FaunaComposerRenderer} from '../src/fauna-composer-renderer.ts';
 import {buildFaunaComposerRequestedLevels, composerTypedBytes, faunaComposerSourceKey} from '../src/fauna-composer-render-source.ts';
 const kit=await import(process.env.PLANET_COMPOSER_KIT_URL??'#creature-kit/planet');
 const count=Number(process.env.COMPOSER_PROFILE_COUNT??24),farTarget=Number(process.env.COMPOSER_PROFILE_FAR??1500),mixed=process.env.COMPOSER_PROFILE_MIXED==='1',rows=[],errors=[];
+if(!Number.isSafeInteger(count)||count<0)throw new Error('COMPOSER_PROFILE_COUNT must be a nonnegative safe integer');
 const capacitySettings={capacity:512,maxSources:512,maxBytes:Number(process.env.COMPOSER_PROFILE_BYTES??32*1024*1024),
  coldJobsBeforeNearUpgrade:process.env.COMPOSER_PROFILE_COLD_INTERVAL?Number(process.env.COMPOSER_PROFILE_COLD_INTERVAL):undefined,
  mergedTiers:{far:{maxVertices:Number(process.env.COMPOSER_PROFILE_VERTICES??32000),maxIndices:Number(process.env.COMPOSER_PROFILE_INDICES??120000),maxBytes:Number(process.env.COMPOSER_PROFILE_ARENA_BYTES??9*1024*1024),storage:process.env.COMPOSER_PROFILE_STORAGE??'float-1'},...(mixed?{middle:{maxVertices:16000,maxIndices:96000,maxBytes:4*1024*1024,storage:process.env.COMPOSER_PROFILE_STORAGE??'float-1'}}:{})}};

@@ -15,9 +15,11 @@ export function installTreeForestCoverage(material:Material){
       if(index<0||live.indexOf(anchor,index+anchor.length)>=0)throw new Error(`Forest tree shader anchor changed: ${anchor}`);
       return source.slice(0,index)+replacement+source.slice(index+anchor.length);
     }
-    shader.vertexShader='attribute vec2 instanceForest;\nflat varying vec2 vAtlasForest;\n'+insert(shader.vertexShader,vertexAnchor,vertexAnchor+'\nvAtlasForest=instanceForest;');
-    shader.fragmentShader='flat varying vec2 vAtlasForest;\n'+forestCoverageGLSL+insert(shader.fragmentShader,fragmentAnchor,
+    const vertexShader='attribute vec2 instanceForest;\nflat varying vec2 vAtlasForest;\n'+insert(shader.vertexShader,vertexAnchor,vertexAnchor+'\nvAtlasForest=instanceForest;');
+    const fragmentShader='flat varying vec2 vAtlasForest;\n'+forestCoverageGLSL+insert(shader.fragmentShader,fragmentAnchor,
       'if(atlasForestHash(uint(vAtlasForest.y+.5))>=atlasForestLevel(vAtlasForest.x))discard;\n'+fragmentAnchor);
+    shader.vertexShader=vertexShader;
+    shader.fragmentShader=fragmentShader;
   };
   material.customProgramCacheKey=()=>`${baseKey}/atlas-tree-forest-coverage-1`;
 }

@@ -109,6 +109,15 @@ export interface AtmosphereLutParams {
   seed: number;
 }
 
+function atmosphereLutByteCount(width: number, height: number): number {
+  if (!Number.isSafeInteger(width) || width <= 0 || !Number.isSafeInteger(height) || height <= 0) {
+    throw new RangeError('sky LUT width and height must be positive safe integers');
+  }
+  const byteCount = width * height * 4;
+  if (!Number.isSafeInteger(byteCount)) throw new RangeError('sky LUT RGBA byte count must be a safe integer');
+  return byteCount;
+}
+
 /**
  * Fills an RGBA8 sky-view LUT. RGB = precomputed in-scattered colour at this
  * (twilight, altitude) pair; A = the "how lit is this sample" day weight the
@@ -122,9 +131,14 @@ export interface AtmosphereLutParams {
  * (x near 0) ends of the twilight axis this is tested against.
  */
 export function buildAtmosphereLut(out: Uint8Array, width: number, height: number, params: AtmosphereLutParams): void {
-  if (out.length < width * height * 4) throw new RangeError(`sky LUT requires ${width * height * 4} bytes`);
+  const byteCount = atmosphereLutByteCount(width, height);
+  if (out.length < byteCount) throw new RangeError(`sky LUT requires ${byteCount} bytes`);
   const [ar, ag, ab] = params.groundAlbedo;
   const seed = params.seed >>> 0;
+  const dayCore: [number, number, number] = [0.3, 0.55, 0.92];
+  const duskTint: [number, number, number] = [0.95, 0.42, 0.18];
+  const nightTint: [number, number, number] = [0.03, 0.05, 0.09];
+  const upperTint: [number, number, number] = [0.05, 0.03, 0.1];
   for (let y = 0; y < height; y++) {
     const altitude = y / Math.max(1, height - 1); // 0 ground .. 1 shell top
     for (let x = 0; x < width; x++) {
@@ -133,9 +147,6 @@ export function buildAtmosphereLut(out: Uint8Array, width: number, height: numbe
       // The terminator band (twilight ~0.5) reddens: a long grazing path
       // through the atmosphere scatters blue/green out, leaving warm light.
       const duskBand = Math.exp((-(twilight - 0.5) * (twilight - 0.5)) / 0.02);
-      const dayCore: [number, number, number] = [0.3, 0.55, 0.92];
-      const duskTint: [number, number, number] = [0.95, 0.42, 0.18];
-      const nightTint: [number, number, number] = [0.03, 0.05, 0.09];
       let r = nightTint[0] + (dayCore[0] - nightTint[0]) * litness;
       let g = nightTint[1] + (dayCore[1] - nightTint[1]) * litness;
       let b = nightTint[2] + (dayCore[2] - nightTint[2]) * litness;
@@ -143,7 +154,6 @@ export function buildAtmosphereLut(out: Uint8Array, width: number, height: numbe
       g += duskTint[1] * duskBand * 0.3;
       b -= duskTint[2] * duskBand * 0.1;
       // Thin upper air: darker and more violet than the dense lower layers.
-      const upperTint: [number, number, number] = [0.05, 0.03, 0.1];
       const upperMix = Math.min(1, altitude * 1.15) * 0.55;
       r = r * (1 - upperMix) + upperTint[0] * upperMix;
       g = g * (1 - upperMix) + upperTint[1] * upperMix;
@@ -264,7 +274,7 @@ export function createAtmosphereShell(params: AtmosphereShellParams): Atmosphere
   const height = params.lutHeight ?? ATMOSPHERE_LUT_HEIGHT;
   const seed = params.seed ?? DEFAULT_SEED;
   const groundAlbedo = params.groundAlbedo ?? DEFAULT_GROUND_ALBEDO;
-  const data = new Uint8Array(width * height * 4);
+  const data = new Uint8Array(atmosphereLutByteCount(width, height));
   const buildStarted = now();
   buildAtmosphereLut(data, width, height, { atmosphereHeight: params.atmosphereHeight, radius: params.radius, groundAlbedo, seed });
   const buildCostMs = now() - buildStarted;

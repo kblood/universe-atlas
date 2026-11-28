@@ -36,7 +36,7 @@ function validateFamilyPresentation(presentation:ForestFamilyPresentation|null,k
     ![...barkLinearRgb,...foliageLinearRgb,profile.maxLeafOffsetM].every(x=>Number.isFinite(x)&&x>=0))throw new Error('Invalid distant family presentation');
   for(const band of profile.bands)if(![...band.centerM,band.radiusM,band.halfHeightM].every(Number.isFinite)||band.radiusM<0||band.halfHeightM<0)throw new Error('Invalid distant crown band');
   const area=presentation.foliageProjectedAreaM2;
-  if(area!==undefined&&(!Array.isArray(area)||area.length!==4||!area.every(x=>Number.isFinite(x)&&x>=0)))throw new Error('Invalid distant foliage density');
+  if(area!==undefined){if(!Array.isArray(area)||area.length!==4)throw new Error('Invalid distant foliage density');for(let i=0;i<4;i++)if(!Number.isFinite(area[i])||area[i]<0)throw new Error('Invalid distant foliage density');}
   const variants=presentation.structuralVariants??[],trunk=presentation.trunk??null;
   const envelope=forestVariantEnvelope(variants);
   if(variants.some(v=>v.kind!==kind))throw new Error('Structural variants belong to another family');

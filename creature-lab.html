@@ -20,13 +20,16 @@
       <div class="header-controls"><label>Seed <input id="seed" maxlength="160" value="LETHRA-BIOSPHERE-01"></label><label>Profile <select id="profile"><option value="temperate">Temperate</option><option value="arid">Arid</option><option value="cold">Cold</option><option value="airless">Airless</option></select></label><button id="regenerate">Regenerate</button></div>
     </header>
     <aside class="side-panel">
-      <span class="eyebrow">ARCHIVED ATLAS LAB · <a href="./animal-lab/">OPEN CURRENT ANIMAL LAB</a></span><h1 id="title">Creature gallery</h1><p id="description"></p>
+      <div id="archive-notice" class="eyebrow">ARCHIVED ATLAS LAB · <a href="./animal-lab/" style="color:inherit">OPEN CURRENT ANIMAL LAB</a></div>
+      <span id="experiment-label" class="eyebrow">RIGGED QUADRUPED EXPERIMENT</span><h1 id="title">Creature gallery</h1><p id="description"></p>
       <div class="controls">
         <label>Mode <select id="mode"><option value="skin">Planet animal inspection</option><option value="composer">Modular composer (experimental)</option><option value="gallery">Gallery (legacy rig reference)</option><option value="anatomy">Anatomy (legacy rig reference)</option><option value="arena">Arena (legacy rig reference)</option><option value="ancestry">Ancestry (legacy rig reference)</option></select></label>
         <div id="composer-controls" hidden>
           <p id="composer-limitations" class="composer-limitations">Experimental procedural creatures: simple smooth shapes without fur, scales or feather detail. Motion stays on the ground; wings fold and spread but flight is not simulated. Checked on desktop browsers only.</p>
           <label>Starting animal <select id="composer-preset"></select></label>
-          <label>Random seed <input id="composer-seed" maxlength="160" value="composer-1"></label>
+          <label>Random seed <input id="composer-seed" maxlength="160" value="composer-1" aria-describedby="composer-seed-status"><small id="composer-seed-status" class="composer-why" role="status"></small></label>
+          <button id="composer-discard-seed-draft" type="button" aria-describedby="composer-seed-discard-help composer-seed-status" disabled>Discard seed draft</button>
+          <small id="composer-seed-discard-help" class="composer-why">Restores the applied random seed without generating an animal. Available whenever the literal draft differs, including surrounding whitespace; preserves animal settings, playback, share state and errors.</small>
           <div class="composer-random-row"><button id="composer-randomize" type="button" title="Every part drawn independently: anything can combine with anything.">Wild hybrid</button><button id="composer-random-species" type="button" title="A plausible animal drawn from real body plans (hoofed animals, carnivores, birds, lizards ...).">Random plausible species</button><button id="composer-next-seed" type="button" title="Next seed with the random kind used last.">New seed</button></div>
           <label class="check"><input id="composer-compare" type="checkbox"> Compare two animals</label>
           <label>Show <select id="composer-herd"></select><small id="composer-herd-why" class="composer-why" hidden>Comparison shows one animal per recipe; turn it off to show a herd.</small></label>
@@ -65,28 +68,40 @@
           <label>Body family <select id="skin-family"><option value="inherited">Inherited species</option><option value="ungulate">Hoofed browser</option><option value="cursorial">Hoofed runner</option><option value="padded">Pawed quadruped</option><option value="long-neck">Long-necked browser</option><option value="proboscidean">Trunked browser</option><option value="winged">Winged quadruped (experimental)</option></select></label>
           <label>View <select id="skin-view"><option value="three-quarter">Three-quarter</option><option value="side">Side</option><option value="front">Front</option></select></label>
           <label>Frame <select id="skin-focus"><option value="body">Whole animal</option><option value="head">Head and face</option></select></label>
+          <button id="skin-reframe" type="button" disabled aria-describedby="skin-reframe-help">Reframe current view</button>
+          <p id="skin-reframe-help">Fit the current animal or comparison using the selected View and Frame after panning, orbiting or zooming. The specimen and pose stay as they are.</p>
           <label>Pose <select id="skin-pose"><option value="dated">Dated activity</option><option value="neutral">Bind pose</option><option value="idle">Standing</option><option value="walk">Walking</option><option value="feed">Feeding</option></select></label>
           <label>Pose time (seconds) <input id="skin-time" type="number" min="0" max="120" step="0.1" value="0"></label>
           <button id="skin-play" type="button">Play pose</button>
           <p>Pose time is shared by both specimens. Animals stay centred at their actual metre scale. A centred walk is a treadmill inspection; stationary world contacts are validated separately.</p>
           <label class="check"><input id="skin-compare" type="checkbox"> <span id="compare-label">Compare two individuals</span></label>
           <div id="skin-compare-controls" hidden><label>Second individual <select id="compare-variant"><option value="0">Specimen 01</option><option value="1" selected>Specimen 02</option><option value="2">Specimen 03</option><option value="3">Specimen 04</option></select></label>
-          <label>Second growth stage <select id="compare-growth"><option value="adult">Adult</option><option value="juvenile">Juvenile</option></select></label></div>
+          <label>Second growth stage <select id="compare-growth"><option value="adult">Adult</option><option value="juvenile">Juvenile</option></select></label>
+          <button id="skin-swap" type="button" disabled aria-describedby="skin-swap-help">Swap individuals</button>
+          <p id="skin-swap-help">Swap both individual and growth selections, then rebuild and refit the comparison. Requires a ready, visible preview of two different procedural specimens.</p></div>
         </div>
         <div id="anatomy-controls"><label id="lighting-row" hidden>Lighting <select id="lighting"></select></label><label class="check"><input id="skeleton" type="checkbox"> Actual solved skeleton</label><label class="check"><input id="neutral" type="checkbox"> Neutral material</label><label>Individual <select id="variant"><option value="0">Specimen 01</option><option value="1">Specimen 02</option><option value="2">Specimen 03</option><option value="3">Specimen 04</option></select></label><label>Growth <select id="growth"><option value="adult">Adult</option><option value="juvenile">Juvenile</option></select></label></div>
-        <div id="arena-controls"><label>Gait <select id="gait"><option value="idle">Idle</option><option value="walk">Walk</option><option value="run">Run</option></select></label><label>Terrain <select id="terrain"><option value="flat">Flat</option><option value="slope">Slope</option><option value="steps">Steps</option></select></label><label>Crowd <select id="crowd"><option value="1">1 actor</option><option value="8">8 actors</option><option value="16">16 actors</option></select></label><div class="button-row"><button id="play">Pause</button><button id="reset">Reset</button></div><label>Time <input id="time" type="number" min="0" max="20" value="0" step="0.01"></label></div>
+        <div id="arena-controls"><label>Gait <select id="gait"><option value="idle">Idle</option><option value="walk">Walk</option><option value="run">Run</option></select></label><label>Terrain <select id="terrain"><option value="flat">Flat</option><option value="slope">Slope</option><option value="steps">Steps</option></select></label><label>Crowd <select id="crowd"><option value="1">1 actor</option><option value="8">8 actors</option><option value="16">16 actors</option></select></label><div class="button-row"><button id="play">Pause</button><button id="reset" aria-describedby="arena-reset-help">Reset and pause</button></div><small id="arena-reset-help">Returns Gait arena time to zero and pauses for initial-pose inspection. Other settings are retained; choose Play to resume.</small><label>Time <input id="time" type="number" min="0" max="20" value="0" step="0.01"></label></div>
       </div>
-      <section id="notice" class="notice" hidden></section>
+      <section id="notice" class="notice" role="status" aria-live="polite" hidden></section>
+      <section id="seed-draft-notice" class="notice" role="status" hidden></section>
       <section id="input-notices" class="notice" role="status" hidden></section>
       <section><h2 id="species-heading">Selected species</h2><div id="species-detail" class="detail"></div></section>
+      <section id="skin-comparison-dimensions" hidden><h2>Structural genome lengths</h2><p>Built genome lengths, not animated bounds or visual size. Second − First differences and endpoints round independently.</p><div class="detail"><div id="skin-comparison-first-dimensions"></div><div id="skin-comparison-second-dimensions"></div><div id="skin-comparison-difference-dimensions"></div></div></section>
+      <section id="skin-comparison-notes" hidden><h2>Generator notes</h2><p>Additional recorded genome notes relative to each individual's baseline species. These notes do not describe every trait difference.</p><div class="detail"><div id="skin-comparison-first-notes"></div><div id="skin-comparison-second-notes"></div></div></section>
       <section id="ancestry-panel" hidden><h2>Actual parent chain</h2><div id="ancestry-list"></div></section>
-      <section><h2>Live diagnostics</h2><div id="metrics" class="metrics"></div></section>
-      <button id="share-specimen" class="wide">Copy specimen link</button><p id="share-status" role="status"></p><label id="share-fallback" hidden>Specimen link <input id="share-link" readonly aria-label="Specimen link"></label>
-      <button id="export-definition" class="wide">Export canonical animal for Kit Lab</button>
+      <section><h2>Live diagnostics</h2><p id="renderer-status" class="subtle" role="status" aria-live="polite"></p><div id="metrics" class="metrics"></div></section>
+      <button id="share-specimen" class="wide">Copy specimen link</button><p id="share-url-status" class="subtle" role="status" aria-live="polite" hidden></p><p id="share-status" role="status"></p><label id="share-fallback" hidden>Specimen link <input id="share-link" readonly aria-label="Specimen link"></label>
+      <button id="export-definition" class="wide" aria-describedby="definition-export-status">Export canonical animal for Kit Lab</button>
+      <p id="definition-export-status" role="status" aria-live="polite"></p>
       <button id="export-json" class="wide">Export complete lab JSON</button>
+      <p id="json-export-status" role="status" aria-live="polite"></p>
+      <button id="save-preview" class="wide" aria-describedby="preview-export-help preview-export-status" disabled>Save preview PNG</button>
+      <p id="preview-export-help" class="subtle">Canvas only: DOM labels, captions and controls are excluded. Saves the next ready frame without pausing playback.</p>
+      <p id="preview-export-status" role="status" aria-live="polite"></p>
     </aside>
     <section class="caption"><span id="caption-eyebrow" class="eyebrow">COMMON METRE SCALE</span><h2 id="caption-title">Twelve procedural specimens</h2><p id="caption-copy">Rigid body parts are articulated by an inspectable quadruped rig. Smooth skin deformation is later work.</p></section>
-    <footer><span id="status" role="status">Preparing creature lab…</span><span>Orbit drag · Pan right drag · Zoom wheel/pinch</span></footer>
+    <footer><span id="status" role="status">Preparing creature lab…</span><span id="camera-controls-help">Focus the 3D preview: arrow keys pan, Ctrl+arrow keys orbit, Page Up/Down zoom. Mouse drag and wheel or pinch also work.</span></footer>
     <script type="module" src="/src/creature-lab.ts"></script>
   </body>
 </html>

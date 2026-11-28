@@ -57,7 +57,7 @@ export function deriveVariantFamilyProxyBounds(profile:TreeCanopyProfile,envelop
   if(trunk){
     if(![trunk.heightM,trunk.baseRadiusM,trunk.topRadiusM].every(finite)||trunk.heightM<=0||trunk.baseRadiusM<=0||trunk.topRadiusM<0)throw new Error('Invalid trunk profile');
     maxY=Math.max(maxY,trunk.heightM/TREE_CANOPY_REFERENCE_HEIGHT_M);minY=Math.min(minY,0);
-    radius=Math.max(radius,trunk.baseRadiusM/TREE_CANOPY_REFERENCE_HEIGHT_M);
+    radius=Math.max(radius,trunk.baseRadiusM/TREE_CANOPY_REFERENCE_HEIGHT_M,trunk.topRadiusM/TREE_CANOPY_REFERENCE_HEIGHT_M);
   }
   const horizontal=envelope.scale*radius+envelope.leanFraction;
   return {centerPerHeight:[0,(minY+maxY)/2,0],extentPerHeight:[horizontal,(maxY-minY)/2,horizontal],metricMarginM:base.metricMarginM*envelope.scale,leanPerHeight:envelope.leanFraction};

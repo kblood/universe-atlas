@@ -13,11 +13,15 @@ export function parseTier(env = process.env) {
   return raw;
 }
 export const TIER = parseTier();
-export const atLeastFor = (tier, t) => ORDER.indexOf(tier) >= ORDER.indexOf(t);
+export const atLeastFor = (tier, t) => {
+  if (!ORDER.includes(tier) || !ORDER.includes(t)) throw new Error(`atLeast: unknown tier; expected ${ORDER.join('|')}`);
+  return ORDER.indexOf(tier) >= ORDER.indexOf(t);
+};
 export const atLeast = t => atLeastFor(TIER, t);
 /** Per-tier value for `tier`: the value of that tier, else of the next DEEPER tier given (never a shallower one); 'gate'
  * falls back to 'default' (today's literals are the gate's full nets unless a file says otherwise). */
 export function pickFor(tier, v) {
+  if (!ORDER.includes(tier)) throw new Error(`pick: unknown tier; expected ${ORDER.join('|')}`);
   for (const t of ORDER.slice(ORDER.indexOf(tier))) if (t in v) return v[t];
   if (tier === 'gate' && 'default' in v) return v.default;
   throw new Error(`pick: no value for tier ${tier} or deeper in {${Object.keys(v).join(', ')}}`);

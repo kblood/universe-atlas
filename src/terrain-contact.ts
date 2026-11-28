@@ -10,5 +10,5 @@ export function contactGeometry(data:ReturnType<typeof buildTile>,mask:number[],
     const source=edge?data.parents:data.positions;
     for(let j=0;j<3;j++)positions[i+j]=(source[i+j]+data.anchor[j])*radius-origin[j];
   }
-  return {key,anchor:data.anchor,positions,indices:new Uint32Array(data.indices.slice(0,n*n*6))};
+  return {key,anchor:data.anchor,positions,indices:new Uint32Array(data.indices.subarray(0,n*n*6))};
 }

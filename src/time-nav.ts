@@ -75,8 +75,10 @@ export const MODEL_MANIFEST_ID = [
  * 2026-10-04 round 2: landing picks a dry non-summit site or cancels with a
  * message, a flooded ground bookmark hovers, and the ocean draws skirts, wave
  * fade and an underwater medium (round2-1; landing-site-1, ocean-underwater-1,
- * ocean-wave-fade-1). */
-export const BUILD_VERSION = 'atlas-client-2026-10-round2-1';
+ * ocean-wave-fade-1).
+ * 2026-10-20: observed galaxy light uses intrinsic fading at emission time
+ * (observed-emission-light-1). */
+export const BUILD_VERSION = 'atlas-client-2026-10-observed-emission-light-1';
 
 // ---------------------------------------------------------------------------
 // §3.2 playback tiers.
@@ -96,8 +98,8 @@ export function tierRate(tier: TierId): number {
 }
 
 /** `advanceDate` wrapped with the §3.2 saturation guard: a `dt*rate` product
- * that would compute `Infinity` (e.g. a huge `dt` after a backgrounded tab at
- * the Cosmic tier) saturates to the declared ceiling instead of throwing.
+ * whose nanosecond conversion would compute `Infinity` (e.g. a huge `dt` after
+ * a backgrounded tab at the Cosmic tier) saturates to the declared ceiling instead of throwing.
  * Result is always clamped into the declared navigable range `[0n,
  * UNIVERSE_END_NS)` (contract §2.1). */
 export function advancePlayback(t: Ns, dtSeconds: number, tier: TierId): Ns {
@@ -105,7 +107,7 @@ export function advancePlayback(t: Ns, dtSeconds: number, tier: TierId): Ns {
   const boundedSeconds = Number.isFinite(dtSeconds) ? Math.max(0, dtSeconds) : 0;
   const product = boundedSeconds * rate;
   let next: Ns;
-  if (!Number.isFinite(product)) {
+  if (!Number.isFinite(product * 1e9)) {
     next = t >= 0n ? UNIVERSE_END_NS : t; // saturate forward only; never throw
   } else {
     next = advanceDate(t, boundedSeconds, rate);
@@ -265,10 +267,13 @@ export function decodeVersions(s: string): WorldVersions | null {
  * `t` with no offset. An absent `date` altogether (every pre-4D-contract URL
  * that never visited a non-default date) resolves to `CATALOGUE_EPOCH_NS`,
  * the declared default landing point, under both interpretations at once.
+ * Empty `date` values and repeated `date` parameters (even when identical)
+ * also resolve to the catalogue epoch.
  */
 export function resolveTimeFromUrl(params: URLSearchParams): Ns {
+  if (params.getAll('date').length > 1) return CATALOGUE_EPOCH_NS;
   const raw = params.get('date');
-  if (raw == null) return CATALOGUE_EPOCH_NS;
+  if (raw == null || raw === '') return CATALOGUE_EPOCH_NS;
   let value: Ns;
   try {
     value = parseDate(raw);
@@ -299,11 +304,19 @@ export function writeTimeToUrl(params: URLSearchParams, t: Ns): void {
 
 /** A legacy `river=` parameter (written by builds that rendered inland
  * rivers) is never restored: the body opens in its ordinary view and the
- * river notice leads, followed by any model-version notice. */
+ * river notice leads, followed by any model-version and date-fallback notices. */
 export function compatibilityNoticeFromUrl(params:URLSearchParams):string|null {
   const model=modelCompatibilityNotice(params,!params.has('river'));
-  if(!params.has('river'))return model;
-  return model?`${INLAND_RIVERS_UNAVAILABLE_NOTICE} ${model}`:INLAND_RIVERS_UNAVAILABLE_NOTICE;
+  const dates=params.getAll('date');
+  let date:string|null=dates.length>1?'This bookmark has multiple date values. Showing the catalogue reference date.':null;
+  if(dates.length===1){
+    let valid=dates[0]!=='';
+    if(valid){try{parseDate(dates[0]);}catch{valid=false;}}
+    if(!valid)date='This bookmark has an invalid date. Showing the catalogue reference date.';
+  }
+  const notice=[model,date].filter(Boolean).join(' ')||null;
+  if(!params.has('river'))return notice;
+  return notice?`${INLAND_RIVERS_UNAVAILABLE_NOTICE} ${notice}`:INLAND_RIVERS_UNAVAILABLE_NOTICE;
 }
 /** True for a terrain version older than terrain-<major>.<minor>.0 (or one this build cannot parse). */
 function terrainPredates(version:string,major:number,minor:number):boolean {
@@ -441,7 +454,7 @@ export function canonicalDigest(value: unknown): string {
     if (typeof v === 'bigint') return v.toString() + 'n';
     if (Array.isArray(v)) return v.map(sortKeys);
     if (v && typeof v === 'object') {
-      const out: Record<string, unknown> = {};
+      const out = Object.create(null) as Record<string, unknown>;
       for (const k of Object.keys(v as Record<string, unknown>).sort()) out[k] = sortKeys((v as Record<string, unknown>)[k]);
       return out;
     }
