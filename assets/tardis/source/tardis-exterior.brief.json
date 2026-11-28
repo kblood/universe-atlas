@@ -1,0 +1,68 @@
+{
+  "schema": "https://iwsdk.local/schemas/asset-brief/v1",
+  "id": "tardis-exterior-v1",
+  "kind": "static-prop",
+  "purpose": "Exterior police-box TARDIS for the Universe Atlas tardis-lab page: landing marker and departure point for random trips.",
+  "target": {
+    "engine": "IWSDK",
+    "project": "universe-atlas",
+    "devices": ["desktop-web"],
+    "metersPerUnit": 1,
+    "runtimeCoordinates": "right-handed-y-up"
+  },
+  "artDirection": {
+    "summary": "Classic blue wooden British police box: plinth, corner posts, two-by-four panelled faces with six-pane top windows, backlit black signs, stepped roof and a glass roof lamp. Clean low-poly bevel-free forms with simple PBR colour materials.",
+    "styleTags": ["procedural", "low-poly", "police-box", "stylised-realistic", "desktop-web"],
+    "references": ["universe-atlas/docs/tardis-random-travel-plan.md"],
+    "negativePrompt": "modern phone booth, red telephone box, glass walls, damaged or rusted paint, logos, watermark"
+  },
+  "deliverables": [
+    { "type": "source", "path": "Assets/_assetctl/tardis-v1/build-006/tardis-exterior.blend", "format": "blend", "required": true },
+    { "type": "runtime", "path": "universe-atlas/public/assets/tardis/tardis-exterior.glb", "format": "glb", "required": true },
+    { "type": "render-sheet", "path": "Assets/_assetctl/tardis-v1/review-006-exterior/render-sheet.png", "format": "png", "required": true },
+    { "type": "manifest", "path": "universe-atlas/public/assets/tardis/tardis-exterior.manifest.json", "format": "json", "required": true }
+  ],
+  "constraints": {
+    "geometry": { "maxTriangles": 150000, "maxMaterials": 8, "lodCount": 0, "collision": "none" },
+    "textures": { "maxDimension": 16, "maxSets": 1, "runtimeFormat": "png" }
+  },
+  "acceptance": {
+    "visual": [
+      "Reads as a blue police box from every side at arm's length and at landing distance",
+      "Roof lamp, window panes, signage and panelled doors are visible",
+      "No inverted normals or floating fragments"
+    ],
+    "technical": [
+      "GLB passes assetctl validation",
+      "Metres, Y up, origin at the centre of the plinth base, front (doors) facing +Z",
+      "Door leaves are separate nodes with origins on their hinge lines",
+      "Applied transforms, deterministic names, UV0 on every mesh, no image textures"
+    ],
+    "runtime": ["Loads and renders on the tardis-lab page in a desktop browser"]
+  },
+  "provenance": {
+    "sourceType": "original",
+    "generator": {
+      "provider": "blender-procedural-script",
+      "model": "Assets/_assetctl/tardis-v1/generate_tardis.py",
+      "checkpoint": null,
+      "version": "tardis-v1",
+      "workflow": "standalone-blender-background-script (not an allowlisted assetctl operation)"
+    },
+    "prompt": null,
+    "negativePrompt": null,
+    "seed": 0,
+    "sourceUrl": null,
+    "sourceConsent": "not-applicable",
+    "parents": [],
+    "license": {
+      "expression": "NOASSERTION",
+      "attribution": null,
+      "restrictions": [
+        "Project licence is an open owner decision",
+        "The TARDIS police-box shape is a BBC trade mark; clear IP before any public distribution"
+      ]
+    },
+    "notes": "Fully procedural geometry from parameters in the generator script. No third-party mesh, texture, font file or model is used; text uses Blender's built-in font."
+  }
+}

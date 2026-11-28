@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TARDIS Random Travel · Universe Atlas</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at center,#1d3358,#060a14 75%);color:#d8e6df;font:16px/1.45 system-ui;min-height:100vh}
+main{width:100%;max-width:760px;margin:0 auto;padding:1.25rem 16px 2rem}
+h1{letter-spacing:.14em;color:#d6bd7d;font-size:clamp(1.35rem,6vw,2rem);margin:.25rem 0 .5rem;overflow-wrap:anywhere}
+.small{opacity:.75;font-size:.9rem}
+label{display:block;margin-top:1rem;color:#e4cc86}
+input{width:100%;margin-top:.4rem;padding:.8rem 1rem;border:1px solid #c5a964;border-radius:8px;background:#0e1626;color:inherit;font:inherit}
+input:focus,button:focus-visible,a:focus-visible{outline:2px solid #e8d18d}
+button,.link-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font:inherit;color:inherit;background:#22344f;border:1px solid #c5a964;border-radius:8px;padding:.6rem 1rem;cursor:pointer;text-decoration:none}
+button:hover,.link-button:hover{background:#3a527a}
+button[aria-pressed="true"]{background:#3a527a}
+button:disabled{opacity:.55;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:.65rem;margin-top:1rem}
+a{color:#d7c17d}
+#model-stage{margin-top:1rem;border:1px solid #6d6a52;border-radius:10px;background:#0a101c;min-height:220px;display:grid;place-items:center;overflow:hidden}
+#model-stage canvas{width:100%;height:260px;display:block}
+#model-note,#destination,#reason,#status{min-width:0;overflow-wrap:anywhere}
+.card{margin-top:1rem;padding:1rem;border:1px solid #6d6a52;border-radius:10px;background:#0e1626cc}
+.tier{display:inline-block;padding:.1rem .6rem;border:1px solid #c5a964;border-radius:999px;color:#e4cc86;font-size:.85rem}
+</style></head><body><main>
+<p class="small">EXPERIMENTAL · TARDIS RANDOM TRAVEL</p>
+<h1>THE ATLAS TARDIS</h1>
+<p>Each trip draws a destination from the seed and the trip number. The same seed and trip always land in the same system. When possible the TARDIS goes where help is most likely: a system with an imported Civ settlement, then a system with a planet that has biosphere data, then any mapped system.</p>
+<div id="model-stage" role="img" aria-label="TARDIS model preview"><p id="model-placeholder" class="small" style="padding:1rem;text-align:center">TARDIS 3D preview</p></div>
+<p id="model-note" class="small">Checking for the TARDIS model…</p>
+<div class="row" id="model-switch" hidden><button id="view-exterior" type="button" aria-pressed="false" disabled>Exterior</button><button id="view-interior" type="button" aria-pressed="false" disabled>Interior</button></div>
+<label for="seed">Universe seed</label>
+<input id="seed" type="text" autocomplete="off" spellcheck="false" dir="auto" aria-describedby="seed-help">
+<p id="seed-help" class="small">Changing the seed restarts the trip counter for that seed in this browser session.</p>
+<div class="row"><button id="trip" type="button">Take a trip</button><button id="replay" type="button" disabled>Replay last trip</button></div>
+<p id="status" class="small" role="status" aria-live="polite">Ready. Trip 1 is next.</p>
+<section class="card" id="arrival" hidden aria-live="polite">
+<p class="small" id="trip-label"></p>
+<p><span class="tier" id="tier"></span></p>
+<p id="destination"></p>
+<p id="reason"></p>
+<div class="row"><a id="travel" class="link-button" href="./index.html">Travel to the Atlas at this system</a></div>
+</section>
+<p id="civ-note" class="small">Civ settlements: the imported Civ bundle lives only in memory on the Atlas page, so this page cannot read it. Targets are chosen from biosphere worlds, then any mapped system.</p>
+<p class="row"><a id="return-origin" class="link-button" href="./index.html">Return to departure point</a><a class="link-button" href="./lab-center.html">&larr; Lab Center</a></p>
+</main><script type="module" src="/src/tardis-lab.ts"></script></body></html>

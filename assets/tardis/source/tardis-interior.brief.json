@@ -1,0 +1,68 @@
+{
+  "schema": "https://iwsdk.local/schemas/asset-brief/v1",
+  "id": "tardis-interior-v1",
+  "kind": "environment-kit",
+  "purpose": "Walkable TARDIS console room for the Universe Atlas tardis-lab page: hexagonal console, time rotor, rails and roundel walls.",
+  "target": {
+    "engine": "IWSDK",
+    "project": "universe-atlas",
+    "devices": ["desktop-web"],
+    "metersPerUnit": 1,
+    "runtimeCoordinates": "right-handed-y-up"
+  },
+  "artDirection": {
+    "summary": "Open circular console room: dark metal floor, raised hexagonal dais with rails, a hexagonal console with six sloped control panels, a glowing glass time rotor, roundel wall segments with an entrance and a rear opening, and an open overhead ring structure.",
+    "styleTags": ["procedural", "low-poly", "sci-fi", "console-room", "desktop-web"],
+    "references": ["universe-atlas/docs/tardis-random-travel-plan.md"],
+    "negativePrompt": "sealed box room, clutter blocking walkways, logos, watermark"
+  },
+  "deliverables": [
+    { "type": "source", "path": "Assets/_assetctl/tardis-v1/build-006/tardis-interior.blend", "format": "blend", "required": true },
+    { "type": "runtime", "path": "universe-atlas/public/assets/tardis/tardis-interior.glb", "format": "glb", "required": true },
+    { "type": "render-sheet", "path": "Assets/_assetctl/tardis-v1/review-006-interior/render-sheet.png", "format": "png", "required": true },
+    { "type": "manifest", "path": "universe-atlas/public/assets/tardis/tardis-interior.manifest.json", "format": "json", "required": true }
+  ],
+  "constraints": {
+    "geometry": { "maxTriangles": 150000, "maxMaterials": 18, "lodCount": 0, "collision": "none" },
+    "textures": { "maxDimension": 16, "maxSets": 1, "runtimeFormat": "png" }
+  },
+  "acceptance": {
+    "visual": [
+      "Reads as a console room with a central hexagonal console and time rotor",
+      "Open and walkable: clear walkway around the dais and gaps in the dais rail",
+      "No inverted normals or floating fragments"
+    ],
+    "technical": [
+      "GLB passes assetctl validation",
+      "Metres, Y up, origin at floor centre under the console, entrance doors facing +Z",
+      "Time rotor is a separate node centred on the rotor axis for animation",
+      "Applied transforms, deterministic names, UV0 on every mesh, no image textures"
+    ],
+    "runtime": ["Loads and renders on the tardis-lab page in a desktop browser"]
+  },
+  "provenance": {
+    "sourceType": "original",
+    "generator": {
+      "provider": "blender-procedural-script",
+      "model": "Assets/_assetctl/tardis-v1/generate_tardis.py",
+      "checkpoint": null,
+      "version": "tardis-v1",
+      "workflow": "standalone-blender-background-script (not an allowlisted assetctl operation)"
+    },
+    "prompt": null,
+    "negativePrompt": null,
+    "seed": 0,
+    "sourceUrl": null,
+    "sourceConsent": "not-applicable",
+    "parents": [],
+    "license": {
+      "expression": "NOASSERTION",
+      "attribution": null,
+      "restrictions": [
+        "Project licence is an open owner decision",
+        "TARDIS is a BBC trade mark; clear IP before any public distribution"
+      ]
+    },
+    "notes": "Fully procedural geometry from parameters in the generator script. No third-party mesh, texture or model is used."
+  }
+}

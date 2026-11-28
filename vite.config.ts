@@ -740,7 +740,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         atlas: 'index.html', labs: 'lab-center.html', biomes: 'biome-lab.html', biosphere: 'biosphere-lab.html', creatures: 'creature-lab.html', clouds: 'tests/cloud-comparison.html',
-        treeAssets: 'tree-asset-lab.html', treeCaptures: 'tree-impostor-lab.html', treeReferences: 'tree-reference-lab.html', treeImpostorReferences: 'tree-impostor-reference-lab.html', leafLighting: 'leaf-transmission-lab.html',
+        treeAssets: 'tree-asset-lab.html', treeCaptures: 'tree-impostor-lab.html', treeReferences: 'tree-reference-lab.html', treeImpostorReferences: 'tree-impostor-reference-lab.html', leafLighting: 'leaf-transmission-lab.html', tardisLab: 'tardis-lab.html',
         speciesGlbPreflight: 'species-glb-preflight.html',
         ...Object.fromEntries(['index', 'determinism', 'time', 'universe', 'terrain', 'water-atmosphere', 'life', 'travel', 'publishing']
           .map(chapter => [`guide-${chapter}`, `guide/${chapter}.html`])),
