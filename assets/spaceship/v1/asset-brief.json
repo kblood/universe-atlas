@@ -1,0 +1,110 @@
+{
+  "schema": "https://iwsdk.local/schemas/asset-brief/v1",
+  "id": "atlas-spacecraft-interior-v1",
+  "kind": "environment-kit",
+  "purpose": "Modular walkable industrial spacecraft compartments and repairable life-support equipment for standalone SpaceshipLab.",
+  "target": {
+    "engine": "IWSDK",
+    "project": "universe-atlas",
+    "devices": [
+      "quest-3",
+      "quest-3s",
+      "desktop-web"
+    ],
+    "metersPerUnit": 1,
+    "runtimeCoordinates": "right-handed-y-up"
+  },
+  "artDirection": {
+    "summary": "Plausible industrial spacecraft interior: machined aluminum, pale ceramic service panels, graphite structural ribs, pressure seals, amber caution markings and restrained cyan status lights.",
+    "styleTags": [
+      "industrial",
+      "functional",
+      "modular",
+      "human-scale",
+      "serviceable"
+    ],
+    "references": [],
+    "negativePrompt": "unreadable greeble, alien curves, decorative clutter, external logos"
+  },
+  "deliverables": [
+    {
+      "path": "universe-atlas/assets/spaceship/v1/spacecraft-kit.blend",
+      "type": "source",
+      "format": "blend",
+      "required": true
+    },
+    {
+      "path": "universe-atlas/public/assets/spaceship/spacecraft-kit.glb",
+      "type": "runtime",
+      "format": "glb",
+      "required": true
+    },
+    {
+      "path": "universe-atlas/public/assets/spaceship/spacecraft-kit.glb.asset.json",
+      "type": "manifest",
+      "format": "json",
+      "required": true
+    },
+    {
+      "path": "Assets/_assetctl/spacecraft-kit-v1-review/render-sheet.png",
+      "type": "render-sheet",
+      "format": "png",
+      "required": true
+    }
+  ],
+  "constraints": {
+    "geometry": {
+      "lodCount": 0,
+      "maxTriangles": 30000,
+      "collision": "primitive",
+      "maxMaterials": 8
+    }
+  },
+  "acceptance": {
+    "visual": [
+      "Human-scale hardware and service access are readable at room distance",
+      "Sealed hatch frame, status indicators and functional equipment have distinct silhouettes"
+    ],
+    "technical": [
+      "GLB passes assetctl validation",
+      "Twelve deterministic named module roots retain editable source and UVs",
+      "Runtime assembly resets catalogue root translation; units meters and Y up"
+    ],
+    "runtime": [
+      "Quest 3 and desktop walk-through with compartment collision and frame-budget capture; pending"
+    ]
+  },
+  "provenance": {
+    "sourceType": "original",
+    "generator": {
+      "checkpoint": null,
+      "workflow": "named-spaceship-kit-operation",
+      "provider": "blender-authored",
+      "version": "atlas-spacecraft-author-1",
+      "model": "fixed-procedural-spaceship-kit"
+    },
+    "prompt": "Modular walkable industrial spacecraft compartments and repairable life-support equipment for standalone SpaceshipLab. Plausible industrial spacecraft interior: machined aluminum, pale ceramic service panels, graphite structural ribs, pressure seals, amber caution markings and restrained cyan status lights.",
+    "negativePrompt": "unreadable greeble, alien curves, decorative clutter, external logos",
+    "seed": 182026,
+    "sourceUrl": null,
+    "sourceConsent": "not-applicable",
+    "parents": [],
+    "license": {
+      "expression": "LicenseRef-Project-Original",
+      "attribution": "Original procedural geometry authored for IWSDK universe-atlas",
+      "restrictions": [
+        "Project owner determines distribution terms; no third-party source assets"
+      ]
+    },
+    "notes": "No neural generation, model downloads, external source assets, uploads or publishing. Procedural Python source and editable Blender file preserved. Candidate pending device acceptance."
+  },
+  "experiments": {
+    "providers": [
+      "blender-authored"
+    ],
+    "seeds": [
+      182026
+    ],
+    "selectionMetric": "Human-scale functionality and modular assembly"
+  }
+}

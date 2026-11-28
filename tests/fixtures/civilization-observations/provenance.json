@@ -1,0 +1,155 @@
+{
+  "schema": "atlas-civilization-observation-contract-fixture-1",
+  "artifact": {
+    "path": "colony-arrival-v1.json",
+    "sha256": "36adb761f7bc01bd6a04262b9d3da9c551a71b5d12ffb46e3408c52d2c14d683"
+  },
+  "producer": {
+    "repository": "civilization-lab",
+    "head": "350d327360664777fe8682571248a74f14ac1a7f",
+    "workingTreeStatus": "dirty",
+    "dirtyFileEntries": 37,
+    "producerPath": "src/annual-body-export.mjs",
+    "producerSha256": "3599f144d9b1076ce8014b1d70303f8b0ba6c3badb28269ce31a1ad52b9bd3c4",
+    "testPath": "tests/annual-body-arrival-era.test.mjs",
+    "testSha256": "48eedd155fb7c6a25759a06036a6d0f52e01ab96b46e8dc533640f368d3e16a6"
+  },
+  "capture": {
+    "scenario": "forced('COLONY_FOUNDED')",
+    "ticks": 2,
+    "body": "stub:s00:b1",
+    "years": [
+      10,
+      11,
+      19,
+      20
+    ]
+  },
+  "sourceFilePins": [
+    {
+      "path": "fixtures/planets/home-system.json",
+      "sha256": "b19e9f1498d5816bc7f04a1aa9ba9672824078391fc047f64b6e417e47abf434"
+    },
+    {
+      "path": "src/annual-body-export.mjs",
+      "sha256": "3599f144d9b1076ce8014b1d70303f8b0ba6c3badb28269ce31a1ad52b9bd3c4"
+    },
+    {
+      "path": "src/annual-inspection.mjs",
+      "sha256": "73d45b12aa0ddd32ffb275511f5ff3aedd47bbfdf28f8217f1b5993b2d7b326f"
+    },
+    {
+      "path": "src/canonical.mjs",
+      "sha256": "64c1eb0b24225bf8775a6727527577c26093ae9c01aae8e650c59444b1957db9"
+    },
+    {
+      "path": "src/catalogue-data.json",
+      "sha256": "17ac16730063df92f3506ab0a530c19c2f9d8548ec3fa2312c247bf3c9ab17a9"
+    },
+    {
+      "path": "src/catalogue.mjs",
+      "sha256": "a595c3f6373135251fe9913b080cd6c6e277baff468cf5ce5219dbf9644611a9"
+    },
+    {
+      "path": "src/chains.mjs",
+      "sha256": "e0348043820c1366bbd30fa3817a85c1cd25bae1332f04555f69a3b34db252c7"
+    },
+    {
+      "path": "src/civ-input.mjs",
+      "sha256": "7e7aaac14e9918b64b394cd201936cc74a948fc70fe955f97feeb34a63d67168"
+    },
+    {
+      "path": "src/delta-witness.mjs",
+      "sha256": "916f6aea1697b96703d66d6f950e85e7511e3cdfe7c065645910f810d845ce87"
+    },
+    {
+      "path": "src/digest.mjs",
+      "sha256": "5d2e40dc742bca6cfbddcefa405e84b026f3df494929ee6bc955b3ee6f9f515c"
+    },
+    {
+      "path": "src/domain.mjs",
+      "sha256": "0910d77afbc7d9ee58ae197eab1535bc8551d2d0ec35c056add8dd7dc9bebdab"
+    },
+    {
+      "path": "src/environment.mjs",
+      "sha256": "a2896bd665eccb2ed41388b36b84d6d872f5c793174c7f1c29e93ace33d5f635"
+    },
+    {
+      "path": "src/events.mjs",
+      "sha256": "c737c3075262c54a491891e99ae1819f9ef8b0f136a82ba23931f17dec9aa98c"
+    },
+    {
+      "path": "src/fixed.mjs",
+      "sha256": "32de5c194822a80ced1f50a0aa4ae43448adaf6cae323bf4f84d8ead250dfa66"
+    },
+    {
+      "path": "src/hazard.mjs",
+      "sha256": "8f16128120df927f14b8f7ef835721be5cb5b1381fcaa513297f5a7678c1795e"
+    },
+    {
+      "path": "src/inspection.mjs",
+      "sha256": "24e87f06097ce82fb3daea9e14b6b56e38946ba1c988507b41c2867fc30b2097"
+    },
+    {
+      "path": "src/m2b.mjs",
+      "sha256": "e66913f04805f1c0d8f68c8f430e3e1f6a0d29f00b9a9898225a894f471c3ec3"
+    },
+    {
+      "path": "src/manifest.mjs",
+      "sha256": "0a98be6f7d419a9ef776700c62dc60531f177e9e662e7a9ba69e42c9d38ad8bd"
+    },
+    {
+      "path": "src/planet.mjs",
+      "sha256": "4cb542d169f76a3b8610d5259d116f77b97408e7e5277c737bfa00adcbf7674c"
+    },
+    {
+      "path": "src/polities.mjs",
+      "sha256": "2c2c60dda70c16a9eb158efa1abe22513f778485f70bb36af5a7e0bda2b7f311"
+    },
+    {
+      "path": "src/provenance.mjs",
+      "sha256": "bf8d73954030528b43594c41d199e2f45398a03b2d0832f24966a1e7a0611ba6"
+    },
+    {
+      "path": "src/refine-cell.mjs",
+      "sha256": "bd7dc8fb298cb923ecf41c28b3155d57665a5c944d705d8a83842d9a75d0b299"
+    },
+    {
+      "path": "src/refine-year.mjs",
+      "sha256": "632be069edd73897b322d7b42589effb4687fdd652164d4320ed801a453c32f3"
+    },
+    {
+      "path": "src/refinement-contract.mjs",
+      "sha256": "c969605e98f727ff557fb795c46cda2ce57d20c45efa6a7b3034d4cdc4a60bed"
+    },
+    {
+      "path": "src/rng.mjs",
+      "sha256": "9ac6a5f012f6b0d1b18f80e205b074ffc7b4fab6c5262650ede8d47101e981b4"
+    },
+    {
+      "path": "src/state-witness.mjs",
+      "sha256": "426682046b9a672bedfc93311eb89f34dc16ea1ac2362e4f560a6bb12e2f5f1d"
+    },
+    {
+      "path": "src/tech.mjs",
+      "sha256": "89cb4a8e208c5ae79ec632f74e500029e1266821a57c1bf8e7e90581a5337e93"
+    },
+    {
+      "path": "src/time.mjs",
+      "sha256": "f1efc164d153aaf4cd0f4b46945b88b11511d4f760aab9fd179dc8c58fab4408"
+    },
+    {
+      "path": "src/witness.mjs",
+      "sha256": "ca514fdbf9f7b44c3d499793c6c788bc1bb0a1437f3c323f0d2f51fdb06c8d9e"
+    },
+    {
+      "path": "tests/annual-body-arrival-era.test.mjs",
+      "sha256": "48eedd155fb7c6a25759a06036a6d0f52e01ab96b46e8dc533640f368d3e16a6"
+    },
+    {
+      "path": "tests/civ-helpers.mjs",
+      "sha256": "1053f177270901cfdc23708a64e898a9140fafb89a71f6393de289dbfa6b6348"
+    }
+  ],
+  "limits": "Captured from the observed dirty local worktree. This fixture demonstrates exporter/decoder format compatibility only; it is not an official or released Civilization Lab artifact and does not authenticate the producer."
+}

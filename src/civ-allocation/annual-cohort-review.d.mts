@@ -1,0 +1,14 @@
+type Data=Record<string,any>;
+export const ANNUAL_SETTLEMENT_SPECIES_ALLOCATION_VERSION:string;
+export const ANNUAL_SETTLEMENT_SPECIES_LEDGER_VERSION:string;
+export function json(value:unknown):any;
+export function decision(value:unknown):void;
+export function originalPins(value:unknown):void;
+export function canonicalPins(value:Data):Promise<Data>;
+export function sampleJoin(refinement:Data,selected:Data,residents:Data,sample:Data,interval:Data):Data;
+export function observationKey(observation:Data,binding:Data):Promise<string>;
+export function cohorts(destinations:unknown,notLocated:unknown,population:Data,residents:Data):void;
+export function refinementSnapshot(refinement:Data,parent:Data):Promise<void>;
+export function replay(ledger:unknown,reviewed:Data):Promise<Data[]>;
+export function currentness(active:Data[],reviewed:Data,context:Data):{record:Data;status:string}[];
+export function historyOnlyCurrentness(active:Data[],reviewed:Data):{record:Data;status:string}[];

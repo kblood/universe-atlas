@@ -1,0 +1,229 @@
+{
+  "schema": "https://iwsdk.local/schemas/asset-brief/v1",
+  "id": "atlas-spacecraft-service-bay-v2-candidate-005",
+  "kind": "environment-kit",
+  "purpose": "Isolated author-5 candidate-005 adds recessed reverse-face release grips to both halves of the reference and runtime hatches. Preserve candidate-004 geometry envelope, seals, front hardware, positive runtime yaw and motion. All visual, ergonomic, sealing, collision, runtime and device acceptance remain pending.",
+  "target": {
+    "engine": "IWSDK",
+    "project": "universe-atlas",
+    "devices": [
+      "quest-3",
+      "quest-3s",
+      "desktop-web"
+    ],
+    "metersPerUnit": 1,
+    "runtimeCoordinates": "right-handed-y-up"
+  },
+  "artDirection": {
+    "summary": "A serviceable industrial spacecraft bay with plausible pressure-door construction, restrained machined metal and ceramic panels, rounded pressure vessels, connected manifolds, accessible valves and gauges, readable fasteners, and subtle material variation. Develop the original v1 design into convincing hardware at arm's length.",
+    "styleTags": [
+      "industrial",
+      "functional",
+      "human-scale",
+      "serviceable",
+      "close-range-realism"
+    ],
+    "references": [
+      "universe-atlas/assets/spaceship/v1/spacecraft-kit.glb",
+      "universe-atlas/assets/spaceship/v1/spaceship_kit.py",
+      "Assets/_assetctl/spacecraft-kit-v1-review/hero.png",
+      "Assets/_assetctl/spacecraft-kit-v1-review/render-sheet.png",
+      "Assets/_assetctl/spaceship-service-bay-v2-focused-review-004/review.json",
+      "Assets/_assetctl/spaceship-service-bay-v2-candidate-004/spacecraft-service-bay-v2.blend",
+      "Assets/_assetctl/spaceship-service-bay-v2-candidate-004/spacecraft-service-bay-v2.glb"
+    ],
+    "negativePrompt": "decorative disconnected pipes, flat-ended pressure bottles, impossible valve access, giant fasteners, uniform plastic-looking metal, noisy wear, floating trim, light leaks, unreadable greeble, external logos"
+  },
+  "deliverables": [
+    {
+      "path": "universe-atlas/assets/spaceship/v2/candidate-005/spacecraft-service-bay-v2.blend",
+      "type": "source",
+      "format": "blend",
+      "required": true
+    },
+    {
+      "path": "universe-atlas/assets/spaceship/v2/candidate-005/spacecraft_service_bay_v2_candidate_005.py",
+      "type": "source",
+      "format": "py",
+      "required": true
+    },
+    {
+      "path": "universe-atlas/assets/spaceship/v2/candidate-005/asset-brief.json",
+      "type": "source",
+      "format": "json",
+      "required": true
+    },
+    {
+      "path": "universe-atlas/assets/spaceship/v2/candidate-005/spacecraft-service-bay-v2.glb",
+      "type": "runtime",
+      "format": "glb",
+      "required": true
+    },
+    {
+      "path": "universe-atlas/public/assets/spaceship/v2/spacecraft-service-bay-v2.glb",
+      "type": "runtime",
+      "format": "glb",
+      "required": true
+    },
+    {
+      "path": "universe-atlas/public/assets/spaceship/v2/spacecraft-service-bay-v2.glb.asset.json",
+      "type": "manifest",
+      "format": "json",
+      "required": true
+    },
+    {
+      "path": "universe-atlas/assets/spaceship/v2/candidate-005/spacecraft-service-bay-v2.modules.json",
+      "type": "manifest",
+      "format": "json",
+      "required": true
+    },
+    {
+      "path": "universe-atlas/assets/spaceship/v2/candidate-005/spacecraft-service-bay-v2.collision.json",
+      "type": "collision",
+      "format": "json",
+      "required": true
+    },
+    {
+      "path": "Assets/_assetctl/spacecraft-service-bay-v2-candidate-005-review/render-sheet.png",
+      "type": "render-sheet",
+      "format": "png",
+      "required": true
+    },
+    {
+      "path": "Assets/_assetctl/spacecraft-service-bay-v2-candidate-005-review/render-sheet.json",
+      "type": "manifest",
+      "format": "json",
+      "required": true
+    },
+    {
+      "path": "Assets/_assetctl/spacecraft-service-bay-v2-candidate-005-review/close-range-acceptance.json",
+      "type": "manifest",
+      "format": "json",
+      "required": true
+    }
+  ],
+  "constraints": {
+    "geometry": {
+      "maxTriangles": 16000,
+      "maxMaterials": 6,
+      "lodCount": 0,
+      "collision": "primitive"
+    },
+    "textures": {
+      "maxDimension": 1024,
+      "maxSets": 1,
+      "runtimeFormat": "ktx2-uastc"
+    }
+  },
+  "acceptance": {
+    "visual": [
+      "Review the hatch frame and leaf together, the oxygen rack and its manifold, a wall/deck junction, and the assembled two-room bay. Supply unobscured front, side, back, top, hero and wire views for each subject; catalogue overlap is not acceptance evidence.",
+      "Capture hatch seals/fasteners and oxygen valves/gauges from 0.35 m and 0.75 m, plus equipment from 1.5 m, with camera height 1.65 m, vertical field of view 60 degrees and at least 1024 by 1024 pixels. Record camera transforms, lighting and exposure beside every image.",
+      "At 0.75 m, each service-panel screw must show a visible head/recess and attachment surface; authored screw-head diameters must be 8-16 mm, panel seams 1-4 mm, and exposed metal edge bevels 1-3 mm unless a documented load-bearing feature requires another size.",
+      "Pressure vessels must have rounded end caps and connected neck/valve/manifold geometry. Each hand-operated valve must retain at least 80 mm unobstructed radial hand clearance, and each gauge face must be at least 60 mm across and visibly distinguish its pointer from its scale at 0.75 m.",
+      "The closed hatch must overlap its continuous seal by at least 20 mm, with no visible through-gap from either room at 0.35 m or 1.5 m. The open leaf and mechanism must clear the documented passage envelope completely.",
+      "Metal, ceramic and elastomer must remain distinguishable under neutral and dim bay lighting. Metal base roughness must remain within 0.25-0.55 with restrained local roughness variation of 0.04-0.12; any wear must follow contact/service edges and remain under 10 percent of visible panel area.",
+      "At the minimum and maximum room sizes, deck/wall seams must stay within 4 mm, adjoining surfaces must not visibly intersect or flicker, and no trim or equipment may intrude into the documented walkway. Record individual pass/fail findings; no visual criterion is accepted by this brief.",
+      "Inspect reverse-face recessed grips on both leaves of both hatch sizes from the rear, at 0.35 m and 0.75 m, with hatch closed and open. Confirm the pockets are blind, mounts meet the pocket floor, grip access is legible and the original seal and movement envelope are preserved. Dimensions are design intent; no ergonomic or pressure-vessel acceptance is implied."
+    ],
+    "technical": [
+      "Validate this brief before generation. Use only the isolated named spaceship-service-bay-v2-candidate-005 operation with the fixed fresh disposable directory Assets/_assetctl/spaceship-service-bay-v2-candidate-005, canonical path checks, exact parent hashes, preserved inputs and machine-readable results. Preserve candidates 001-004, prior operations and all review output. Source and runtime deliverable paths are later promotion targets. Complete the focused mutation smoke test before accepting the operation; no caller Python, arbitrary shell strings or external asset imports.",
+      "Build a representative transit room and life-support room sharing one operable hatch. Each room must fit width 5.2-6.8 m and depth 6.2-7.8 m, with a 3.1 m structural height. Include 5.2 by 6.2 m, 6.8 by 7.8 m, and 6.0 by 7.0 m assembly fixtures and both doorway orientations.",
+      "Author the reference hatch with a measured unobstructed opening of 1.5 m width by 2.2 m height, tolerance plus or minus 5 mm. Preserve human-scale hardware when adapting architectural spans; do not stretch valves, gauges, fasteners or seal cross-sections.",
+      "Current SpaceshipLab collision uses a 1.8 m doorway and its scene fits hatch height to approximately 2.4 m. Provide a separately named fit variant for that 1.8 by 2.4 m runtime opening before integration, or explicitly revise both scene and collision in a separately reviewed change. Do not silently install the narrower reference hatch into the current collision opening.",
+      "Use meters, right-handed Y-up, explicit floor/wall attachment pivots, deterministic module names, applied rotation/scale, UV0 and exported normals. Keep hatch frame, moving leaf, oxygen rack, service panels and room assembly roots separately identifiable in the module manifest.",
+      "The unique exported catalogue must contain at most 16000 rendered triangles and six shared materials. Count reachable scene geometry only, excluding orphan datablocks. The largest assembled two-room fixture must stay at or below 60000 visible triangles and 80 rendered material primitives after instancing; report catalogue and assembled counts separately.",
+      "Use at most one shared 1024-pixel texture set for base color, normal and packed occlusion/roughness/metalness, encoded as KTX2 UASTC if textures are used. Keep total decoded texture memory at or below 16 MiB including mipmaps; record actual channels, dimensions and byte accounting. Preserve authored texture sources if created.",
+      "Collision must use documented boxes/capsules with at most 24 primitives for the representative fixture. Use separate jamb and lintel boxes and a state-controlled leaf box; never place a solid collider across an open hatch. Equipment collision must conservatively contain protruding handles/valves with no more than 50 mm excess clearance.",
+      "The open-door route must accommodate a 0.25 m radius, 1.8 m tall crew capsule through both rooms and both door orientations. Maintain a continuous walkway at least 0.9 m wide and 2.2 m high, no step over 20 mm, and at least 0.6 m service clearance in front of the oxygen rack.",
+      "LOD decision: one runtime geometry level, with zero additional LODs for this bounded interior fixture. Accept this choice only if the assembled 60000-triangle/80-primitive limits and all on-device frame thresholds pass with both rooms visible. If any threshold fails, revise the brief to add measured simplification/LOD work before accepting v2; v1's low catalogue count is not an exemption.",
+      "GLB must pass assetctl/Khronos validation with zero errors, zero warnings, zero nonfinite accessors and zero degenerate indexed triangles. Preserve the original GLB and source, hash the source/generator/brief/GLB, and package the exact runtime bytes with provenance and explicit pending acceptance gates.",
+      "Preserve candidate-004 positive runtime yaw, caller angles, seals, plate silhouette, motion endpoints and collision envelope. Cut one blind 100 by 260 mm reverse-face pocket centered at (sign*0.180,1.060) per moving half, from runtime Z=0.140 inward to 0.190 using a cutter spanning 0.139-0.190; keep at least 30 mm plate to front Z=0.220. Bevel only new pocket edges by 1 mm. Author a caution grip bar centered at (sign*0.180,1.060,0.149), size (0.022,0.180,0.014), plus alloy mounts at Y=0.990/1.130, Z=0.174, size (0.030,0.024,0.046), all with 1 mm bevels. Minimum grip Z=0.142. Recompute moving-half bounds and require identical per-half AABBs before/after the isolated mutation and identical runtime primitive collision bounds against candidate-004. Record all dimensions as design intent; rear access, ergonomics, sealing and motion require independent review."
+    ],
+    "runtime": [
+      "Pending: inspect and walk the minimum, maximum and midpoint fixtures on desktop and in an XR-capable acceptance fixture on Quest 3 and Quest 3S. SpaceshipLab currently supplies desktop walking only; its existing view does not establish headset acceptance.",
+      "Pending: exercise hatch opening, closing, failure and repair in both orientations; confirm visual leaf position and collision agree, the crew capsule cannot cross a closed leaf, and an open leaf never narrows the promised aperture.",
+      "Pending: after 30 seconds of warm-up, capture 120 seconds at 72 Hz on each Quest target with both rooms visible and repeated hatch traversal. Require application frame-time p95 at or below 11.1 ms, at least 99 percent of frames at or below 13.89 ms, and no sustained reprojection. Record device, browser/runtime version, resolution/render scale, lighting and raw frame data.",
+      "Pending: a human headset review must accept arm's-length hardware, seals, readable gauges, scale and comfort, and the recorded collision and performance criteria must pass before status can change from candidate to accepted. Desktop screenshots alone cannot close these gates."
+    ]
+  },
+  "provenance": {
+    "sourceType": "derived",
+    "generator": {
+      "provider": "blender-authored",
+      "model": "fixed-procedural-spacecraft-service-bay-v2",
+      "checkpoint": null,
+      "version": "atlas-spacecraft-service-bay-author-5",
+      "workflow": "assetctl-blender-spaceship-service-bay-v2-candidate-005-named-operation"
+    },
+    "prompt": "Derive isolated candidate-005 from the immutable candidate-004 positive-runtime-yaw recipe. Add recessed reverse-face release grips on both leaves of the reference 1.5 by 2.2 m hatch and runtime 1.8 by 2.4 m hatch. Use blind 100 by 260 mm pockets centered at (sign*0.180,1.060), opening at runtime Z=0.140, floor at 0.190, with 1 mm new-edge bevels and 30 mm remaining to front Z=0.220. Place caution bars at (sign*0.180,1.060,0.149), size (0.022,0.180,0.014), and alloy mounts at Y=0.990/1.130, Z=0.174, size (0.030,0.024,0.046); use 1 mm bevels. Keep new hardware inside the existing envelope. Preserve front handles, seals, plate silhouette, positive yaw, travel, all remaining catalogue recipes and all prior output. Recompute and compare moving-half AABBs and primitive collision bounds. Pocket/grip dimensions are design intent; visual, ergonomic, sealing, motion, performance and device acceptance remain pending.",
+    "negativePrompt": "decorative disconnected pipes, flat-ended pressure bottles, impossible valve access, giant fasteners, uniform plastic-looking metal, noisy wear, floating trim, light leaks, unreadable greeble, external logos",
+    "seed": 182027,
+    "sourceUrl": null,
+    "sourceConsent": "owned",
+    "parents": [
+      {
+        "path": "universe-atlas/assets/spaceship/v1/spacecraft-kit.glb",
+        "sha256": "70c0a46b75d8f160d69765e2cb6615aaf5778f57f35210c0349bdc183482734d",
+        "relationship": "Hash-verified lineage reference for the original v1 geometry and functional design; preserved without import or modification by the v2 operation."
+      },
+      {
+        "path": "universe-atlas/assets/spaceship/v1/asset-brief.json",
+        "sha256": "ca38ae1de0255b4933dc06aa6135d77f2d14023fdfc8f2b9a740d9a0d9ff65bc",
+        "relationship": "Hash-verified lineage reference for the original v1 design and provenance contract; preserved without import or modification by the v2 operation."
+      },
+      {
+        "path": "universe-atlas/assets/spaceship/v1/spaceship_kit.py",
+        "sha256": "4ba6a951d22655e8db1c37a528d1b83abad18ed973b68e619ba83450c3cc2d41",
+        "relationship": "Hash-verified lineage reference for the original v1 procedural authoring source; preserved without import, execution or modification by the v2 operation."
+      },
+      {
+        "path": "Assets/_assetctl/spaceship-service-bay-v2-candidate-004/spacecraft-service-bay-v2.blend",
+        "sha256": "df6be89499c1da69264fc4b58c8b1a8a1cf24631c6171b15bdf0be0ca3546556",
+        "relationship": "Immutable candidate-004 lineage reference, hash-verified and preserved without import, execution or modification. Candidate-005 rebuilds the fixed recipe and adds only recessed reverse-face hatch grips."
+      },
+      {
+        "path": "Assets/_assetctl/spaceship-service-bay-v2-candidate-004/spacecraft-service-bay-v2.glb",
+        "sha256": "ec6166b6afba66be4e23fea3f59344dbf682cb22aa68211545ee74db80d81f4c",
+        "relationship": "Immutable candidate-004 lineage reference, hash-verified and preserved without import, execution or modification. Candidate-005 rebuilds the fixed recipe and adds only recessed reverse-face hatch grips."
+      },
+      {
+        "path": "Assets/_assetctl/spaceship-service-bay-v2-candidate-004/spacecraft_service_bay_v2_candidate_004.py",
+        "sha256": "8f6dc7b1ae5d25083c6aa8c3a6c5c5108694f4943393a4b95adc702945e33b16",
+        "relationship": "Immutable candidate-004 lineage reference, hash-verified and preserved without import, execution or modification. Candidate-005 rebuilds the fixed recipe and adds only recessed reverse-face hatch grips."
+      },
+      {
+        "path": "Assets/_assetctl/spaceship-service-bay-v2-candidate-004/asset-brief.json",
+        "sha256": "b36e716c9e02f1304e10e92e50ad2a068cb8dc6453343003438734855dadb286",
+        "relationship": "Immutable candidate-004 lineage reference, hash-verified and preserved without import, execution or modification. Candidate-005 rebuilds the fixed recipe and adds only recessed reverse-face hatch grips."
+      },
+      {
+        "path": "Assets/_assetctl/spaceship-service-bay-v2-candidate-004/spacecraft-service-bay-v2.modules.json",
+        "sha256": "8e8af386901a80a11bd40a61a35102c8e9bb683133a34c352dc10c6702df9905",
+        "relationship": "Immutable candidate-004 lineage reference, hash-verified and preserved without import, execution or modification. Candidate-005 rebuilds the fixed recipe and adds only recessed reverse-face hatch grips."
+      },
+      {
+        "path": "Assets/_assetctl/spaceship-service-bay-v2-candidate-004/spacecraft-service-bay-v2.collision.json",
+        "sha256": "dd94733d21252ecb4478ea04f0e20230556d7527f3111ac621c9b56a51148707",
+        "relationship": "Immutable candidate-004 lineage reference, hash-verified and preserved without import, execution or modification. Candidate-005 rebuilds the fixed recipe and adds only recessed reverse-face hatch grips."
+      }
+    ],
+    "license": {
+      "expression": "LicenseRef-Project-Original",
+      "attribution": "Derivative of the original procedural spacecraft design authored for IWSDK universe-atlas",
+      "restrictions": [
+        "Project owner determines distribution terms; no third-party source assets are authorized by this brief."
+      ]
+    },
+    "notes": "Isolated candidate-005 author-5 revision. Preserve candidate-004 source blend, GLB, recipe, brief, module manifest and collision manifest by exact immutable parent hashes alongside the unchanged v1 parents. Candidate-004 brief preserves the earlier lineage transitively. Keep seed 182027 and provider/model/license. Identify the recipe as candidate-005-recessed-reverse-hatch-grips. Fresh disposable output is Assets/_assetctl/spaceship-service-bay-v2-candidate-005. No preceding operation is repinned. Generation records candidate-unverified; project deliverables are future promotion targets. Technical, visual, ergonomic, sealing, motion, packaging, runtime, performance and Quest 3/Quest 3S acceptance remain pending."
+  },
+  "experiments": {
+    "providers": [
+      "blender-authored"
+    ],
+    "seeds": [
+      182027
+    ],
+    "selectionMetric": "All close-range hardware, assembly-fit and primitive-collision criteria pass within the fixed catalogue/assembly budgets, followed by measured Quest 3 and Quest 3S acceptance."
+  }
+}

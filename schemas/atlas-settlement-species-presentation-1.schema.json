@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-settlement-species-presentation-1",
+  "title": "Exact settlement cohort Species illustration",
+  "description": "Atlas-owned illustration proposal only. Runtime must reopen original settlement Species link, binding, complete current Civ sources, composition ZIP and biological ZIP. Separate original ZIP and bundle pins do not establish authorship, rights, residence, presence or simulation admission. Structural validation alone cannot establish current status.",
+  "type": "object", "additionalProperties": false,
+  "required": ["version", "id", "revision", "rationale", "scope", "admission", "meaning", "sources", "selection", "claims"],
+  "properties": {
+    "version": {"const": "atlas-settlement-species-presentation-1"},
+    "id": {"$ref": "#/$defs/identifier"},
+    "revision": {"$ref": "#/$defs/revision"},
+    "rationale": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "\\S"},
+    "scope": {"const": "authored-scenario"},
+    "admission": {"const": "not-integrated"},
+    "meaning": {"const": "illustration-of-explicit-authored-cohort-subject-at-exact-link-sample"},
+    "sources": {
+      "type": "object", "additionalProperties": false,
+      "required": ["settlementSpeciesLink", "compositionZip", "speciesBundle", "biologicalZip"],
+      "properties": {
+        "settlementSpeciesLink": {"$ref": "#/$defs/linkPin"},
+        "compositionZip": {"$ref": "#/$defs/compositionPin"},
+        "speciesBundle": {"$ref": "#/$defs/bundlePin"},
+        "biologicalZip": {"$ref": "#/$defs/biologicalPin"}
+      }
+    },
+    "selection": {
+      "type": "object", "additionalProperties": false, "required": ["sampleNs", "representation", "subject"],
+      "properties": {
+        "sampleNs": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,199})(?![\\s\\S])", "description": "Runtime requires the exact current link sample within the Atlas universe bound."},
+        "representation": {"$ref": "#/$defs/reference"},
+        "subject": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "ref"],
+          "properties": {"kind": {"enum": ["species", "individual"]}, "ref": {"$ref": "#/$defs/reference"}}
+        }
+      }
+    },
+    "claims": {
+      "const": {
+        "illustrationOnly": true, "inhabitantsEstablished": false, "residenceEstablished": false,
+        "speciesPresenceEstablished": false, "continuityEstablished": false, "constructionEstablished": false,
+        "suitabilityEstablished": false, "rightsVerified": false, "sourceAuthenticityVerified": false,
+        "simulationStateChanged": false, "populationStateChanged": false, "providerReady": false, "atlasAdmissionVerified": false
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,255}(?![\\s\\S])"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "reference": {
+      "type": "object", "additionalProperties": false, "required": ["id", "revision"],
+      "properties": {"id": {"$ref": "#/$defs/identifier"}, "revision": {"$ref": "#/$defs/revision"}}
+    },
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}(?![\\s\\S])"},
+    "linkPin": {
+      "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"$ref": "#/$defs/digest"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 1048576}}
+    },
+    "compositionPin": {
+      "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"$ref": "#/$defs/digest"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 57671680}}
+    },
+    "bundlePin": {
+      "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"$ref": "#/$defs/digest"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 4194304}}
+    },
+    "biologicalPin": {
+      "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"$ref": "#/$defs/digest"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 134217728}}
+    }
+  }
+}

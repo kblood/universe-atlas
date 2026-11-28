@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-species-planet-presentation-mapping-1",
+  "title": "Atlas authored Species exact sample display mapping",
+  "description": "Pins one Atlas-owned illustrative placement to the original Species presentation, selected representation and GLB, exact universe seed/body/sample, and an explicit body-fixed reference-sphere anchor. This proposal establishes no biological occurrence, population, residency, terrain contact, rights, simulation or Atlas admission.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "revision", "presentation", "context", "selection", "anchor", "claims"],
+  "properties": {
+    "version": {"const": "atlas-species-planet-presentation-mapping-1"},
+    "id": {"$ref": "#/$defs/identifier"},
+    "revision": {"$ref": "#/$defs/revision"},
+    "presentation": {"$ref": "#/$defs/bytePin"},
+    "context": {
+      "type": "object", "additionalProperties": false,
+      "required": ["universeSeed", "bodyAddress", "sampleNs"],
+      "properties": {
+        "universeSeed": {"$ref": "#/$defs/text"},
+        "bodyAddress": {"$ref": "#/$defs/bodyAddress"},
+        "sampleNs": {"$ref": "#/$defs/sampleNs"}
+      }
+    },
+    "selection": {
+      "type": "object", "additionalProperties": false,
+      "required": ["representation", "glb"],
+      "properties": {
+        "representation": {"$ref": "#/$defs/reference"},
+        "glb": {
+          "type": "object", "additionalProperties": false,
+          "required": ["path", "sha256", "byteLength"],
+          "properties": {
+            "path": {"type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)(?:\\.|\\.\\.)(?:/|$)).+$"},
+            "sha256": {"$ref": "#/$defs/digest"},
+            "byteLength": {"type": "integer", "minimum": 1, "maximum": 134217728}
+          }
+        }
+      }
+    },
+    "anchor": {
+      "type": "object", "additionalProperties": false,
+      "required": ["frame", "direction", "basis", "offsetM"],
+      "properties": {
+        "frame": {"const": "body-fixed-reference-sphere-metres-y-up-1"},
+        "direction": {"$ref": "#/$defs/unitVector"},
+        "basis": {
+          "type": "object", "additionalProperties": false,
+          "required": ["xAxisBodyFixed", "yAxisBodyFixed", "zAxisBodyFixed"],
+          "properties": {
+            "xAxisBodyFixed": {"$ref": "#/$defs/unitVector"},
+            "yAxisBodyFixed": {"$ref": "#/$defs/unitVector"},
+            "zAxisBodyFixed": {"$ref": "#/$defs/unitVector"}
+          },
+          "description": "+Y must equal the explicit outward direction. The full basis must be orthonormal and right-handed; runtime does not normalize or repair it."
+        },
+        "offsetM": {"type": "number", "minimum": 0, "maximum": 1000000}
+      }
+    },
+    "claims": {
+      "type": "object", "additionalProperties": false,
+      "required": ["occurrenceEstablished", "populationEstablished", "residencyEstablished", "terrainContactEstablished", "biologyVerified", "sourceAuthenticityVerified", "rightsVerified", "simulationChanged", "atlasAdmission"],
+      "properties": {
+        "occurrenceEstablished": {"const": false},
+        "populationEstablished": {"const": false},
+        "residencyEstablished": {"const": false},
+        "terrainContactEstablished": {"const": false},
+        "biologyVerified": {"const": false},
+        "sourceAuthenticityVerified": {"const": false},
+        "rightsVerified": {"const": false},
+        "simulationChanged": {"const": false},
+        "atlasAdmission": {"const": false}
+      }
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "identifier": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,127}$"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "bytePin": {
+      "type": "object", "additionalProperties": false,
+      "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"$ref": "#/$defs/digest"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 1048576}}
+    },
+    "reference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "revision"],
+      "properties": {"id": {"$ref": "#/$defs/identifier"}, "revision": {"$ref": "#/$defs/revision"}}
+    },
+    "bodyAddress": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^planet/(0|[1-9][0-9]*)(/moon/(0|[1-9][0-9]*))?$"},
+    "sampleNs": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,199})$"},
+    "unitVector": {
+      "type": "array", "minItems": 3, "maxItems": 3,
+      "items": {"type": "number", "minimum": -1, "maximum": 1},
+      "description": "Runtime additionally requires unit length within 1e-12; no normalization occurs."
+    }
+  }
+}

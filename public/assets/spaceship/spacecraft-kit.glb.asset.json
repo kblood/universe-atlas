@@ -1,0 +1,1258 @@
+{
+  "schema": "https://iwsdk.local/schemas/asset-manifest/v1",
+  "asset": {
+    "id": "atlas-spacecraft-interior-v1",
+    "version": "0.1.0",
+    "purpose": "Modular walkable industrial spacecraft compartments and repairable life-support equipment for standalone SpaceshipLab.",
+    "target": "iwsdk",
+    "sourceUrl": null,
+    "license": {
+      "expression": "LicenseRef-Project-Original",
+      "attribution": "Original procedural geometry authored for IWSDK universe-atlas",
+      "restrictions": [
+        "Project owner determines distribution terms; no third-party source assets"
+      ]
+    },
+    "parentAssets": []
+  },
+  "content": {
+    "primaryFile": "C:\\Devstuff\\GameDev\\IWSDK\\universe-atlas\\public\\assets\\spaceship\\spacecraft-kit.glb",
+    "files": [
+      {
+        "path": "C:\\Devstuff\\GameDev\\IWSDK\\universe-atlas\\public\\assets\\spaceship\\spacecraft-kit.glb",
+        "sha256": "70c0a46b75d8f160d69765e2cb6615aaf5778f57f35210c0349bdc183482734d",
+        "bytes": 460640
+      }
+    ]
+  },
+  "provenance": {
+    "jobId": "45997bed-a9e7-4027-8096-163503366dbd",
+    "generatedAt": "2026-10-18T11:43:15.365Z",
+    "brief": {
+      "id": "atlas-spacecraft-interior-v1",
+      "path": "C:\\Devstuff\\GameDev\\IWSDK\\universe-atlas\\assets\\spaceship\\asset-brief.json",
+      "sha256": "ca38ae1de0255b4933dc06aa6135d77f2d14023fdfc8f2b9a740d9a0d9ff65bc",
+      "declaration": {
+        "sourceType": "original",
+        "generator": {
+          "checkpoint": null,
+          "workflow": "named-spaceship-kit-operation",
+          "provider": "blender-authored",
+          "version": "atlas-spacecraft-author-1",
+          "model": "fixed-procedural-spaceship-kit"
+        },
+        "prompt": "Modular walkable industrial spacecraft compartments and repairable life-support equipment for standalone SpaceshipLab. Plausible industrial spacecraft interior: machined aluminum, pale ceramic service panels, graphite structural ribs, pressure seals, amber caution markings and restrained cyan status lights.",
+        "negativePrompt": "unreadable greeble, alien curves, decorative clutter, external logos",
+        "seed": 182026,
+        "sourceUrl": null,
+        "sourceConsent": "not-applicable",
+        "parents": [],
+        "license": {
+          "expression": "LicenseRef-Project-Original",
+          "attribution": "Original procedural geometry authored for IWSDK universe-atlas",
+          "restrictions": [
+            "Project owner determines distribution terms; no third-party source assets"
+          ]
+        },
+        "notes": "No neural generation, model downloads, external source assets, uploads or publishing. Procedural Python source and editable Blender file preserved. Candidate pending device acceptance."
+      }
+    },
+    "tools": {
+      "assetctl": "0.2.0",
+      "node": "v24.6.0"
+    },
+    "transformations": [
+      {
+        "stage": "package",
+        "timestamp": "2026-10-18T11:43:15.366Z"
+      }
+    ]
+  },
+  "technical": {
+    "geometry": {
+      "meshes": 12,
+      "primitives": 56,
+      "vertices": 12408,
+      "triangles": 6112,
+      "bounds": {
+        "min": [
+          -1.0500000715255737,
+          -0.17000000178813934,
+          -1
+        ],
+        "max": [
+          1.0499999523162842,
+          2.8000001907348633,
+          1
+        ]
+      },
+      "degenerateIndexedTriangles": 0,
+      "nonFiniteAccessors": 0,
+      "meshDetails": [
+        {
+          "name": "Cube.100",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -1,
+                  0,
+                  -0.07000000029802322
+                ],
+                "max": [
+                  1,
+                  2.799999952316284,
+                  0.07000000029802322
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.4399999976158142,
+                  0,
+                  -0.07000000029802322
+                ],
+                "max": [
+                  0.440000057220459,
+                  2.8000001907348633,
+                  0.07000000029802322
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.48750001192092896,
+                  0.8100000619888306,
+                  0.06000000238418579
+                ],
+                "max": [
+                  0.48750007152557373,
+                  2.1100001335144043,
+                  0.12000000476837158
+                ]
+              },
+              "material": "MAT_ship_caution"
+            }
+          ]
+        },
+        {
+          "name": "Cube.094",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.5249999761581421,
+                  0,
+                  -0.3400000035762787
+                ],
+                "max": [
+                  0.5249999761581421,
+                  0.7200000286102295,
+                  0.3400000035762787
+                ]
+              },
+              "material": "MAT_ship_ceramic"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.4599999785423279,
+                  -0.014999985694885254,
+                  -0.35499998927116394
+                ],
+                "max": [
+                  0.4599999785423279,
+                  0.7350000143051147,
+                  0.35499998927116394
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.4749999940395355,
+                  0.4449999928474426,
+                  0.3400000035762787
+                ],
+                "max": [
+                  0.4749999940395355,
+                  0.574999988079071,
+                  0.39000001549720764
+                ]
+              },
+              "material": "MAT_ship_caution"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.14000000059604645,
+                  0.4974999725818634,
+                  0.3449999988079071
+                ],
+                "max": [
+                  0.14000000059604645,
+                  0.5625,
+                  0.39500001072883606
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            }
+          ]
+        },
+        {
+          "name": "Cube.029",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -1,
+                  0,
+                  -1
+                ],
+                "max": [
+                  1,
+                  0.14000000059604645,
+                  1
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.6299999952316284,
+                  -0.024500004947185516,
+                  -0.800000011920929
+                ],
+                "max": [
+                  0.6299999952316284,
+                  0.0005000010132789612,
+                  0.800000011920929
+                ]
+              },
+              "material": "MAT_ship_cyan"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -1,
+                  -0.10000000149011612,
+                  -0.8500000238418579
+                ],
+                "max": [
+                  1,
+                  -7.450580596923828e-9,
+                  0.8500000238418579
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            }
+          ]
+        },
+        {
+          "name": "Cube.076",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 284,
+              "vertices": 480,
+              "bounds": {
+                "min": [
+                  -0.574999988079071,
+                  0,
+                  -0.375
+                ],
+                "max": [
+                  0.574999988079071,
+                  0.6949999928474426,
+                  0.375
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 180,
+              "vertices": 288,
+              "bounds": {
+                "min": [
+                  -0.5099999904632568,
+                  0.11999998986721039,
+                  -0.2800000011920929
+                ],
+                "max": [
+                  0.44999998807907104,
+                  0.85999995470047,
+                  0.2800000011920929
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 60,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  0.13999998569488525,
+                  0.07999999821186066,
+                  -0.3199999928474426
+                ],
+                "max": [
+                  0.36000001430511475,
+                  0.7199999690055847,
+                  0.3199999928474426
+                ]
+              },
+              "material": "MAT_ship_ceramic"
+            },
+            {
+              "mode": 4,
+              "triangles": 120,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.35500001907348633,
+                  0.4700000286102295,
+                  -0.1550000011920929
+                ],
+                "max": [
+                  0.4050000011920929,
+                  0.8500000238418579,
+                  -0.04500000178813934
+                ]
+              },
+              "material": "MAT_ship_cyan"
+            }
+          ]
+        },
+        {
+          "name": "Cube",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -1,
+                  -0.17000000178813934,
+                  -1
+                ],
+                "max": [
+                  1,
+                  -0.01000000536441803,
+                  1
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.9650000333786011,
+                  -0.024000003933906555,
+                  -0.949999988079071
+                ],
+                "max": [
+                  0.9650000333786011,
+                  0,
+                  0.949999988079071
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 120,
+              "vertices": 240,
+              "bounds": {
+                "min": [
+                  -0.8700000047683716,
+                  -0.0010000020265579224,
+                  -0.7724999785423279
+                ],
+                "max": [
+                  0.8700000047683716,
+                  0.004999995231628418,
+                  0.7724999785423279
+                ]
+              },
+              "material": "MAT_ship_rubber"
+            },
+            {
+              "mode": 4,
+              "triangles": 24,
+              "vertices": 48,
+              "bounds": {
+                "min": [
+                  -0.9574999809265137,
+                  -0.0010000020265579224,
+                  -0.925000011920929
+                ],
+                "max": [
+                  0.9574999809265137,
+                  0.004999995231628418,
+                  0.925000011920929
+                ]
+              },
+              "material": "MAT_ship_caution"
+            }
+          ]
+        },
+        {
+          "name": "Cube.034",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -1.0500000715255737,
+                  0,
+                  -0.14000000059604645
+                ],
+                "max": [
+                  1.0499999523162842,
+                  2.6500000953674316,
+                  0.14000000059604645
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.7687000036239624,
+                  0,
+                  0.04749999940395355
+                ],
+                "max": [
+                  0.7687000632286072,
+                  2.200000047683716,
+                  0.0925000011920929
+                ]
+              },
+              "material": "MAT_ship_rubber"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.9325000047683716,
+                  0.20000004768371582,
+                  0.14400000870227814
+                ],
+                "max": [
+                  0.9325000643730164,
+                  2.5,
+                  0.15600000321865082
+                ]
+              },
+              "material": "MAT_ship_caution"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.7749999761581421,
+                  2.2100000381469727,
+                  -0.14000000059604645
+                ],
+                "max": [
+                  0.7749999165534973,
+                  2.6500000953674316,
+                  0.14000000059604645
+                ]
+              },
+              "material": "MAT_ship_ceramic"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.7749999761581421,
+                  0,
+                  -0.14000000059604645
+                ],
+                "max": [
+                  0.7749999165534973,
+                  0.04999995231628418,
+                  0.14000000059604645
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.25,
+                  2.3600001335144043,
+                  0.13250000774860382
+                ],
+                "max": [
+                  0.2500000596046448,
+                  2.5,
+                  0.16750000417232513
+                ]
+              },
+              "material": "MAT_ship_screen"
+            },
+            {
+              "mode": 4,
+              "triangles": 132,
+              "vertices": 288,
+              "bounds": {
+                "min": [
+                  -0.16249996423721313,
+                  2.4175000190734863,
+                  0.17400000989437103
+                ],
+                "max": [
+                  0.16250008344650269,
+                  2.442500114440918,
+                  0.1860000044107437
+                ]
+              },
+              "material": "MAT_ship_cyan"
+            }
+          ]
+        },
+        {
+          "name": "Cube.046",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 156,
+              "vertices": 288,
+              "bounds": {
+                "min": [
+                  -0.699999988079071,
+                  0,
+                  -0.07500000298023224
+                ],
+                "max": [
+                  0.699999988079071,
+                  2.0999999046325684,
+                  0.13750000298023224
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.5699999928474426,
+                  0.15999996662139893,
+                  0.07000000774860382
+                ],
+                "max": [
+                  0.5699999928474426,
+                  1.9399999380111694,
+                  0.10999999940395355
+                ]
+              },
+              "material": "MAT_ship_ceramic"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.23999999463558197,
+                  1.4800000190734863,
+                  0.10749999433755875
+                ],
+                "max": [
+                  0.23999999463558197,
+                  1.7200000286102295,
+                  0.13249999284744263
+                ]
+              },
+              "material": "MAT_ship_screen"
+            },
+            {
+              "mode": 4,
+              "triangles": 148,
+              "vertices": 288,
+              "bounds": {
+                "min": [
+                  -0.5774999856948853,
+                  0.2250000238418579,
+                  0.10249999910593033
+                ],
+                "max": [
+                  0.5774999856948853,
+                  1.774999976158142,
+                  0.17750000953674316
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  0.3149999976158142,
+                  0.6899999976158142,
+                  0.1849999874830246
+                ],
+                "max": [
+                  0.38499999046325684,
+                  1.0299999713897705,
+                  0.23499999940395355
+                ]
+              },
+              "material": "MAT_ship_caution"
+            }
+          ]
+        },
+        {
+          "name": "Cube.077",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.5849999785423279,
+                  0,
+                  -0.3400000035762787
+                ],
+                "max": [
+                  0.5849999785423279,
+                  1.409999966621399,
+                  0.13999998569488525
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.6499999761581421,
+                  0.8300000429153442,
+                  -0.3400000035762787
+                ],
+                "max": [
+                  0.6499999761581421,
+                  0.9900000095367432,
+                  0.3400000035762787
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.5149999856948853,
+                  1.0099999904632568,
+                  -0.17249999940395355
+                ],
+                "max": [
+                  0.5149999856948853,
+                  1.3499999046325684,
+                  -0.14749999344348907
+                ]
+              },
+              "material": "MAT_ship_screen"
+            },
+            {
+              "mode": 4,
+              "triangles": 236,
+              "vertices": 504,
+              "bounds": {
+                "min": [
+                  -0.4124999940395355,
+                  1.002500057220459,
+                  -0.14550000429153442
+                ],
+                "max": [
+                  0.4124999940395355,
+                  1.2260000705718994,
+                  0.2760000228881836
+                ]
+              },
+              "material": "MAT_ship_cyan"
+            },
+            {
+              "mode": 4,
+              "triangles": 176,
+              "vertices": 384,
+              "bounds": {
+                "min": [
+                  -0.4649999737739563,
+                  0.9970000386238098,
+                  0.11000000685453415
+                ],
+                "max": [
+                  0.4649999737739563,
+                  1.0090000629425049,
+                  0.23000001907348633
+                ]
+              },
+              "material": "MAT_ship_rubber"
+            }
+          ]
+        },
+        {
+          "name": "Cube.052",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.574999988079071,
+                  0,
+                  -0.3100000023841858
+                ],
+                "max": [
+                  0.574999988079071,
+                  1.8850001096725464,
+                  0.3100000023841858
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 120,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.5299999713897705,
+                  0.20000006258487701,
+                  -0.20999999344348907
+                ],
+                "max": [
+                  0.5299999713897705,
+                  1.6200000047683716,
+                  0.20999999344348907
+                ]
+              },
+              "material": "MAT_ship_ceramic"
+            },
+            {
+              "mode": 4,
+              "triangles": 404,
+              "vertices": 672,
+              "bounds": {
+                "min": [
+                  -0.5379999876022339,
+                  0.36250001192092896,
+                  -0.21799999475479126
+                ],
+                "max": [
+                  0.5379999876022339,
+                  1.912500023841858,
+                  0.21799999475479126
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.4300000071525574,
+                  1.772499918937683,
+                  -0.03500000014901161
+                ],
+                "max": [
+                  0.4300000071525574,
+                  1.8274999856948853,
+                  0.03500000014901161
+                ]
+              },
+              "material": "MAT_ship_cyan"
+            },
+            {
+              "mode": 4,
+              "triangles": 120,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.39499998092651367,
+                  1.4649999141693115,
+                  0.21250000596046448
+                ],
+                "max": [
+                  0.39499998092651367,
+                  1.6150000095367432,
+                  0.2475000023841858
+                ]
+              },
+              "material": "MAT_ship_screen"
+            }
+          ]
+        },
+        {
+          "name": "Cube.057",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.5,
+                  0,
+                  -0.32500001788139343
+                ],
+                "max": [
+                  0.5,
+                  1.899999976158142,
+                  0.22500000894069672
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.4399999976158142,
+                  0.13999998569488525,
+                  0.2200000137090683
+                ],
+                "max": [
+                  0.4399999976158142,
+                  1.8600000143051147,
+                  0.27000001072883606
+                ]
+              },
+              "material": "MAT_ship_ceramic"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.36500000953674316,
+                  0.27000004053115845,
+                  0.26249998807907104
+                ],
+                "max": [
+                  0.36500000953674316,
+                  1.5399999618530273,
+                  0.29750001430511475
+                ]
+              },
+              "material": "MAT_ship_rubber"
+            },
+            {
+              "mode": 4,
+              "triangles": 376,
+              "vertices": 768,
+              "bounds": {
+                "min": [
+                  -0.36500000953674316,
+                  0.23500001430511475,
+                  0.2824999988079071
+                ],
+                "max": [
+                  0.36500000953674316,
+                  1.7649999856948853,
+                  0.31299999356269836
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 264,
+              "vertices": 576,
+              "bounds": {
+                "min": [
+                  -0.2824999988079071,
+                  1.1399999856948853,
+                  0.29499998688697815
+                ],
+                "max": [
+                  0.2824999988079071,
+                  1.399999976158142,
+                  0.33500000834465027
+                ]
+              },
+              "material": "MAT_ship_caution"
+            },
+            {
+              "mode": 4,
+              "triangles": 132,
+              "vertices": 288,
+              "bounds": {
+                "min": [
+                  -0.2524999976158142,
+                  1.6075000762939453,
+                  0.2839999794960022
+                ],
+                "max": [
+                  0.2524999976158142,
+                  1.6324999332427979,
+                  0.29600000381469727
+                ]
+              },
+              "material": "MAT_ship_cyan"
+            }
+          ]
+        },
+        {
+          "name": "Cube.106",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.550000011920929,
+                  0,
+                  -0.15000000596046448
+                ],
+                "max": [
+                  0.550000011920929,
+                  1.5,
+                  0.15000000596046448
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.49000000953674316,
+                  0.18000000715255737,
+                  0.14000000059604645
+                ],
+                "max": [
+                  0.49000000953674316,
+                  1.4200000762939453,
+                  0.20000000298023224
+                ]
+              },
+              "material": "MAT_ship_ceramic"
+            },
+            {
+              "mode": 4,
+              "triangles": 132,
+              "vertices": 288,
+              "bounds": {
+                "min": [
+                  -0.35499998927116394,
+                  0.5750000476837158,
+                  0.20000000298023224
+                ],
+                "max": [
+                  0.35499998927116394,
+                  1.024999976158142,
+                  0.25999999046325684
+                ]
+              },
+              "material": "MAT_ship_caution"
+            },
+            {
+              "mode": 4,
+              "triangles": 132,
+              "vertices": 288,
+              "bounds": {
+                "min": [
+                  -0.4050000011920929,
+                  0.9799999594688416,
+                  0.19750000536441803
+                ],
+                "max": [
+                  0.4050000011920929,
+                  1.0999999046325684,
+                  0.26249998807907104
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.44999998807907104,
+                  0.1499999761581421,
+                  0.12999999523162842
+                ],
+                "max": [
+                  0.44999998807907104,
+                  0.3499999940395355,
+                  0.3100000023841858
+                ]
+              },
+              "material": "MAT_ship_red"
+            }
+          ]
+        },
+        {
+          "name": "Cube.015",
+          "primitives": [
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -1,
+                  0,
+                  -0.14000000059604645
+                ],
+                "max": [
+                  1,
+                  2.799999952316284,
+                  0
+                ]
+              },
+              "material": "MAT_ship_structure"
+            },
+            {
+              "mode": 4,
+              "triangles": 88,
+              "vertices": 192,
+              "bounds": {
+                "min": [
+                  -0.9350000023841858,
+                  0.25,
+                  -0.03500000014901161
+                ],
+                "max": [
+                  0.9350000023841858,
+                  2.6700000762939453,
+                  0.0650000050663948
+                ]
+              },
+              "material": "MAT_ship_ceramic"
+            },
+            {
+              "mode": 4,
+              "triangles": 508,
+              "vertices": 1056,
+              "bounds": {
+                "min": [
+                  -0.9950000047683716,
+                  0,
+                  -0.03999999910593033
+                ],
+                "max": [
+                  0.9950000047683716,
+                  2.799999952316284,
+                  0.14000001549720764
+                ]
+              },
+              "material": "MAT_ship_alloy"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  0.1550000011920929,
+                  0.3500000238418579,
+                  0.0625000074505806
+                ],
+                "max": [
+                  0.8049999475479126,
+                  0.75,
+                  0.09750000387430191
+                ]
+              },
+              "material": "MAT_ship_rubber"
+            },
+            {
+              "mode": 4,
+              "triangles": 44,
+              "vertices": 96,
+              "bounds": {
+                "min": [
+                  -0.8149999976158142,
+                  2.447499990463257,
+                  0.07100000232458115
+                ],
+                "max": [
+                  -0.14499998092651367,
+                  2.4725000858306885,
+                  0.08900000900030136
+                ]
+              },
+              "material": "MAT_ship_cyan"
+            }
+          ]
+        }
+      ]
+    },
+    "materials": [
+      {
+        "name": "MAT_ship_structure",
+        "alphaMode": "OPAQUE",
+        "doubleSided": true
+      },
+      {
+        "name": "MAT_ship_alloy",
+        "alphaMode": "OPAQUE",
+        "doubleSided": true
+      },
+      {
+        "name": "MAT_ship_caution",
+        "alphaMode": "OPAQUE",
+        "doubleSided": true
+      },
+      {
+        "name": "MAT_ship_ceramic",
+        "alphaMode": "OPAQUE",
+        "doubleSided": true
+      },
+      {
+        "name": "MAT_ship_cyan",
+        "alphaMode": "OPAQUE",
+        "doubleSided": true
+      },
+      {
+        "name": "MAT_ship_rubber",
+        "alphaMode": "OPAQUE",
+        "doubleSided": true
+      },
+      {
+        "name": "MAT_ship_screen",
+        "alphaMode": "OPAQUE",
+        "doubleSided": true
+      },
+      {
+        "name": "MAT_ship_red",
+        "alphaMode": "OPAQUE",
+        "doubleSided": true
+      }
+    ],
+    "textures": [],
+    "skins": [],
+    "animations": [],
+    "extensions": {
+      "used": [
+        "KHR_materials_emissive_strength"
+      ],
+      "required": []
+    }
+  },
+  "qa": {
+    "valid": true,
+    "khronos": {
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "version": "2.0",
+        "generator": "Khronos glTF Blender I/O v5.2.40",
+        "extensionsUsed": [
+          "KHR_materials_emissive_strength"
+        ],
+        "resources": [
+          {
+            "pointer": "/buffers/0",
+            "mimeType": "application/gltf-buffer",
+            "storage": "glb",
+            "byteLength": 418224
+          }
+        ],
+        "animationCount": 0,
+        "materialCount": 8,
+        "hasMorphTargets": false,
+        "hasSkins": false,
+        "hasTextures": false,
+        "hasDefaultScene": true,
+        "drawCallCount": 56,
+        "totalVertexCount": 12408,
+        "totalTriangleCount": 6112,
+        "maxUVs": 1,
+        "maxInfluences": 0,
+        "maxAttributes": 3
+      }
+    },
+    "local": {
+      "nonFiniteAccessors": 0,
+      "degenerateIndexedTriangles": 0,
+      "skinQuality": {
+        "weightedVertices": 0,
+        "unweightedVertices": 0,
+        "overFourInfluenceVertices": 0,
+        "nonNormalizedWeightVertices": 0
+      }
+    }
+  }
+}

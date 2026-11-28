@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#070e18"><title>SpaceshipLab · Ship Systems Sandbox</title>
+  <link rel="stylesheet" href="./src/spaceship-lab/style.css">
+</head>
+<body>
+  <header><a href="./lab-center.html" class="back">← Lab Center</a><div class="brand">SPACESHIP<span>LAB</span><small>PROCEDURAL SHIP SYSTEMS / DESKTOP PROTOTYPE</small></div><span class="badge">STANDALONE EXPERIMENT</span></header>
+  <main>
+    <aside class="left panel">
+      <p class="eyebrow">01 / SHIP CONFIGURATION</p><h1>A ship you can<br>walk through.</h1>
+      <p class="intro">Build a layout. Take the helm. Keep the atmosphere inside.</p>
+      <form id="generate"><label for="seed">Layout seed</label><div class="row"><input id="seed" value="KESTREL-07" maxlength="60" spellcheck="false" aria-describedby="seed-help"><button type="submit">Build</button></div></form>
+      <p id="seed-help" class="hint">Build and layout links remove C0/DEL control characters and unpaired surrogates, trim surrounding whitespace and limit seeds to 60 UTF-16 units without splitting a surrogate pair, then trim again. Unicode and internal spaces are kept. Empty seeds use KESTREL-07.</p>
+      <div class="row section"><button id="copy-layout-link" type="button">Copy layout link</button></div>
+      <label id="layout-link-label" for="layout-link" hidden>Copy this layout link</label><input id="layout-link" type="url" readonly hidden>
+      <p id="layout-link-help" class="hint">A layout link opens a fresh simulation with this ship seed; it does not save current system or crew state.</p>
+      <div class="row section"><button id="export-systems" type="button">Export systems JSON</button></div>
+      <p id="export-systems-status" class="hint" role="status" aria-live="polite">Diagnostic snapshot only; no import, exact replay or ship artwork is included.</p>
+      <button id="download-deck-plan" type="button" aria-describedby="deck-plan-download-help deck-plan-download-status">Download layout-only deck plan SVG</button>
+      <p id="deck-plan-download-help" class="hint">Exports the applied deterministic layout, never the seed draft or live systems. Top-down metric plan: +X right, +Z up; room ID/name, dimensions in metres, door centers and wall orientation, and layout crew spawn. Door-symbol sizes are schematic. No current door commands, hazards, routes, collision geometry or Blender artwork. Available while walking, paused or without a usable preview.</p>
+      <p id="deck-plan-download-status" class="hint" role="status" aria-live="polite">Layout-only SVG ready to download. Download requested does not confirm a saved file.</p>
+      <div class="segmented"><button id="overview" class="active" aria-pressed="true">Cutaway</button><button id="walk" aria-pressed="false">Walk aboard</button></div>
+      <p id="mode-help" class="hint">Drag to orbit · Right-drag to pan · Scroll to zoom · Tab to scene: Arrows pan · Shift+Arrows orbit · PageUp/PageDown zoom · F walk aboard · Click a compartment to inspect</p>
+      <p id="renderer-status" class="hint" role="status" aria-live="polite" hidden></p>
+      <section id="docked-craft-boarding" hidden aria-labelledby="docked-craft-heading">
+        <p id="docked-craft-heading" class="eyebrow section">HANGAR / BOARD A DOCKED CRAFT</p>
+        <div id="docked-craft-actions"></div>
+        <p id="docked-craft-help" class="hint">Boarding requires a contained, breathable, fire-free hangar: close or repair its bulkheads, close vents, seal breaches and restore safe pressure, oxygen and CO₂ first. Walk to a cyan BOARD marker beside the specific craft; press F or use its enabled Board button within 0.9 m. Other craft remain unavailable until you approach their own marker. Suits and pressure-equalizing airlocks are not simulated, so boarding is blocked while the hangar is unsafe. Save craft and return retains its systems, crew and saved checkpoint for the next visit, then restores the freighter paused in cutaway. Each ship remains frozen while aboard the other. Craft state lasts in this tab’s session and requires the exact same freighter blueprint and craft identity. A failed save keeps the craft open.</p>
+        <p id="docked-craft-status" class="hint" role="status" aria-live="polite"></p>
+      </section>
+      <section id="craft-return-recovery" hidden aria-labelledby="craft-return-recovery-heading">
+        <h2 id="craft-return-recovery-heading">Craft save failed</h2>
+        <p id="craft-return-recovery-help" class="hint">Return without saving leaves stored craft records untouched and restores your freighter paused. Unsaved changes from this visit will be lost. If the preceding error says the earlier craft-state store could not be restored, the attempted snapshot may still be present. You can stay aboard and retry Save craft and return instead.</p>
+        <button id="return-without-saving" type="button" disabled aria-describedby="craft-return-recovery-help craft-return-recovery-status">Return without saving craft changes</button>
+        <p id="craft-return-recovery-status" class="hint" role="status" aria-live="polite"></p>
+      </section>
+      <p class="eyebrow section">02 / DECK PLAN</p><div id="deck-map" aria-label="Compartment selection"></div>
+      <p class="map-key"><span>■</span> breathable <span class="vacuum">■</span> unsafe atmosphere <span class="hot">■</span> fire</p>
+      <p id="ship-hazards" class="hint" role="status" aria-live="polite">Ship-wide hazards · Fires 0 · Unsafe atmospheres 0 · Open vents 0 · Hull breaches 0 · Failed bulkheads 0 · Failed components 0</p>
+      <p id="ship-hazards-help" class="hint">Categories can overlap; unsafe atmosphere includes low oxygen, low pressure or high carbon dioxide. Open vent valves can be intentional while venting; gas escapes while the simulation runs. Close valves when venting is complete. Each failed bulkhead is counted once. Failed components have zero health and count once per room; use Repair component to restore them. Use Repair hull to seal a breach at 75% hull integrity. Inspect next hazard cycles forward through eligible rooms in deck-plan order; Inspect previous hazard cycles in reverse. Both wrap and can revisit a sole eligible room. With no selection, Next starts at the first eligible room and Previous at the last. Hazards include open vents in breathable rooms and either side of a failed bulkhead; use Repair doors there to restore containment.</p>
+      <div class="row section"><button id="inspect-previous-hazard" type="button" aria-describedby="ship-hazards-help" disabled>Inspect previous hazard</button><button id="inspect-next-hazard" type="button" aria-describedby="ship-hazards-help" disabled>Inspect next hazard</button></div>
+      <p id="ship-maintenance" class="hint" role="status" aria-live="polite">Ship-wide maintenance · Damaged components 0 · Hull-damaged rooms 0 · Damaged bulkheads 0</p>
+      <p id="ship-maintenance-help" class="hint">Maintenance includes all component, hull and bulkhead damage below 100%, including failed parts. Components count once per room, hull damage once per room and each bulkhead once. A breach sealed at 75% integrity still needs hull repairs. Inspect next maintenance visits damaged compartments in forward deck-plan order; Inspect previous maintenance visits them in reverse order. Both wrap cyclically, include either side of a damaged bulkhead and can revisit a sole damaged compartment. With no selected compartment, Next starts at the first eligible compartment and Previous at the last. Use Repair component, Repair hull or Repair doors to restore them.</p>
+      <div class="row section"><button id="inspect-previous-maintenance" type="button" aria-describedby="ship-maintenance-help" disabled>Inspect previous maintenance</button><button id="inspect-next-maintenance" type="button" aria-describedby="ship-maintenance-help" disabled>Inspect next maintenance</button></div>
+      <div class="row section"><button id="seal-all">Seal all doors</button><button id="open-all">Open all doors</button></div>
+      <div class="row"><button id="close-all-vents" type="button" aria-describedby="close-all-vents-help" disabled>Close all vent valves</button></div>
+      <p id="close-all-vents-help" class="hint">Closes open controlled vents throughout the ship, including intentional venting for fire suppression. Closing valves does not extinguish fire or restore atmosphere. Hull breaches still leak; repair them first. Repressurization needs powered life support and simulation steps. Valves never close automatically after a drill.</p>
+      <div class="row"><button id="pause">Pause simulation</button><button id="reset">Reset systems</button></div>
+      <div class="row"><button id="advance-step" type="button" aria-describedby="advance-second-help" disabled>Advance 50 ms</button><button id="advance-second" type="button" aria-describedby="advance-second-help" disabled>Advance 1 s</button></div>
+      <p id="advance-second-help" class="hint">Pause the simulation in cutaway mode to advance ship systems by one 50 ms step or twenty steps (one second).</p>
+      <div class="row"><button id="save-checkpoint" type="button" aria-describedby="checkpoint-help checkpoint-scope" disabled>Save checkpoint</button><button id="restore-checkpoint" type="button" aria-describedby="checkpoint-help checkpoint-scope" disabled>Restore checkpoint</button><button id="clear-checkpoint" type="button" aria-describedby="checkpoint-scope checkpoint-file-help" disabled>Clear checkpoint</button></div>
+      <p id="checkpoint-help" class="hint">Pause in cutaway to save or restore a checkpoint.</p>
+      <p id="checkpoint-status" class="hint" role="status" aria-live="polite">No checkpoint saved.</p>
+      <p id="checkpoint-summary" class="hint" role="status" aria-live="polite">No saved checkpoint to inspect.</p>
+      <p id="checkpoint-scope" class="hint">One checkpoint in this tab for ship systems, crew position and health, and selected compartment. The saved summary shows its elapsed time, crew health, selected compartment, crew location and counts of rooms with fire, unsafe atmosphere, open vents or hull breaches, including zero, plus the saved life-support switch setting (ON/OFF). The switch setting does not indicate powered or functional life support. Saved throttle setting shows the saved control setting as a whole percentage, including zero; propulsion also depends on saved system condition. Saved speed shows the ship speed stored in the checkpoint in m/s with two decimal places, separately from the throttle setting. Saved heading shows the saved ship heading as three-digit whole degrees (000–359), independently of the crew look direction. Saved accumulated distance shows stored simulation distance in whole metres, including zero; it does not measure distance to a destination or crew walking distance. Saved crew location comes from the saved crew position and can differ from the saved inspector selection; positions outside known compartments say Outside known compartments. Open-vent and hull-breach counts read their saved flags independently, without inference from pressure or hull integrity. Saved failed-open bulkheads counts each saved door whose health is exactly zero, including a zero count, independently of its retained open/closed command. Saved damaged components, rooms with hull damage and damaged bulkheads count saved component health, room hull integrity and door health below 100, respectively, including zero counts. Each room or door counts once per category using exact saved values, independently of breaches or commands; failed-open bulkheads remain a separate zero-health subset. Counts may overlap and describe saved checkpoint conditions; they are not a complete safety assessment. It changes only when saving, clearing or successfully loading a checkpoint file. Reset systems preserves it; Build or reload clears it. Clear checkpoint removes only the saved slot and cancels pending file loads; it is available whenever a slot exists, including while running, walking or without a usable preview. Live systems and crew are unchanged. Camera orbit is unchanged. Checkpoints are separate from diagnostic JSON.</p>
+      <button id="download-checkpoint" type="button" aria-describedby="checkpoint-file-help" disabled>Download checkpoint</button>
+      <label for="load-checkpoint-file">Load checkpoint file</label><input id="load-checkpoint-file" type="file" accept=".json,application/json" aria-describedby="checkpoint-file-help checkpoint-file-status">
+      <p id="checkpoint-file-help" class="hint">Download the saved checkpoint, then reload it for this same seed and supported layout version. Maximum file size: 1 MiB. Loading replaces only the saved slot; pause in cutaway and choose Restore checkpoint to apply it. Clear checkpoint cannot retract a download already requested from the browser. Checkpoint files contain no Blender art or historical generator archive. Diagnostic JSON cannot be loaded here.</p>
+      <p id="checkpoint-file-status" class="hint" role="status" aria-live="polite">Save a checkpoint to download it, or load a compatible checkpoint file.</p>
+      <section aria-labelledby="drill-heading">
+        <h3 id="drill-heading" class="eyebrow section">CONTAINMENT DRILL</h3>
+        <div class="row"><button id="start-drill" type="button" aria-describedby="drill-help">Start containment drill</button><button id="inspect-drill-compartment" type="button" aria-describedby="inspect-drill-help" disabled>Inspect drill compartment</button></div>
+        <p id="inspect-drill-help" class="hint">Return inspection to the active drill compartment without moving the crew or changing the pinned route. Available after recovery too; Reset systems or Restore checkpoint ends the drill.</p>
+        <p id="drill-help" class="hint">Replaces live ship systems with a seeded Cargo hold fire and damaged component, hull and connected bulkheads. Opens a shortest bulkhead route from the bridge plus all Cargo hold doors. Starts paused in cutaway with crew at bridge; preserves your saved checkpoint and cancels pending file loads. Isolate, vent to ≤5.1 kPa, extinguish, close the valve, restore breathable air and repair. Resume or Advance 1 s to run systems.</p>
+        <p id="drill-status" class="hint" role="status" aria-live="polite">No active containment drill.</p>
+        <ol id="drill-checklist" class="hint" aria-label="Containment drill objectives" hidden></ol>
+      </section>
+    </aside>
+    <section id="viewport" aria-label="Ship visualization">
+      <div class="viewport-heading"><span id="ship-name">KESTREL-07</span><span id="runtime">SIM 00:00</span></div>
+      <div id="crosshair" hidden>+</div><div id="walk-prompt" hidden></div>
+      <div class="viewport-footer"><span id="kit-status">Procedural module kit</span><span id="layout-summary">METRES / Y-UP / 9 COMPARTMENTS</span></div>
+      <div id="render-error" role="alert" hidden></div>
+    </section>
+    <aside class="right panel">
+      <p class="eyebrow">03 / COMPARTMENT TELEMETRY</p><h2 id="room-name" tabindex="-1">Bridge</h2><p id="room-system" class="hint"></p>
+      <div class="row"><button id="set-route-destination" type="button">Set as route destination</button><button id="inspect-route-destination" type="button" disabled>Inspect route destination</button><button id="clear-route-destination" type="button">Clear route</button></div>
+      <label><input id="avoid-hazardous-route-rooms" type="checkbox" aria-describedby="route-hazard-help"> Avoid hazardous intermediate rooms</label>
+      <p id="route-hazard-help" class="hint">Exclude rooms with current fire or a solver-defined unsafe atmosphere. The crew's room and pinned destination remain allowed, with their hazards shown. Applies to route guidance only.</p>
+      <p id="compartment-route" class="hint" role="status" aria-live="polite"></p>
+      <p class="hint">The pinned route uses current open or failed-open bulkheads. It never opens doors and does not account for exact walking geometry.</p>
+      <div class="metrics"><div><small>PRESSURE</small><strong id="pressure">101.3 <em>kPa</em></strong></div><div><small>OXYGEN</small><strong id="oxygen">21.0 <em>%</em></strong></div><div><small>CO₂</small><strong id="co2">0.60 <em>mmHg</em></strong></div></div>
+      <section aria-labelledby="atmosphere-checks-heading">
+        <h3 id="atmosphere-checks-heading" class="eyebrow">CURRENT ATMOSPHERE CHECKS</h3>
+        <p id="atmosphere-pressure-check" class="hint" aria-describedby="atmosphere-checks-help"></p>
+        <p id="atmosphere-oxygen-check" class="hint" aria-describedby="atmosphere-checks-help"></p>
+        <p id="atmosphere-co2-check" class="hint" aria-describedby="atmosphere-checks-help"></p>
+        <p id="atmosphere-checks-help" class="hint">The inspected compartment meets the solver's breathable criteria only when all three checks pass. Equality fails; checks use unrounded current state, including while paused. The 3 mmHg CO₂ gate is an instantaneous sandbox approximation; NASA's nominal vehicle limit is a one-hour average, which this lab does not calculate or certify. Nearby meters are rounded. These atmosphere criteria do not guarantee fire safety or safe access.</p>
+      </section>
+      <section aria-labelledby="life-support-eligibility-heading">
+        <h3 id="life-support-eligibility-heading" class="eyebrow">LOCAL LIFE-SUPPORT ELIGIBILITY</h3>
+        <p id="life-support-eligibility" class="hint" role="status" aria-live="polite" aria-atomic="true" aria-describedby="life-support-eligibility-help"></p>
+        <p id="life-support-eligibility-help" class="hint">Eligibility describes current solver conditions for the inspected compartment, including while paused, and uses unrounded outputs. Powered local processing can restore pressure and oxygen and scrub CO₂ toward ambient; it requires simulation steps and does not promise a safe atmosphere. Other compartments can exchange gases through open or failed-open bulkheads.</p>
+      </section>
+      <div class="meter"><span>Fire intensity</span><b id="fire-value"></b><progress id="fire" aria-label="Fire intensity" max="100" value="0"></progress></div>
+      <section aria-labelledby="fire-supply-heading">
+        <h3 id="fire-supply-heading" class="eyebrow">CURRENT FIRE-SUPPLY CHECKS</h3>
+        <p id="fire-supply-checks" class="hint" aria-describedby="fire-supply-thresholds fire-supply-help"></p>
+        <p id="fire-supply-thresholds" class="hint"></p>
+        <p id="fire-supply-help" class="hint">Current conditions only, including while paused. When any maintenance requirement fails, an active fire loses intensity during simulation steps; while paused its intensity is held. The meter does not predict extinction time, and another connected fire can still add spread exposure. Venting lowers pressure and oxygen over time; isolate first. Gas flow and life support can change conditions before the fire update. Ignite fire uses a separate oxygen requirement. These checks do not certify safe access.</p>
+      </section>
+      <p id="fire-spread-exposure" class="hint" aria-describedby="fire-spread-help"></p>
+      <p id="fire-spread-help" class="hint">Fire-spread exposure uses sandbox units. Exposure can decay and residual exposure can persist after isolation. It is not temperature, an ignition probability or a countdown.</p>
+      <div class="meter"><span>Combustible material remaining</span><b id="fuel-value"></b><progress id="fuel" aria-label="Combustible material remaining in room" max="100" value="100"></progress></div>
+      <p class="hint">Room material, not engine propellant. Repairs do not replenish it; Reset systems ends the drill and restores nominal systems and room material.</p>
+      <div class="meter"><span>Hull integrity</span><b id="hull-value"></b><progress id="hull" aria-label="Hull integrity" max="100" value="100"></progress></div>
+      <div class="meter"><span>Component health</span><b id="component-value"></b><progress id="component" aria-label="Component health" max="100" value="100"></progress></div>
+      <p id="condition">Atmosphere nominal</p>
+      <div class="actions"><button id="ignite" class="danger">Ignite fire</button><button id="extinguish">Use extinguisher</button><button id="vent">Open vent valve</button><button id="isolate">Isolate room</button><button id="breach" class="danger">Breach hull</button><button id="repair-component">Repair component</button><button id="repair-hull">Repair hull</button><button id="damage" class="danger">Damage component</button><button id="repair-door">Repair doors</button></div>
+      <p class="hint">Use extinguisher targets the inspected compartment. While walking, X discharges in the crew's occupied compartment. Opening a vent is blocked while any connected bulkhead is open or failed open; Isolate room first, repair failed bulkheads, and step clear of crew-blocked doorways. Closing an already open vent remains available.</p>
+      <p class="hint">Each component or hull repair restores 25 percentage points to that target, up to 100%. Repair hull seals breaches at 75% integrity; component repairs do not seal them.</p>
+      <p class="eyebrow section">CONNECTED BULKHEADS</p><p class="hint">Inspect the other compartment remotely, even through a sealed or failed bulkhead, without moving the crew or changing doors. Opening a bulkhead connects both atmospheres and can admit heat. Check other-side hazards and pressure difference (ΔP) first. Damage −35 pp remotely removes 35 percentage points of integrity from one bulkhead, capped at zero. At zero it fails open. Repair restores only that bulkhead to 100%; Repair doors restores all connected bulkheads. These sandbox actions retain open/closed commands without advancing systems. Step clear if repairing a failed bulkhead would close its doorway around the crew.</p><div id="doors"></div>
+      <section aria-labelledby="atmosphere-network-heading">
+        <h3 id="atmosphere-network-heading" class="eyebrow section">CONNECTED ATMOSPHERE NETWORK</h3>
+        <p class="hint">Possible gas and heat transport from the selected compartment through open or failed-open bulkheads. Connectivity does not imply equalized pressure, safe atmosphere or a crew escape route.</p>
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <p id="atmosphere-network-rooms" class="hint"></p>
+          <p id="atmosphere-network-sources" class="hint"></p>
+        </div>
+        <p id="atmosphere-network-measurements-help" class="hint">Live values for every reachable room in deck-plan order, including the selected compartment. Total pressure and O₂ partial pressure are shown in kPa; O₂ partial pressure is oxygen's contribution to total pressure, not an oxygen percentage. CO₂ partial pressure is shown in mmHg. Solver breathable results use raw values: total pressure &gt;55.715 kPa, O₂ partial pressure &gt;12.156 kPa and CO₂ &lt;3 mmHg; equality fails. The CO₂ gate is instantaneous and does not calculate the one-hour average used by NASA's nominal vehicle limit. Display rounding does not determine the result. Meeting these criteria does not guarantee fire safety, safe access or an escape route. Values refresh while paused and in systems-only inspection.</p>
+        <div class="atmosphere-network-table" tabindex="0" role="region" aria-labelledby="atmosphere-network-measurements-caption" aria-describedby="atmosphere-network-measurements-help">
+          <table><caption id="atmosphere-network-measurements-caption">Current reachable-room atmosphere</caption><thead><tr><th scope="col">Room</th><th scope="col">Total pressure (kPa)</th><th scope="col">O₂ partial pressure (kPa)</th><th scope="col">CO₂ partial pressure (mmHg)</th><th scope="col">Solver breathable result</th></tr></thead><tbody id="atmosphere-network-measurements"></tbody></table>
+        </div>
+        <p class="hint">Inspect a connected source to select its compartment without moving the crew. Open vent valves may be intentional while venting.</p>
+        <div id="atmosphere-network-inspect" class="actions" role="group" aria-label="Inspect connected atmosphere sources"></div>
+      </section>
+      <p class="eyebrow section">04 / HELM</p>
+      <label for="throttle">Throttle <b id="throttle-value">0%</b></label><input id="throttle" type="range" min="0" max="100" value="0">
+      <div class="row steering"><button id="turn-left" aria-label="Turn ship left">↶ Port</button><button id="turn-right" aria-label="Turn ship right">Starboard ↷</button></div>
+      <div class="flight-stats"><span>Speed <b id="speed">0 m/s</b></span><span>Heading <b id="heading">000°</b></span><span>Travel <b id="distance">0 m</b></span><span>Reactor / engine capacity <b id="power">100% / 100%</b></span><span>Commanded propulsion <b id="commanded-propulsion">0%</b></span></div>
+      <p class="hint">Sandbox engine capacity limits acceleration and steering. Commanded propulsion includes throttle. Zero command does not stop coasting. While paused, this shows the retained command; the simulation is stopped.</p>
+      <button id="life-support" class="section">Life support: ON</button>
+      <p id="health" class="hint">Crew health 100% · No suit</p>
+      <button id="inspect-crew-compartment" type="button" disabled>Inspect crew compartment</button>
+      <button id="rescue" hidden>Recover at bridge</button>
+    </aside>
+    <footer><span id="notice" role="status">Ready. Select a compartment to inspect its systems.</span><span>WASD walk · Mouse look · E door · Space use open vertical hatch · Shift+E nearest door repair · X local extinguisher · R component repair · Shift+R hull repair · F cutaway · Esc unlock</span></footer>
+  </main>
+  <script type="module" src="./src/spaceship-lab.ts"></script>
+</body>
+</html>

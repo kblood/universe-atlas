@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-settlement-annual-plan-symbols-1",
+  "title": "Explicit authored annual settlement-plan-2 instance symbols",
+  "description": "Separate proposal-only symbol sidecar. Runtime freshly reviews exact plan and complete annual transport originals, canonical body/full date/all WorldVersions and strict unit/right-handed orthonormal basis at 1e-12. Direction must exactly equal +Y. No legacy binding, terrain contact, building geometry, occupancy, construction, capacity or population authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "id",
+    "revision",
+    "integrationStatus",
+    "admission",
+    "meaning",
+    "sources",
+    "context",
+    "mapping",
+    "claims"
+  ],
+  "properties": {
+    "version": {
+      "const": "atlas-settlement-annual-plan-symbols-1"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,255}(?![\\s\\S])"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "integrationStatus": {
+      "const": "proposal-only"
+    },
+    "admission": {
+      "const": "not-integrated"
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan",
+        "annualTransport"
+      ],
+      "properties": {
+        "plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256",
+            "byteLength"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+            },
+            "byteLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16777216
+            }
+          }
+        },
+        "annualTransport": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256",
+            "byteLength"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+            },
+            "byteLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 33554432
+            }
+          }
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "universeSeed",
+        "bodyAddress",
+        "sampleNs",
+        "versions"
+      ],
+      "properties": {
+        "universeSeed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "\\S"
+        },
+        "bodyAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "\\S"
+        },
+        "sampleNs": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?:0|[1-9][0-9]{0,199})(?![\\s\\S])"
+        },
+        "versions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "time",
+            "space",
+            "cosmology",
+            "catalog",
+            "history",
+            "surface",
+            "terrain",
+            "biosphere",
+            "galaxyHistory"
+          ],
+          "properties": {
+            "time": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "space": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "cosmology": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "catalog": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "history": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "surface": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "terrain": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "biosphere": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "galaxyHistory": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            }
+          }
+        }
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "direction",
+        "xAxisBodyFixed",
+        "yAxisBodyFixed",
+        "zAxisBodyFixed"
+      ],
+      "properties": {
+        "kind": {
+          "const": "reference-sphere-local-metres-1"
+        },
+        "xAxisBodyFixed": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          }
+        },
+        "yAxisBodyFixed": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          }
+        },
+        "zAxisBodyFixed": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          }
+        },
+        "direction": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "claims": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "symbolsOnly",
+        "physicalPlacementVerified",
+        "terrainContactVerified",
+        "constructionEstablished",
+        "populationEstablished",
+        "occupancyEstablished",
+        "capacityValidated",
+        "sourceAuthenticityVerified",
+        "simulationStateChanged"
+      ],
+      "properties": {
+        "symbolsOnly": {
+          "const": true
+        },
+        "physicalPlacementVerified": {
+          "const": false
+        },
+        "terrainContactVerified": {
+          "const": false
+        },
+        "constructionEstablished": {
+          "const": false
+        },
+        "populationEstablished": {
+          "const": false
+        },
+        "occupancyEstablished": {
+          "const": false
+        },
+        "capacityValidated": {
+          "const": false
+        },
+        "sourceAuthenticityVerified": {
+          "const": false
+        },
+        "simulationStateChanged": {
+          "const": false
+        }
+      }
+    },
+    "meaning": {
+      "const": "authored-instance-symbols-only-not-building-geometry"
+    }
+  }
+}
+

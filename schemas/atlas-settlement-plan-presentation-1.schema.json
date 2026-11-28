@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-settlement-plan-presentation-1",
+  "title": "Explicit authored settlement-plan reference-sphere presentation",
+  "description": "Proposal-only original-byte pins and explicit basis. Runtime additionally checks original size/Unicode/finite-number constraints, canonical body/date, exact current model context, unit/orthogonal/right-handed axes and binding +Y alignment within 1e-12. This does not establish geometry, terrain, construction, residents, safety or physical placement.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "id",
+    "revision",
+    "integrationStatus",
+    "admission",
+    "sources",
+    "context",
+    "mapping",
+    "claims"
+  ],
+  "properties": {
+    "version": {
+      "const": "atlas-settlement-plan-presentation-1"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "\\S"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "integrationStatus": {
+      "const": "proposal-only"
+    },
+    "admission": {
+      "const": "not-integrated"
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan",
+        "binding"
+      ],
+      "properties": {
+        "plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256",
+            "byteLength"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+            },
+            "byteLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16777216
+            }
+          }
+        },
+        "binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256",
+            "byteLength"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+            },
+            "byteLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            }
+          }
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "universeSeed",
+        "bodyAddress",
+        "sampleNs",
+        "versions"
+      ],
+      "properties": {
+        "universeSeed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "\\S"
+        },
+        "bodyAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "\\S"
+        },
+        "sampleNs": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?:0|[1-9][0-9]{0,199})(?![\\s\\S])"
+        },
+        "versions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "time",
+            "space",
+            "cosmology",
+            "catalog",
+            "history",
+            "surface",
+            "terrain",
+            "biosphere",
+            "galaxyHistory"
+          ],
+          "properties": {
+            "time": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "space": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "cosmology": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "catalog": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "history": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "surface": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "terrain": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "biosphere": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "galaxyHistory": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            }
+          }
+        }
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "xAxisBodyFixed",
+        "yAxisBodyFixed",
+        "zAxisBodyFixed"
+      ],
+      "properties": {
+        "kind": {
+          "const": "reference-sphere-local-metres-1"
+        },
+        "xAxisBodyFixed": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number"
+          }
+        },
+        "yAxisBodyFixed": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number"
+          }
+        },
+        "zAxisBodyFixed": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "claims": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "physicalPlacementVerified",
+        "constructionEstablished",
+        "populationEstablished",
+        "suitabilityEstablished",
+        "sourceAuthenticityVerified"
+      ],
+      "properties": {
+        "physicalPlacementVerified": {
+          "const": false
+        },
+        "constructionEstablished": {
+          "const": false
+        },
+        "populationEstablished": {
+          "const": false
+        },
+        "suitabilityEstablished": {
+          "const": false
+        },
+        "sourceAuthenticityVerified": {
+          "const": false
+        }
+      }
+    }
+  }
+}

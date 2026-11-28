@@ -1,0 +1,10 @@
+:root{font-family:system-ui,sans-serif;color:#e2ebf2;background:#101c28;color-scheme:dark;line-height:1.6}
+body{margin:0;padding:20px}main,header{max-width:1050px;margin:auto}header{padding:16px 0}a{color:#a5d8f2}
+h1,h2,h3{line-height:1.25}label{display:grid;gap:8px;margin:16px 0}button,input,select{font:inherit;max-width:100%;min-height:44px}
+button,select{background:#1b3346;color:inherit;border:1px solid #6b899d;border-radius:5px;padding:8px 14px}button{cursor:pointer;margin:4px}button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #a5e2cd;outline-offset:3px}
+section,article{border:1px solid #40586b;border-radius:6px;padding:16px;margin:20px 0;overflow-wrap:anywhere}
+.code,pre{font-family:ui-monospace,monospace;font-size:.85rem;overflow-wrap:anywhere}pre{white-space:pre-wrap;max-height:350px;overflow:auto;background:#0b141d;padding:12px}
+table{width:100%;table-layout:fixed;border-collapse:collapse}td,th{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #40586b;overflow-wrap:anywhere}
+.species-specimen-canvas{display:block;width:100%;max-width:720px;height:300px;touch-action:none}.muted{color:#b9cbd8}
+@media(max-width:600px){body{padding:12px}section,article{padding:12px}td,th{padding:6px;font-size:.85rem}}

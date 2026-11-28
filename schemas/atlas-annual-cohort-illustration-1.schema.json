@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-annual-cohort-illustration-1",
+  "title": "Atlas authored annual cohort illustration proposal",
+  "description": "Memory-only authored marker; reopening a saved proposal requires exact canonical-byte replay against the current annual transport, Atlas context and selected positive assignment. Reopening does not adopt the proposal or grant consumer authority. Runtime additionally requires the exact current supplied parents/sample and finite unit direction within 1e-12; JSON Schema alone cannot prove those joins. Canonical original bytes use atlas-finite-json-utf8-no-newline-1, at most 1 MiB, and share the existing 32 MiB registry.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "intent", "sources", "atlas", "selection", "point", "rationale", "claims"],
+  "properties": {
+    "version": {"const": "atlas-annual-cohort-illustration-1"},
+    "intent": {"const": "authored-cohort-illustration"},
+    "sources": {
+      "type": "object", "additionalProperties": false, "required": ["annualTransport"],
+      "properties": {"annualTransport": {
+        "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+        "properties": {"sha256": {"$ref": "#/$defs/digest"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 33554432}}
+      }}
+    },
+    "atlas": {
+      "type": "object", "additionalProperties": false, "required": ["universeSeed", "bodyAddress", "versions", "sampleNs"],
+      "properties": {
+        "universeSeed": {"$ref": "#/$defs/text"}, "bodyAddress": {"$ref": "#/$defs/text"}, "sampleNs": {"$ref": "#/$defs/unsigned"},
+        "versions": {
+          "type": "object", "additionalProperties": false,
+          "required": ["time", "space", "cosmology", "catalog", "history", "surface", "terrain", "biosphere", "galaxyHistory"],
+          "properties": {
+            "time": {"$ref": "#/$defs/text"}, "space": {"$ref": "#/$defs/text"}, "cosmology": {"$ref": "#/$defs/text"},
+            "catalog": {"$ref": "#/$defs/text"}, "history": {"$ref": "#/$defs/text"}, "surface": {"$ref": "#/$defs/text"},
+            "terrain": {"$ref": "#/$defs/text"}, "biosphere": {"$ref": "#/$defs/text"}, "galaxyHistory": {"$ref": "#/$defs/text"}
+          }
+        }
+      }
+    },
+    "selection": {
+      "type": "object", "additionalProperties": false,
+      "required": ["recordSha256", "observationKey", "anchorObservationKey", "residentObservationKey", "refinementSha256", "parents", "sample", "destinationIndex", "destination", "species"],
+      "properties": {
+        "recordSha256": {"$ref": "#/$defs/digest"}, "observationKey": {"$ref": "#/$defs/digest"},
+        "anchorObservationKey": {"$ref": "#/$defs/digest"}, "residentObservationKey": {"$ref": "#/$defs/digest"}, "refinementSha256": {"$ref": "#/$defs/digest"},
+        "parents": {
+          "type": "object", "additionalProperties": false, "required": ["speciesCompositionRecordSha256", "residentAllocationRecordSha256"],
+          "properties": {"speciesCompositionRecordSha256": {"$ref": "#/$defs/digest"}, "residentAllocationRecordSha256": {"$ref": "#/$defs/digest"}}
+        },
+        "sample": {
+          "type": "object", "additionalProperties": false, "required": ["sampleYear", "sourceTick", "effectiveNs"],
+          "properties": {
+            "sampleYear": {"type": "integer", "minimum": 0, "maximum": 2000000},
+            "sourceTick": {"type": "string", "pattern": "^(?:-1|0|[1-9][0-9]{0,5})(?![\\s\\S])"},
+            "effectiveNs": {"$ref": "#/$defs/unsigned"}
+          }
+        },
+        "destinationIndex": {"type": "integer", "minimum": 0, "maximum": 8191},
+        "destination": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "settlementId", "regionId", "cellId", "siteId"],
+          "properties": {
+            "kind": {"enum": ["settlement", "cell-residual"]},
+            "settlementId": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+            "regionId": {"$ref": "#/$defs/text"}, "cellId": {"$ref": "#/$defs/text"}, "siteId": {"$ref": "#/$defs/text"}
+          }
+        },
+        "species": {
+          "type": "object", "additionalProperties": false, "required": ["id", "revision", "count"],
+          "properties": {
+            "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,255}(?![\\s\\S])"},
+            "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+            "count": {"type": "string", "pattern": "^[1-9][0-9]{0,4095}(?![\\s\\S])"}
+          }
+        }
+      }
+    },
+    "point": {
+      "type": "object", "additionalProperties": false, "required": ["frame", "direction", "projection"],
+      "properties": {
+        "frame": {"const": "body-fixed-unit-direction"}, "projection": {"const": "reference-sphere-illustration"},
+        "direction": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -1.000000000001, "maximum": 1.000000000001}}
+      }
+    },
+    "rationale": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "\\S"},
+    "claims": {
+      "type": "object", "additionalProperties": false,
+      "required": ["residents", "settlementExistence", "presence", "populationActors", "terrainContact", "providerReady"],
+      "properties": {
+        "residents": {"const": false}, "settlementExistence": {"const": false}, "presence": {"const": false},
+        "populationActors": {"const": false}, "terrainContact": {"const": false}, "providerReady": {"const": false}
+      }
+    }
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}(?![\\s\\S])"},
+    "unsigned": {"type": "string", "pattern": "^(?:0|[1-9][0-9]{0,127})(?![\\s\\S])"},
+    "text": {"type": "string", "minLength": 1, "maxLength": 65536}
+  }
+}

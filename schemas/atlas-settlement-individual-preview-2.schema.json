@@ -1,0 +1,441 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-settlement-individual-preview-2",
+  "title": "Explicit annual named-individual illustration",
+  "description": "Closed proposal for one annual arrangement-2 named-individual GLB illustration. Runtime independently reopens the plan, annual cohort transport and membership transport, replays full current membership, compares the complete arrangement projection and roster partition, checks exact annual sample, BigInt allocation counts, individual-source ZIP original bytes and GLB closure, composition-owned Building/profile sources, biological intervals and explicit orthonormal body basis. Schema validity establishes no source authenticity, rights, biological truth, residence, capacity, geometry, population or simulation authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "id",
+    "revision",
+    "integrationStatus",
+    "admission",
+    "meaning",
+    "sources",
+    "context",
+    "selection",
+    "mapping",
+    "pose",
+    "claims"
+  ],
+  "properties": {
+    "version": {
+      "const": "atlas-settlement-individual-preview-2"
+    },
+    "id": {
+      "$ref": "#/$defs/localIdentifier"
+    },
+    "revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "integrationStatus": {
+      "const": "proposal-only"
+    },
+    "admission": {
+      "const": "not-integrated"
+    },
+    "meaning": {
+      "const": "authored-annual-named-individual-illustration-only"
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan",
+        "annualTransport",
+        "membershipTransport",
+        "arrangement",
+        "biologicalPackage",
+        "speciesBundle",
+        "glb",
+        "building",
+        "occupantSourcePackage"
+      ],
+      "properties": {
+        "plan": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/pin"
+            },
+            {
+              "properties": {
+                "byteLength": {
+                  "maximum": 16777216
+                }
+              }
+            }
+          ]
+        },
+        "annualTransport": {
+          "$ref": "#/$defs/pin"
+        },
+        "biologicalPackage": {
+          "$ref": "#/$defs/pin"
+        },
+        "speciesBundle": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/pin"
+            },
+            {
+              "properties": {
+                "byteLength": {
+                  "maximum": 4194304
+                }
+              }
+            }
+          ]
+        },
+        "glb": {
+          "$ref": "#/$defs/pin"
+        },
+        "building": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/pin"
+            },
+            {
+              "properties": {
+                "byteLength": {
+                  "maximum": 4194304
+                }
+              }
+            }
+          ]
+        },
+        "occupantSourcePackage": {
+          "$ref": "#/$defs/pin"
+        },
+        "membershipTransport": {
+          "$ref": "#/$defs/pin"
+        },
+        "arrangement": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/pin"
+            },
+            {
+              "properties": {
+                "byteLength": {
+                  "maximum": 4194304
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "universeSeed",
+        "bodyAddress",
+        "sampleNs",
+        "versions",
+        "observationKey",
+        "anchorObservationKey",
+        "residentObservationKey"
+      ],
+      "properties": {
+        "universeSeed": {
+          "$ref": "#/$defs/text"
+        },
+        "bodyAddress": {
+          "$ref": "#/$defs/text",
+          "description": "Runtime requires a canonical Atlas planet or moon address using parse/format round trip."
+        },
+        "sampleNs": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?:0|[1-9][0-9]{0,199})(?![\\s\\S])",
+          "description": "Exact big-bang nanoseconds. Runtime also rejects dates beyond the Atlas universe end."
+        },
+        "versions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "time",
+            "space",
+            "cosmology",
+            "catalog",
+            "history",
+            "surface",
+            "terrain",
+            "biosphere",
+            "galaxyHistory"
+          ],
+          "properties": {
+            "time": {
+              "$ref": "#/$defs/text"
+            },
+            "space": {
+              "$ref": "#/$defs/text"
+            },
+            "cosmology": {
+              "$ref": "#/$defs/text"
+            },
+            "catalog": {
+              "$ref": "#/$defs/text"
+            },
+            "history": {
+              "$ref": "#/$defs/text"
+            },
+            "surface": {
+              "$ref": "#/$defs/text"
+            },
+            "terrain": {
+              "$ref": "#/$defs/text"
+            },
+            "biosphere": {
+              "$ref": "#/$defs/text"
+            },
+            "galaxyHistory": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "observationKey": {
+          "$ref": "#/$defs/digest"
+        },
+        "anchorObservationKey": {
+          "$ref": "#/$defs/digest"
+        },
+        "residentObservationKey": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "individual",
+        "species",
+        "instanceRef",
+        "profilePinRef",
+        "representation"
+      ],
+      "properties": {
+        "instanceRef": {
+          "$ref": "#/$defs/localIdentifier"
+        },
+        "species": {
+          "$ref": "#/$defs/ref"
+        },
+        "profilePinRef": {
+          "$ref": "#/$defs/localIdentifier"
+        },
+        "representation": {
+          "$ref": "#/$defs/ref"
+        },
+        "individual": {
+          "$ref": "#/$defs/ref"
+        }
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "direction",
+        "xAxisBodyFixed",
+        "yAxisBodyFixed",
+        "zAxisBodyFixed"
+      ],
+      "properties": {
+        "kind": {
+          "const": "reference-sphere-local-metres-1"
+        },
+        "direction": {
+          "$ref": "#/$defs/axis"
+        },
+        "xAxisBodyFixed": {
+          "$ref": "#/$defs/axis"
+        },
+        "yAxisBodyFixed": {
+          "$ref": "#/$defs/axis"
+        },
+        "zAxisBodyFixed": {
+          "$ref": "#/$defs/axis"
+        }
+      },
+      "description": "All four vectors must already be unit length. Runtime requires orthogonal right-handed XYZ within 1e-12 and exact parsed equality of direction and Y; no basis is inferred or normalized."
+    },
+    "pose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "translationM",
+        "yawDegrees"
+      ],
+      "properties": {
+        "translationM": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "yawDegrees": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        }
+      },
+      "description": "Explicit instance-local metre translation and right-handed local +Y yaw. Runtime rejects negative zero and nonfinite or unsafe JSON numbers. No scale, recentering or terrain snap is declared."
+    },
+    "claims": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "illustrationOnly",
+        "sourceArtifactBytesVerified",
+        "sourceAuthenticityVerified",
+        "rightsVerified",
+        "biologicalIdentityVerified",
+        "buildingCapacityVerified",
+        "physicalResidenceEstablished",
+        "historicalResidenceEstablished",
+        "actorPlacementEstablished",
+        "terrainContactVerified",
+        "geometryValidated",
+        "suitabilityEstablished",
+        "populationStateChanged",
+        "simulationStateChanged",
+        "downstreamAdmission",
+        "biologicalPackageArtifactBytesVerified",
+        "buildingArtifactClosureVerified"
+      ],
+      "properties": {
+        "illustrationOnly": {
+          "const": true
+        },
+        "sourceArtifactBytesVerified": {
+          "const": false
+        },
+        "sourceAuthenticityVerified": {
+          "const": false
+        },
+        "rightsVerified": {
+          "const": false
+        },
+        "biologicalIdentityVerified": {
+          "const": false
+        },
+        "buildingCapacityVerified": {
+          "const": false
+        },
+        "physicalResidenceEstablished": {
+          "const": false
+        },
+        "historicalResidenceEstablished": {
+          "const": false
+        },
+        "actorPlacementEstablished": {
+          "const": false
+        },
+        "terrainContactVerified": {
+          "const": false
+        },
+        "geometryValidated": {
+          "const": false
+        },
+        "suitabilityEstablished": {
+          "const": false
+        },
+        "populationStateChanged": {
+          "const": false
+        },
+        "simulationStateChanged": {
+          "const": false
+        },
+        "downstreamAdmission": {
+          "const": false
+        },
+        "biologicalPackageArtifactBytesVerified": {
+          "const": true
+        },
+        "buildingArtifactClosureVerified": {
+          "const": false
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,255}(?![\\s\\S])"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "\\S",
+      "description": "Runtime additionally bounds UTF-16 code units."
+    },
+    "pin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "byteLength"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33554432
+        }
+      }
+    },
+    "ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
+    "axis": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 1
+      }
+    },
+    "localIdentifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,127}(?![\\s\\S])"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+    }
+  }
+}

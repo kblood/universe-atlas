@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-settlement-individual-preview-1",
+  "title": "Explicit authored named individual illustrative preview pose",
+  "description": "Proposal only. Runtime additionally checks bounded finite JSON, exact original byte pins, current independently reviewed arrangement/membership/plan/mapping/binding, biological package closure, exact original bundle bytes, individual/species revisions and temporal applicability, individual-subject representation and source artifact correspondence. No scene actor, residence, geometry, rights, population, simulation or admission is established.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "revision", "integrationStatus", "admission", "sources", "context", "selection", "pose", "claims"],
+  "properties": {
+    "version": {"const": "atlas-settlement-individual-preview-1"},
+    "id": {"$ref": "#/$defs/localId"},
+    "revision": {"$ref": "#/$defs/revision"},
+    "integrationStatus": {"const": "proposal-only"},
+    "admission": {"const": "not-integrated"},
+    "sources": {
+      "type": "object", "additionalProperties": false,
+      "required": ["arrangement", "plan", "planMapping", "binding", "membershipTransport", "biologicalPackage", "speciesBundle", "glb"],
+      "properties": {
+        "arrangement": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 4194304}}}]},
+        "plan": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 16777216}}}]},
+        "planMapping": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 65536}}}]},
+        "binding": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 1048576}}}]},
+        "membershipTransport": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 33554432}}}]},
+        "biologicalPackage": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 134217728}}}]},
+        "speciesBundle": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 4194304}}}]},
+        "glb": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 33554432}}}]}
+      }
+    },
+    "context": {
+      "type": "object", "additionalProperties": false,
+      "required": ["universeSeed", "bodyAddress", "sampleNs", "versions", "observationKey"],
+      "properties": {
+        "universeSeed": {"$ref": "#/$defs/text"},
+        "bodyAddress": {"$ref": "#/$defs/text"},
+        "sampleNs": {"type": "string", "maxLength": 200, "pattern": "^(?:0|[1-9][0-9]{0,199})(?![\\s\\S])"},
+        "versions": {
+          "type": "object", "additionalProperties": false,
+          "required": ["time", "space", "cosmology", "catalog", "history", "surface", "terrain", "biosphere", "galaxyHistory"],
+          "properties": {
+            "time": {"$ref": "#/$defs/text"}, "space": {"$ref": "#/$defs/text"}, "cosmology": {"$ref": "#/$defs/text"},
+            "catalog": {"$ref": "#/$defs/text"}, "history": {"$ref": "#/$defs/text"}, "surface": {"$ref": "#/$defs/text"},
+            "terrain": {"$ref": "#/$defs/text"}, "biosphere": {"$ref": "#/$defs/text"}, "galaxyHistory": {"$ref": "#/$defs/text"}
+          }
+        },
+        "observationKey": {"$ref": "#/$defs/text"}
+      }
+    },
+    "selection": {
+      "type": "object", "additionalProperties": false,
+      "required": ["individual", "species", "instanceRef", "representation"],
+      "properties": {
+        "individual": {"$ref": "#/$defs/ref"}, "species": {"$ref": "#/$defs/ref"},
+        "instanceRef": {"$ref": "#/$defs/localId"}, "representation": {"$ref": "#/$defs/ref"}
+      }
+    },
+    "pose": {
+      "type": "object", "additionalProperties": false,
+      "required": ["frame", "translationM", "yawDegrees"],
+      "properties": {
+        "frame": {"const": "plan-instance-local-metres-y-up-1"},
+        "translationM": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -1000000, "maximum": 1000000}},
+        "yawDegrees": {"type": "number", "minimum": -360, "maximum": 360}
+      }
+    },
+    "claims": {
+      "type": "object", "additionalProperties": false,
+      "required": ["sourceAuthenticityVerified", "sourceArtifactBytesVerified", "biologicalIdentityVerified", "buildingCapacityVerified", "physicalResidenceEstablished", "historicalResidenceEstablished", "actorPlacementEstablished", "geometryValidated", "rightsVerified", "populationStateChanged", "simulationStateChanged", "downstreamAdmission"],
+      "properties": {
+        "sourceAuthenticityVerified": {"const": false}, "sourceArtifactBytesVerified": {"const": false},
+        "biologicalIdentityVerified": {"const": false}, "buildingCapacityVerified": {"const": false},
+        "physicalResidenceEstablished": {"const": false}, "historicalResidenceEstablished": {"const": false},
+        "actorPlacementEstablished": {"const": false}, "geometryValidated": {"const": false},
+        "rightsVerified": {"const": false}, "populationStateChanged": {"const": false},
+        "simulationStateChanged": {"const": false}, "downstreamAdmission": {"const": false}
+      }
+    }
+  },
+  "$defs": {
+    "localId": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,127}(?![\\s\\S])"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "text": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "\\S"},
+    "pin": {
+      "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"type": "string", "pattern": "^[a-f0-9]{64}(?![\\s\\S])"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 134217728}}
+    },
+    "ref": {
+      "type": "object", "additionalProperties": false, "required": ["id", "revision"],
+      "properties": {"id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,255}(?![\\s\\S])"}, "revision": {"$ref": "#/$defs/revision"}}
+    }
+  }
+}

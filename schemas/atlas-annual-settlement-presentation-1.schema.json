@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:universe-atlas:atlas-settlement-annual-plan-presentation-1",
+  "title": "Explicit annual settlement plan representative illustration",
+  "description": "Closed proposal transport for one existing GLB illustration. Runtime also checks original and canonical byte caps, safe finite JSON, canonical planet/moon and in-universe date, all fresh original source pins, complete current annual plan/Civ declarations, exact Building/profile and biological package joins, species and optional individual temporal applicability, and an authored orthonormal right-handed body basis. Schema validity grants no source authority, residence, suitability, capacity validity, population, rights or simulation admission.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "revision", "integrationStatus", "admission", "meaning", "sources", "context", "selection", "mapping", "pose", "claims"],
+  "properties": {
+    "version": {"const": "atlas-settlement-annual-plan-presentation-1"},
+    "id": {"$ref": "#/$defs/identifier"},
+    "revision": {"$ref": "#/$defs/revision"},
+    "integrationStatus": {"const": "proposal-only"},
+    "admission": {"const": "not-integrated"},
+    "meaning": {"const": "representative-illustration-only-not-named-resident"},
+    "sources": {
+      "type": "object", "additionalProperties": false,
+      "required": ["plan", "annualTransport", "biologicalPackage", "speciesBundle", "glb", "building", "occupantSourcePackage"],
+      "properties": {
+        "plan": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 16777216}}}]},
+        "annualTransport": {"$ref": "#/$defs/pin"},
+        "biologicalPackage": {"$ref": "#/$defs/pin"},
+        "speciesBundle": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 4194304}}}]},
+        "glb": {"$ref": "#/$defs/pin"},
+        "building": {"allOf": [{"$ref": "#/$defs/pin"}, {"properties": {"byteLength": {"maximum": 4194304}}}]},
+        "occupantSourcePackage": {"$ref": "#/$defs/pin"}
+      }
+    },
+    "context": {
+      "type": "object", "additionalProperties": false,
+      "required": ["universeSeed", "bodyAddress", "sampleNs", "versions"],
+      "properties": {
+        "universeSeed": {"$ref": "#/$defs/text"},
+        "bodyAddress": {"$ref": "#/$defs/text", "description": "Runtime requires a canonical Atlas planet or moon address using parse/format round trip."},
+        "sampleNs": {"type": "string", "maxLength": 200, "pattern": "^(?:0|[1-9][0-9]{0,199})(?![\\s\\S])", "description": "Exact big-bang nanoseconds. Runtime also rejects dates beyond the Atlas universe end."},
+        "versions": {
+          "type": "object", "additionalProperties": false,
+          "required": ["time", "space", "cosmology", "catalog", "history", "surface", "terrain", "biosphere", "galaxyHistory"],
+          "properties": {
+            "time": {"$ref": "#/$defs/text"}, "space": {"$ref": "#/$defs/text"}, "cosmology": {"$ref": "#/$defs/text"},
+            "catalog": {"$ref": "#/$defs/text"}, "history": {"$ref": "#/$defs/text"}, "surface": {"$ref": "#/$defs/text"},
+            "terrain": {"$ref": "#/$defs/text"}, "biosphere": {"$ref": "#/$defs/text"}, "galaxyHistory": {"$ref": "#/$defs/text"}
+          }
+        }
+      }
+    },
+    "selection": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instanceRef", "species", "profilePinRef", "representation", "subject"],
+      "properties": {
+        "instanceRef": {"$ref": "#/$defs/identifier"},
+        "species": {"$ref": "#/$defs/ref"},
+        "profilePinRef": {"$ref": "#/$defs/identifier"},
+        "representation": {"$ref": "#/$defs/ref"},
+        "subject": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "ref"],
+          "properties": {"kind": {"enum": ["species", "individual"]}, "ref": {"$ref": "#/$defs/ref"}},
+          "description": "Complete subject of the explicitly selected existing GLB representation. An individual subject is used only as an illustration; this contract supplies no resident membership."
+        }
+      }
+    },
+    "mapping": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "direction", "xAxisBodyFixed", "yAxisBodyFixed", "zAxisBodyFixed"],
+      "properties": {
+        "kind": {"const": "reference-sphere-local-metres-1"},
+        "direction": {"$ref": "#/$defs/axis"},
+        "xAxisBodyFixed": {"$ref": "#/$defs/axis"},
+        "yAxisBodyFixed": {"$ref": "#/$defs/axis"},
+        "zAxisBodyFixed": {"$ref": "#/$defs/axis"}
+      },
+      "description": "All four vectors must already be unit length. Runtime requires orthogonal right-handed XYZ within 1e-12 and exact parsed equality of direction and Y; no basis is inferred or normalized."
+    },
+    "pose": {
+      "type": "object", "additionalProperties": false, "required": ["translationM", "yawDegrees"],
+      "properties": {
+        "translationM": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -1000000000, "maximum": 1000000000}},
+        "yawDegrees": {"type": "number", "minimum": -360, "maximum": 360}
+      },
+      "description": "Explicit instance-local metre translation and right-handed local +Y yaw. Runtime rejects negative zero and nonfinite or unsafe JSON numbers. No scale, recentering or terrain snap is declared."
+    },
+    "claims": {
+      "type": "object", "additionalProperties": false,
+      "required": ["illustrationOnly", "namedResidentEstablished", "populationEstablished", "historicalResidenceEstablished", "physicalPlacementVerified", "terrainContactVerified", "constructionEstablished", "suitabilityEstablished", "capacityValidated", "biologicalTruthVerified", "sourceAuthenticityVerified", "rightsVerified", "simulationStateChanged", "demographicProcessesInferred"],
+      "properties": {
+        "illustrationOnly": {"const": true},
+        "namedResidentEstablished": {"const": false}, "populationEstablished": {"const": false},
+        "historicalResidenceEstablished": {"const": false}, "physicalPlacementVerified": {"const": false},
+        "terrainContactVerified": {"const": false}, "constructionEstablished": {"const": false},
+        "suitabilityEstablished": {"const": false}, "capacityValidated": {"const": false},
+        "biologicalTruthVerified": {"const": false}, "sourceAuthenticityVerified": {"const": false},
+        "rightsVerified": {"const": false}, "simulationStateChanged": {"const": false},
+        "demographicProcessesInferred": {"const": false}
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,255}(?![\\s\\S])"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "text": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "\\S", "description": "Runtime additionally bounds UTF-16 code units."},
+    "pin": {
+      "type": "object", "additionalProperties": false, "required": ["sha256", "byteLength"],
+      "properties": {"sha256": {"type": "string", "pattern": "^[a-f0-9]{64}(?![\\s\\S])"}, "byteLength": {"type": "integer", "minimum": 1, "maximum": 33554432}}
+    },
+    "ref": {
+      "type": "object", "additionalProperties": false, "required": ["id", "revision"],
+      "properties": {"id": {"$ref": "#/$defs/identifier"}, "revision": {"$ref": "#/$defs/revision"}}
+    },
+    "axis": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -1, "maximum": 1}}
+  }
+}
