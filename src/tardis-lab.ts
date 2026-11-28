@@ -1,6 +1,7 @@
 import { drawTardisTrip, nextTardisTripNumber, tardisDestinationHref, type TardisPick } from './tardis.ts';
 import { normalizeUniverseSeed } from './universe-seed.ts';
 import { resolveTimeFromUrl } from './time-nav.ts';
+import { readCivSystems } from './tardis-civ-bridge.ts';
 
 const query = new URLSearchParams(location.search);
 const defaultOrigin = new URL('./index.html', location.href);
@@ -24,7 +25,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const seedInput = $<HTMLInputElement>('seed'), tripButton = $<HTMLButtonElement>('trip'), replayButton = $<HTMLButtonElement>('replay');
 const status = $('status'), arrival = $('arrival'), tripLabel = $('trip-label'), tierEl = $('tier');
 const destinationEl = $('destination'), reasonEl = $('reason'), travel = $<HTMLAnchorElement>('travel');
-const returnLink = $<HTMLAnchorElement>('return-origin');
+const returnLink = $<HTMLAnchorElement>('return-origin'), civNote = $('civ-note');
 seedInput.value = seed;
 returnLink.href = origin.href;
 
@@ -55,8 +56,19 @@ function show(pick: TardisPick) {
   travel.href = href.href;
 }
 
+// Civ systems imported on the Atlas page, read fresh for the current seed.
+function civSystemsForSeed(): ReadonlySet<string> {
+  const { systems, problem } = readCivSystems(seed);
+  civNote.textContent = systems.size
+    ? `Civ settlements: ${systems.size} system${systems.size === 1 ? '' : 's'} with an imported Civ settlement found for this seed. They are used first when drawing a target.`
+    : problem
+      ? `Civ settlements: none available (${problem}; ignored). Targets are chosen from biosphere worlds, then any mapped system.`
+      : 'Civ settlements: none available. Import Civ data on the Atlas page in this browser to prefer those systems. Targets are chosen from biosphere worlds, then any mapped system.';
+  return systems;
+}
+
 function runTrip(trip: number) {
-  const pick = drawTardisTrip(seed, trip);
+  const pick = drawTardisTrip(seed, trip, civSystemsForSeed());
   if (!pick) { status.textContent = 'No mapped system found for this seed.'; return; }
   lastTrip = trip;
   show(pick);
@@ -83,11 +95,13 @@ function applySeed() {
   lastTrip = undefined;
   replayButton.disabled = true;
   arrival.hidden = true;
+  civSystemsForSeed();
   status.textContent = `Seed applied. Trip ${completedTrips(seed) + 1} is next.`;
 }
 seedInput.addEventListener('change', applySeed);
 seedInput.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); applySeed(); } });
 status.textContent = `Ready. Trip ${completedTrips(seed) + 1} is next.`;
+civSystemsForSeed();
 
 // Optional models: the exterior and interior are shown one at a time with a switch
 // (the 12 m interior cannot share a frame with the 1.4 m exterior at a useful scale).

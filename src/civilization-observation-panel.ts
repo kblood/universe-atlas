@@ -15,6 +15,7 @@ import {CIVILIZATION_ERAS} from './civilization-query.ts';
 import {civilizationObservationIndexAt,civilizationObservationNeighborsAt} from './civilization-observation-time.ts';
 import {civilizationArcTimelineSvg} from './civilization-observation-timeline.ts';
 import {canRetainCivilizationObservationImport,CIVILIZATION_OBSERVATION_REGISTRY_LIMITS} from './civilization-observation-registry.ts';
+import {CivRegistryMirrorMap} from './tardis-civ-bridge.ts';
 import {formatAddress, parseAddress,type WorldVersions} from './address.ts';
 import {YEAR_NS, type Ns} from './world-time.ts';
 import {civilizationCanonicalPin,type CivilizationCanonicalPin} from './civilization-observation-canonical.ts';
@@ -135,7 +136,7 @@ export class CivilizationObservationPanel {
   private activeBodyKey:string|null=null;
   private files:Record<FileKind,File|null>={envelope:null,observations:null};
   private loaded:Loaded|null=null;
-  private registry=new Map<string,RegistryEntry>();
+  private registry=new CivRegistryMirrorMap<RegistryEntry>();
   private registryOpen=false;
   private request=0;
   private starterRequest:number|null=null;

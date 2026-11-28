@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { browserArgs } from './browser-options.mjs';
+import { tardisCandidates } from '../src/tardis.ts';
+import { buildCivSummary, civSummaryStorageKey } from '../src/tardis-civ-bridge.ts';
 import { startDistPreview, stopServer } from './helpers/free-port.mjs';
 
 const shots = 'test-results/tardis';
@@ -93,6 +95,33 @@ try {
   assert.equal(datedHref.searchParams.get('seed'), 'Dated', 'seed comes from the departure Atlas');
   assert.ok(datedHref.searchParams.get('date'), 'a dated departure carries date to the travel link');
   await context.close();
+
+  // Imported Civ systems: a valid per-seed summary in localStorage is read and preferred.
+  {
+    const civSeed = 'CIV-BRIDGE';
+    const pool = tardisCandidates(civSeed);
+    const target = pool[Math.floor(pool.length / 3)];
+    const summary = buildCivSummary(civSeed, [JSON.stringify([civSeed, `${target.systemId}/planet/0`])]);
+    const civContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await civContext.addInitScript(([key, value]) => { try { localStorage.setItem(key, value); } catch { /* ignore */ } }, [civSummaryStorageKey(civSeed), JSON.stringify(summary)]);
+    const civPage = await civContext.newPage();
+    const civErrors = [];
+    civPage.on('pageerror', e => civErrors.push(e.message));
+    await civPage.goto(`${base}tardis-lab.html?seed=${civSeed}`, { waitUntil: 'networkidle' });
+    assert.match(await civPage.locator('#civ-note').textContent(), /1 system with an imported Civ settlement found/);
+    await civPage.locator('#trip').click();
+    await civPage.waitForSelector('#arrival:not([hidden])');
+    assert.match(await civPage.locator('#tier').textContent(), /Imported Civ settlement/);
+    assert.ok((await civPage.locator('#destination').textContent()).includes(`system ${target.systemId})`), 'trip lands in the imported Civ system');
+    // A malformed summary is ignored and reported, and the trip falls back.
+    await civPage.evaluate(key => localStorage.setItem(key, '{"version":1'), civSummaryStorageKey(civSeed));
+    await civPage.locator('#trip').click();
+    assert.match(await civPage.locator('#civ-note').textContent(), /none available \(.*ignored\)/);
+    assert.doesNotMatch(await civPage.locator('#tier').textContent(), /Civ settlement/);
+    assert.deepEqual(civErrors, [], 'no page errors with Civ data');
+    results.civBridge = { target: target.systemId, tier: 'civ-settlement' };
+    await civContext.close();
+  }
 
   // No-WebGL fallback: text and links stay, no errors.
   const noGl = await browser.newContext({ viewport: { width: 390, height: 844 } });
