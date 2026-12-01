@@ -3,4 +3,6 @@ dist/
 !vendor/creature-kit/package/dist/
 !vendor/creature-kit/package/dist/**
 test-results/
+dist-ship-lab/
+assets/_assetctl/
 .claude/worktrees/

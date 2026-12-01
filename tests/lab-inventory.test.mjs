@@ -13,6 +13,18 @@ function git(cwd,...args){
   return execFileSync('git',['-C',cwd,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 }
 
+// Live-checkout invariants: derived from the files and Git state present at test time, never hard-coded.
+function liveCardCount(){
+  return (readFileSync(path.join(root,'lab-center.html'),'utf8').match(/<a\b[^>]*\sclass="(?:[^"]*\s)?card(?:\s[^"]*)?"/gi)??[]).length;
+}
+function changedPathCount(cwd){
+  const output=execFileSync('git',['-C',cwd,'status','--porcelain=v1','--untracked-files=all'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  return output?output.split(/\r?\n/).filter(Boolean).length:0;
+}
+function currentBranch(cwd){
+  return git(cwd,'branch','--show-current')||null;
+}
+
 function runInventory(cwd,...args){
   const run=spawnSync(process.execPath,['scripts/lab-inventory.mjs',...args],{cwd,encoding:'utf8'});
   assert.equal(run.error,undefined,run.error?.message);
@@ -39,26 +51,27 @@ test('Lab Center category navigation covers each section and local cards resolve
     &&row.localSourceGitRootStatus==='not-applicable'));
   assert.equal(report.repositoryTopology.localCheckoutCount,1,
     'the topology summary counts distinct resolved Git roots, not Lab Center rows');
-  assert.deepEqual(report.repositoryTopology.observedLabCenterEntryCounts,{
-    total:20,
-    byDeliveryKind:{'atlas-vite-input':15,external:1,'receipt-listed-public':3,'same-page-fragment':1},
-    byRepositoryBoundary:{'atlas-checkout':19,'not-applicable':1},
-    byDeclaredCardOwner:{atlas:15,'civilization-lab':1,'creature-kit':3,reference:1},
-    withoutDeclaredCardOwner:0,
-  },'the inventory summarizes observed card storage and wiring separately from canonical project ownership');
+  const counts=report.repositoryTopology.observedLabCenterEntryCounts;
+  const sumValues=values=>Object.values(values).reduce((total,count)=>total+count,0);
+  assert.equal(counts.total,liveCardCount(),'every Lab Center card in the checked-out lab-center.html is inventoried');
+  assert.equal(sumValues(counts.byDeliveryKind),counts.total);
+  assert.equal(sumValues(counts.byRepositoryBoundary),counts.total);
+  assert.equal(sumValues(counts.byDeclaredCardOwner)+counts.withoutDeclaredCardOwner,counts.total,
+    'the inventory summarizes observed card storage and wiring separately from canonical project ownership');
+  assert.equal(counts.withoutDeclaredCardOwner,0);
+  assert.equal(counts.byRepositoryBoundary['atlas-checkout']??0,localRows.length);
+  assert.equal(counts.byDeliveryKind.external??0,report.rows.filter(row=>row.deliveryKind==='external').length);
   assert.equal(report.rows.find(row=>row.title==='Ship Lab').declaredCardOwner,'atlas',
     'detailed rows preserve the source label shown by the Lab Center card');
   assert.equal(report.repositoryTopology.localCheckouts[0].worktreeCount,1,
     'the topology summary reports registered worktrees separately from Lab Center rows');
-  const rootChangedPathCount=report.repositoryTopology.localCheckouts[0].worktrees[0].changedPathCount;
   const rootHead=spawnSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).stdout.trim();
   assert.match(rootHead,/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
-  assert.ok(Number.isSafeInteger(rootChangedPathCount)&&rootChangedPathCount>0,
-    'a dirty checkout reports a path count without exposing changed filenames');
-  assert.deepEqual(report.repositoryTopology.localCheckouts[0].worktrees,[{
-    path:root,head:rootHead,branch:'main',detached:false,locked:false,prunable:false,workingTreeStatus:'dirty',
-    changedPathCount:rootChangedPathCount,
-  }]);
+  const rootChanged=changedPathCount(root), rootBranch=currentBranch(root);
+  const rootWorktree={path:root,head:rootHead,branch:rootBranch,detached:rootBranch===null,locked:false,prunable:false,
+    workingTreeStatus:rootChanged>0?'dirty':'clean',changedPathCount:rootChanged};
+  assert.deepEqual(report.repositoryTopology.localCheckouts[0].worktrees,[rootWorktree],
+    'the registered worktree reports the Git status observed at test time, without exposing changed filenames');
   assert.deepEqual(report.repositoryTopology.localCheckouts,[{
     gitRoot:root,
     entryCount:localRows.length,
@@ -66,8 +79,7 @@ test('Lab Center category navigation covers each section and local cards resolve
       title,declaredCardOwner,deliveryKind,localSourcePath,
     })),
     worktreeCount:1,
-    worktrees:[{path:root,head:rootHead,branch:'main',detached:false,locked:false,prunable:false,
-      workingTreeStatus:'dirty',changedPathCount:rootChangedPathCount}],
+    worktrees:[rootWorktree],
   }]);
   assert.equal(report.repositoryTopology.gitlinkIndexStatus,'available');
   assert.deepEqual(report.repositoryTopology.gitlinks,[],'the Atlas index currently records no Git submodules');
@@ -94,18 +106,19 @@ test('Lab inventory summary distinguishes Atlas checkout entries, submodules and
   assert.equal(run.status,0,run.stdout||run.stderr);
   const summary=JSON.parse(run.stdout);
   assert.equal(summary.ok,true);
-  assert.equal(summary.labCenterEntries,20);
-  assert.deepEqual(summary.declaredCardOwners,{
-    byLabel:{atlas:15,'civilization-lab':1,'creature-kit':3,reference:1},unlabelled:0,
-  },'compact output reports card metadata separately from physical source locations');
-  assert.deepEqual(summary.sourceLocations,{
-    atlasCheckout:19,gitlinkSubmodules:0,nestedRepositoriesNotGitlinked:0,
-    nestedGitRootsUnverified:0,external:1,localEntriesWithoutGitRoot:0,
-  });
+  assert.equal(summary.labCenterEntries,liveCardCount());
+  assert.equal(Object.values(summary.declaredCardOwners.byLabel).reduce((total,count)=>total+count,0)+summary.declaredCardOwners.unlabelled,
+    summary.labCenterEntries,'compact output reports card metadata separately from physical source locations');
+  assert.equal(summary.declaredCardOwners.unlabelled,0);
+  const locations=summary.sourceLocations;
+  assert.equal(locations.atlasCheckout+locations.gitlinkSubmodules+locations.nestedRepositoriesNotGitlinked
+    +locations.nestedGitRootsUnverified+locations.external,summary.labCenterEntries,
+  'physical source locations partition the Lab Center cards');
+  assert.equal(locations.localEntriesWithoutGitRoot,0);
   assert.deepEqual(summary.atlasGitlinks,{status:'available',count:0,paths:[]});
   assert.equal(summary.localCheckouts.length,1);
-  assert.equal(summary.localCheckouts[0].labCenterEntryCount,19);
-  assert.equal(summary.localCheckouts[0].entries.length,19,
+  assert.equal(summary.localCheckouts[0].labCenterEntryCount,summary.sourceLocations.atlasCheckout);
+  assert.equal(summary.localCheckouts[0].entries.length,summary.sourceLocations.atlasCheckout,
     'summary names the Lab Center source paths observed inside each checkout');
   assert.ok(summary.localCheckouts[0].entries.some(entry => entry.title === 'SpaceshipLab'
     && entry.localSourcePath === 'spaceship-lab.html'));
@@ -149,9 +162,9 @@ test('Lab inventory summary distinguishes Atlas checkout entries, submodules and
         unmanifestedSourceComparisons:detailed.currentAtlasShipLabHandoff.unmanifestedSourceComparisons},
     },'inventory summarizes the existing byte-level provenance verifier without deciding which checkout is canonical');
   }
-  assert.ok(Number.isSafeInteger(summary.localCheckouts[0].worktrees[0].changedPathCount)
-    &&summary.localCheckouts[0].worktrees[0].changedPathCount>0,
-  'summary retains the dirty path count without returning filenames');
+  assert.equal(summary.localCheckouts[0].worktrees[0].changedPathCount,changedPathCount(root),
+    'summary retains the Git status path count without returning filenames');
+  assert.equal(summary.localCheckouts[0].worktrees[0].workingTreeStatus,changedPathCount(root)>0?'dirty':'clean');
   assert.match(summary.localCheckouts[0].worktrees[0].head,/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/,
     'summary exposes the pinned local commit for each source repository worktree');
   assert.equal(typeof summary.localCheckouts[0].worktrees[0].locked,'boolean',
@@ -177,27 +190,105 @@ test('Lab inventory brief reports repository health without file-level review de
   assert.equal(run.status,0,run.stdout||run.stderr);
   const report=JSON.parse(run.stdout);
   assert.equal(report.ok,true);
-  assert.equal(report.labCenterEntries,20);
-  assert.deepEqual(report.sourceLocations,{
-    atlasCheckout:19,gitlinkSubmodules:0,nestedRepositoriesNotGitlinked:0,
-    nestedGitRootsUnverified:0,external:1,localEntriesWithoutGitRoot:0,
-  });
+  assert.equal(report.labCenterEntries,liveCardCount());
+  assert.equal(report.sourceLocations.localEntriesWithoutGitRoot,0);
+  assert.equal(report.sourceLocations.atlasCheckout+report.sourceLocations.gitlinkSubmodules
+    +report.sourceLocations.nestedRepositoriesNotGitlinked+report.sourceLocations.nestedGitRootsUnverified
+    +report.sourceLocations.external,report.labCenterEntries,'physical source locations partition the Lab Center cards');
   assert.equal(report.atlasCheckouts.length,1);
   assert.equal(report.atlasCheckouts[0].worktreeCount,1);
-  assert.equal(report.atlasCheckouts[0].worktrees[0].workingTreeStatus,'dirty');
-  assert.ok(report.atlasCheckouts[0].worktrees[0].changedPathCount>0);
-  assert.equal(report.externalCheckouts[0].title,'Civilization Lab');
+  assert.equal(report.atlasCheckouts[0].worktrees[0].changedPathCount,changedPathCount(root));
+  assert.equal(report.atlasCheckouts[0].worktrees[0].workingTreeStatus,changedPathCount(root)>0?'dirty':'clean');
   assert.equal(report.standaloneSiblings[0].title,'Ship Lab');
-  assert.ok(['review-required','no-transfer-candidates','incomplete'].includes(
-    report.standaloneSiblings[0].sourceSnapshot.currentHandoff.status));
-  assert.equal('differences' in report.standaloneSiblings[0].sourceSnapshot,false);
-  assert.equal('candidates' in report.standaloneSiblings[0].sourceSnapshot.currentHandoff,false);
   assert.equal('rows' in report,false);
   assert.ok(run.stdout.length<6000,`brief output should stay compact; got ${run.stdout.length} characters`);
 
   const invalid=spawnSync(process.execPath,['scripts/lab-inventory.mjs','--brief','--summary'],{cwd:root,encoding:'utf8'});
   assert.equal(invalid.status,1);
   assert.match(JSON.parse(invalid.stdout).errors[0],/Usage: node scripts\/lab-inventory\.mjs \[--summary\|--brief\]/);
+});
+
+test('Lab inventory brief reports the external checkout matched to its Lab Center link when present',(t)=>{
+  const report=runInventory(root,'--brief');
+  if(report.externalCheckouts.length===0){
+    t.skip('no ../civilization-lab checkout with a matching origin is present beside this repository');
+    return;
+  }
+  assert.equal(report.externalCheckouts[0].title,'Civilization Lab');
+});
+
+test('Lab inventory brief reports the Ship Lab handoff when its sibling checkout is present',(t)=>{
+  const report=runInventory(root,'--brief');
+  const sibling=report.standaloneSiblings[0];
+  if(!sibling.sourceSnapshot.currentHandoff){
+    t.skip(`../ship-lab handoff comparison needs the sibling checkout (current status: ${sibling.status})`);
+    return;
+  }
+  assert.ok(['review-required','no-transfer-candidates','incomplete'].includes(sibling.sourceSnapshot.currentHandoff.status));
+  assert.equal('candidates' in sibling.sourceSnapshot.currentHandoff,false);
+});
+
+test('Lab inventory exact counts and dirty state come from a fixture with known values',()=>{
+  const container=mkdtempSync(path.join(os.tmpdir(),'atlas-lab-inventory-counts-'));
+  const fixture=path.join(container,'atlas');
+  try{
+    mkdirSync(path.join(fixture,'scripts'),{recursive:true});
+    mkdirSync(path.join(fixture,'vendor','creature-kit'),{recursive:true});
+    copyFileSync(path.join(root,'scripts','lab-inventory.mjs'),path.join(fixture,'scripts','lab-inventory.mjs'));
+    writeFileSync(path.join(fixture,'lab-center.html'),`<nav class="on-this-page"><a href="#worlds">Worlds</a><a href="#research">Research</a></nav>
+<section id="worlds"><h2>Worlds</h2><a class="card" data-repo-owner="atlas" href="alpha.html"><h3>Alpha</h3></a><a class="card" data-repo-owner="atlas" href="beta.html"><h3>Beta</h3></a></section>
+<section id="research"><h2>Research</h2><a class="card" data-repo-owner="civilization-lab" href="https://github.com/kblood/civilization-lab"><h3>Gamma</h3></a></section>`);
+    writeFileSync(path.join(fixture,'alpha.html'),'<!doctype html><title>Alpha</title>');
+    writeFileSync(path.join(fixture,'beta.html'),'<!doctype html><title>Beta</title>');
+    writeFileSync(path.join(fixture,'vite.config.ts'),`export default {
+  build: {
+    rollupOptions: {
+      input: {
+        center: 'lab-center.html',
+        alpha: 'alpha.html',
+        beta: 'beta.html',
+      },
+      output: {}
+    }
+  }
+};`);
+    writeFileSync(path.join(fixture,'vendor','creature-kit','LAB.json'),JSON.stringify({
+      schema:'creature-kit-lab-1',entry:'index.html',files:[{path:'index.html',sha256:'0'.repeat(64)}],
+    }));
+    git(fixture,'init','--initial-branch=main');
+    git(fixture,'config','user.name','Inventory Fixture');
+    git(fixture,'config','user.email','inventory-fixture@example.invalid');
+    git(fixture,'add','.');
+    git(fixture,'commit','-m','counts fixture');
+
+    const full=runInventory(fixture);
+    assert.equal(full.ok,true,full.errors.join('\n'));
+    assert.deepEqual(full.repositoryTopology.observedLabCenterEntryCounts,{
+      total:3,
+      byDeliveryKind:{'atlas-vite-input':2,external:1},
+      byRepositoryBoundary:{'atlas-checkout':2,'not-applicable':1},
+      byDeclaredCardOwner:{atlas:2,'civilization-lab':1},
+      withoutDeclaredCardOwner:0,
+    });
+    const clean=runInventory(fixture,'--summary');
+    assert.equal(clean.labCenterEntries,3);
+    assert.deepEqual(clean.declaredCardOwners,{byLabel:{atlas:2,'civilization-lab':1},unlabelled:0});
+    assert.deepEqual(clean.sourceLocations,{atlasCheckout:2,gitlinkSubmodules:0,nestedRepositoriesNotGitlinked:0,
+      nestedGitRootsUnverified:0,external:1,localEntriesWithoutGitRoot:0});
+    assert.equal(clean.localCheckouts[0].labCenterEntryCount,2);
+    assert.deepEqual(clean.localCheckouts[0].worktrees.map(({workingTreeStatus,changedPathCount})=>({workingTreeStatus,changedPathCount})),
+      [{workingTreeStatus:'clean',changedPathCount:0}]);
+    assert.deepEqual(clean.externalEntries,[{title:'Gamma',href:'https://github.com/kblood/civilization-lab'}]);
+
+    writeFileSync(path.join(fixture,'alpha.html'),'<!doctype html><title>Alpha edited</title>');
+    writeFileSync(path.join(fixture,'scratch-notes.txt'),'untracked path');
+    const dirty=runInventory(fixture,'--brief');
+    assert.deepEqual(dirty.atlasCheckouts[0].worktrees.map(({workingTreeStatus,changedPathCount})=>({workingTreeStatus,changedPathCount})),
+      [{workingTreeStatus:'dirty',changedPathCount:2}],'a modified tracked file and an untracked file are counted as two paths');
+    assert.equal(dirty.labCenterEntries,3);
+    assert.equal(dirty.sourceLocations.atlasCheckout,2);
+    assert.equal(JSON.stringify(dirty).includes('scratch-notes.txt'),false,'brief output never returns changed filenames');
+  }finally{rmSync(container,{recursive:true,force:true});}
 });
 
 test('an explicitly supplied Creature Kit checkout reports commit match and dirty source state without changing it',()=>{
