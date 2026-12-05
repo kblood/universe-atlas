@@ -1,5 +1,22 @@
 # How Atlas consumes creature-kit
 
+## Current model (2026-12-05): vendored, self-contained
+
+Atlas vendors the built Creature Kit (`vendor/creature-kit/`, `VENDOR.json`, `PACKAGE.json`)
+and the kit-owned sources at their original paths, refreshed with `npm run update:creature-kit`
+(`scripts/sync-creature-kit.mjs`). A fresh `git clone` builds with `npm ci`, `tsc` and Vite and
+needs nothing else on disk: no submodule, sibling checkout or network fetch of the kit.
+
+On 2026-10-13 the public GitHub history briefly moved Atlas to an `external/creature-kit` git
+submodule (and an `external/flora-kit` submodule) with generated, git-ignored mirrors. That
+experiment was not adopted when the two histories were merged: the local line carries newer
+Atlas-side edits to kit-owned files and a self-contained build is the project requirement.
+The merge keeps the vendored model and takes only GitHub's Surface Flora Lab and replay work
+([surface-flora-replay.md](surface-flora-replay.md)). The kit repository
+[`kblood/creature-kit`](https://github.com/kblood/creature-kit) is MIT-licensed upstream.
+The Flora Kit boundary (`kblood/flora-kit`) is likewise not consumed; `src/flora-*.ts` remain
+Atlas-owned. Older sections below describe earlier steps and stay as history.
+
 Migration branch, 2026-10-11: Atlas consumes the built, self-contained Kit 0.8 public
 planet entry through `#creature-kit/planet`, pinned in `vendor/creature-kit/PACKAGE.json`.
 Existing genomes, population IDs and dated activity remain canonical. Normal

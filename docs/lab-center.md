@@ -171,6 +171,18 @@ only HEAD, branch/lock/prune state and a count of non-ignored changes, not paths
   Uses Atlas's shared instancing code; excludes full planetary rendering. Its
   visible comparison rows do not identify the optimization variant, so use the
   JSON settings when distinguishing partial/full-upload and optimization runs.
+- Surface Flora Lab: `surface-flora-lab.html`, samples the active Atlas
+  `terrainSampler`, `biomeClassifier`, `floraAt` and `buildFloraGeometryData`
+  implementations. Atlas replay imports a planet bookmark, exact date and
+  body-fixed direction, then inspects a bounded patch of canonical 2 m or 24 m
+  candidates with production terrain slopes, dated species gating and packed
+  habitat values. Select a candidate to compare its shared geometry seed and
+  individual scale across all three LODs; copy a replay link or open its body
+  in Atlas. Planet inspectors link directly to the lab. The former global map,
+  manual slope and manual stage remain in synthetic experiment mode. See
+  [Surface Flora replay](surface-flora-replay.md) for the renderer boundaries.
+- Civilization Lab guide: `civilization-lab.html`, current scenario and run guide for
+  the separate deterministic Node workbench; informational only, not connected to Atlas planet data.
 - Biome Lab: `biome-lab.html`, flat reference composition and recipe counts.
   At viewport widths up to 850 px, buttons, inputs, selects and navigation links
   have 44 px minimum touch targets; the scrollable mobile layout remains active.
