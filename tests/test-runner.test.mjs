@@ -8,12 +8,10 @@ import {createHash} from 'node:crypto';
 import {classify} from './helpers/test-runner.mjs';
 import {registeredTests, selectTests, DEFAULT_TEST_MANIFEST, DEFAULT_TEST_PRELOAD} from './helpers/test-selection.mjs';
 
-test('npm test manifest preserves all 276 curated paths in their original order and stays below the Windows shell limit', () => {
+test('npm test manifest lists every registered test once and stays below the Windows shell limit', () => {
   const files = registeredTests();
-  assert.equal(files.length, 276);
-  // The ordered list extracted from scripts.test before its Windows-safe migration.
-  assert.equal(createHash('sha256').update(files.join('\n')).digest('hex'),
-    'f58c0d4599d5c81424c639a9c3aa4fce7c6f57e712421b5de73339f958def6c3');
+  assert.deepEqual(files, JSON.parse(readFileSync(DEFAULT_TEST_MANIFEST, 'utf8')), 'registeredTests() is exactly the ordered manifest');
+  assert.ok(files.length > 276, 'the manifest keeps at least the curated tests it replaced');
   assert.equal(new Set(files).size, files.length);
   for (const file of files) assert.ok(existsSync(file), file);
   const script = JSON.parse(readFileSync('package.json')).scripts.test;

@@ -345,5 +345,8 @@
   "tests/climate-report-artifacts.test.mjs",
   "tests/climate-report-computation.test.mjs",
   "tests/creature-kit-receipt-json.test.mjs",
-  "tests/time-machine-draft-restore.test.mjs"
+  "tests/time-machine-draft-restore.test.mjs",
+  "tests/tardis.test.mjs",
+  "tests/tardis-subpath.test.mjs",
+  "tests/tardis-civ-bridge.test.mjs"
 ]
