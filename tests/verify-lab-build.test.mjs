@@ -50,7 +50,7 @@ test('Animal Lab receipt binds to the vendored source pin and built Creature Kit
   for(const [receiptKey,field,value] of [
     ['labReceipt','version','0.0.0'],
     ['vendorReceipt','commit','0'.repeat(40)],
-    ['packageReceipt','license','MIT'],
+    ['packageReceipt','license','UNLICENSED'],
   ]){
     const changed=structuredClone(receipts);
     changed[receiptKey].kit[field]=value;
