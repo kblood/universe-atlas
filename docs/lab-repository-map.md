@@ -243,8 +243,8 @@ working repository. The archived `creature-lab.html` at Atlas root is a separate
 Atlas-owned interface despite its similar name.
 
 The local `VENDOR.json`, `PACKAGE.json` and `LAB.json` receipts all declare
-Creature Kit **0.11.1**, commit
-`e79709e6b29e5dfd6b71c9b8789104ae6a27bd14`, license `UNLICENSED`:
+Creature Kit **0.12.0**, commit
+`a79b079a4339899ae04f6f8f0d12849de898c1b8`, license `MIT`:
 
 - `vendor/creature-kit/VENDOR.json`: 89 source/fixture paths copied at their
   original Atlas paths, with LF-normalized hashes and Kit ownership.
@@ -284,7 +284,7 @@ captured, for each Git root:
 `git reflog show --all --date=iso-strict -30`, and
 `git ls-files --others --exclude-standard`. Also identify ignored source/assets,
 linked-worktree `.git` files and their common Git directories, and whether the
-Creature Kit pin `e79709e6b29e5dfd6b71c9b8789104ae6a27bd14` exists there. The
+Creature Kit pin `a79b079a4339899ae04f6f8f0d12849de898c1b8` exists there. The
 Atlas drift check is not evidence that the 32 files are wrong: they may be
 legitimate local work or a newer source snapshot. Preserve them until they can
 be compared with the original-machine Kit checkout and Civilization Lab

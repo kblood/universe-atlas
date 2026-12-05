@@ -83,7 +83,7 @@ test('Lab Center category navigation covers each section and local cards resolve
   }]);
   assert.equal(report.repositoryTopology.gitlinkIndexStatus,'available');
   assert.deepEqual(report.repositoryTopology.gitlinks,[],'the Atlas index currently records no Git submodules');
-  assert.deepEqual(report.repositoryTopology.creatureKitSource,{status:'not-configured',expectedVendoredCommit:'e79709e6b29e5dfd6b71c9b8789104ae6a27bd14'},
+  assert.deepEqual(report.repositoryTopology.creatureKitSource,{status:'not-configured',expectedVendoredCommit:'a79b079a4339899ae04f6f8f0d12849de898c1b8'},
     'the inventory reports that no Creature Kit source checkout was explicitly inspected');
   assert.deepEqual(report.repositoryTopology.externalEntries,
     report.rows.filter(row=>row.deliveryKind==='external').map(({title,href})=>({title,href})));

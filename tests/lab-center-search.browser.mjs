@@ -32,11 +32,11 @@ try{
   const kitCards=page.locator('main > section a.card[data-repo-owner="creature-kit"]');
   assert.equal(await kitCards.count(),3);
   assert.equal(await kitCards.locator('.repository-label').evaluateAll(labels=>labels.every(label=>
-    /Kit 0\.11\.1 · e79709e/.test(label.textContent??''))),true,
+    /Kit 0.12.0 · a79b079/.test(label.textContent??''))),true,
   'each Creature Kit delivery shows its current pinned source version and commit prefix');
   const animalLabCard=kitCards.filter({has:page.getByRole('heading',{name:'Animal Lab',exact:true})});
   assert.equal(await animalLabCard.locator('.repository-label').getAttribute('title'),
-    'Pinned Creature Kit source revision e79709e6b29e5dfd6b71c9b8789104ae6a27bd14; delivered as a built copy in Atlas.',
+    'Pinned Creature Kit source revision a79b079a4339899ae04f6f8f0d12849de898c1b8; delivered as a built copy in Atlas.',
     'the source label retains the complete pinned commit for precise provenance');
   const shipLabCard=page.locator('main > section a.card').filter({has:page.getByRole('heading',{name:'Ship Lab',exact:true})});
   assert.match(await shipLabCard.locator('p').textContent()??'',/Older Atlas-delivered prototype: design a freighter blueprint.*rehearse a small-craft hangar approach/i,
