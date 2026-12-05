@@ -9,10 +9,10 @@
  * encoded recipes and determinism; append-only, and version any change.
  */
 /** Coat pattern ids. 'auto' resolves per palette through AUTO_PATTERN. */
-export const COAT_PATTERNS = [
+export const COAT_PATTERNS = Object.freeze([
     'auto', 'plain', 'spots', 'rosettes', 'reticulated', 'stripes', 'bands', 'saddle',
     'dorsal-stripe', 'dapple', 'piebald', 'roan', 'brindle',
-];
+]);
 /** Region-mark bit flags; a genome's `marks` is an OR of these (0..255). */
 export const COAT_MARK_BITS = {
     socks: 1,

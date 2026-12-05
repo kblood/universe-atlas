@@ -36,6 +36,8 @@ export class ComposerTemporalPose {
     accept(pose, clock, context, interval) {
         if (!Number.isFinite(clock) || !Number.isFinite(interval) || interval <= 0)
             throw new Error('Invalid temporal pose clock');
+        if (pose.positions.length !== this.a.positions.length || pose.quaternions.length !== this.a.quaternions.length || pose.radialScale.length !== this.a.radialScale.length || pose.chordScale.length !== this.a.chordScale.length)
+            throw new Error('Temporal pose buffer lengths do not match the existing rig');
         const reset = this.context !== context || this.interval !== interval || clock < this.bTime || clock - this.bTime > Math.max(.25, interval * 3);
         if (reset) {
             this.copy(pose, this.a);
@@ -57,7 +59,7 @@ export class ComposerTemporalPose {
         this.output.travel = pose.travel;
         this.output.contacts = pose.contacts;
         this.output.diagnostics = pose.diagnostics;
-        if (reset) {
+        if (reset || this.aTime === this.bTime) {
             this.output.positions.set(pose.positions);
             this.output.quaternions.set(pose.quaternions);
             this.output.radialScale.set(pose.radialScale);
@@ -95,6 +97,8 @@ export class ComposerTemporalPose {
 /** Stable list of original joints actually weighted by surviving vertices.
  * Compact codecs may round tiny weights to zero; including those is conservative. */
 export function composerActiveBones(skin, bones) {
+    if (!Number.isInteger(bones) || bones < 0 || bones > 65536)
+        throw new Error('Active bone count must fit Uint16 indices');
     const used = new Uint8Array(bones);
     for (let i = 0; i < skin.skinWeight.length; i++)
         if (skin.skinWeight[i] > 0) {

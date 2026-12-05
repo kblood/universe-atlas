@@ -2,9 +2,9 @@
   "schema": "creature-kit-lab-1",
   "kit": {
     "name": "creature-kit",
-    "version": "0.11.1",
-    "commit": "e79709e6b29e5dfd6b71c9b8789104ae6a27bd14",
-    "license": "UNLICENSED"
+    "version": "0.12.0",
+    "commit": "a79b079a4339899ae04f6f8f0d12849de898c1b8",
+    "license": "MIT"
   },
   "vite": "7.3.6",
   "entry": "index.html",
@@ -108,40 +108,40 @@
   ],
   "files": [
     {
-      "path": "assets/benchmark-3QRBEFAG.js",
-      "sha256": "3dbf8780e11caab0a365b29a864b3e94d5583fc05c597dfe6fe12df299b1d248"
-    },
-    {
       "path": "assets/benchmark-Cd3d12Xn.css",
       "sha256": "3ffcc2178a6fc838f1ed08d7ae40eacc69ebf5d73326ba6e56da9f81251ab0e3"
+    },
+    {
+      "path": "assets/benchmark-LPTcOY7i.js",
+      "sha256": "04cf8d7ac55b7c24628d14f431b019b049950d926f686f5e4837f6e3e82aa5fd"
+    },
+    {
+      "path": "assets/composer-C-8RWp8Q.js",
+      "sha256": "08b7c625043a005d8f32744439576d08585f5b3e184660cd53763e6ee5fb2707"
     },
     {
       "path": "assets/composer-D3gF7lKI.css",
       "sha256": "906bd647a0e5c4d94795891a9d7fe79d44d93f5185d692feea5f001b30c2edff"
     },
     {
-      "path": "assets/composer-plmv_jtJ.js",
-      "sha256": "0c223fc6455b4c91fae65e1cbd53b92dbaa75d36087f14b72b730b62013df6e4"
-    },
-    {
       "path": "assets/creature-lab-CN8EtKiP.css",
       "sha256": "10aae7fa7b9e0823dd17ab8349668ba0b405462368591d5cf1abb4d90032fda7"
     },
     {
-      "path": "assets/creature-lab-oVuCBBl4.js",
-      "sha256": "26303aed43d61b358c65e341c48548b4f20c97ca3186c6606e63c14cf50a6cc7"
+      "path": "assets/creature-lab-UPSEROb9.js",
+      "sha256": "e9ab5c1b631c451036e1dead34d4b791b0c23dca41ea0141426122383c488008"
     },
     {
-      "path": "assets/creature-lab-planet-BQpjEbvh.js",
-      "sha256": "a8b0b73cacd17652e8a8b5eacc838e50e4a97c61e94980263ac96242c0697f57"
+      "path": "assets/creature-lab-planet-Dp5fLtY7.js",
+      "sha256": "bc6cf43c98d118206d44479ac399b912fcd143ba0601e5cd0e03b1ebfdce5fbe"
     },
     {
-      "path": "assets/creature-model-BL2j8LQX.js",
-      "sha256": "a13024fbb2ff553ce874118aa986aa5d971edc082d068fe630b407daec4d9e5d"
+      "path": "assets/creature-model-Djf8URvd.js",
+      "sha256": "4554c6a50fa23ca513ca6452b9fece51519633b6da56d8942e15873930810ffd"
     },
     {
-      "path": "assets/fauna-composer-export-BzDPSMT0.js",
-      "sha256": "ee43b27bbe55ecca1eb3e6cecebbddfa44a52f6da5fb242f051e4867be3c1c23"
+      "path": "assets/fauna-composer-export-CPB2tI4s.js",
+      "sha256": "8713ba5a5c16c652c8f7fe0645a12395a0b850f12935d1bc793a0e9d156b4f2f"
     },
     {
       "path": "assets/index-CYUeVSzr.js",
@@ -152,8 +152,8 @@
       "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
     },
     {
-      "path": "assets/planet-C3K4Ndyt.js",
-      "sha256": "21d17c5700aa7be86e0a577dc1db3d49c8f1c7e76b90c1ee8bd51bc86a4948a8"
+      "path": "assets/planet-CgcVJmKn.js",
+      "sha256": "b6a4480de17d1bdc8ea88d93f960c14ac167f4f9952fef652fd43ee3e8e9344a"
     },
     {
       "path": "assets/planet-D9wtlwjj.css",
@@ -161,11 +161,11 @@
     },
     {
       "path": "benchmark.html",
-      "sha256": "255b60fb5cdd94eb6a56a53eabbc44d4008cb9f180c628b7706a2731df6e01ef"
+      "sha256": "32dbedd6362ba65d88081e1a893a2adc219fb2f065388b4008451494be37b620"
     },
     {
       "path": "creature-lab.html",
-      "sha256": "d80e4ab6f3170388e2bf76ede89fabfe746a87a62c08da977a2e15d8869a6c65"
+      "sha256": "e2c0eca39e109a539365f4890629b73b8608ca95d371f1184f06b272267752f1"
     },
     {
       "path": "index.html",
@@ -173,7 +173,7 @@
     },
     {
       "path": "planet-skin.html",
-      "sha256": "8bd69235c2adda2c5714ddf0bbcf3bcb888b43ba9b1dbbbb3891f25d866377fb"
+      "sha256": "d51ab459ec938901f7f57c6d94089660cbe1be76a6007efb51c5b52757737ad7"
     }
   ]
 }

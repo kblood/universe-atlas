@@ -9,9 +9,10 @@ export interface ComposerSourceOptions extends ComposerSkinOptions {phenotype?: 
  * No renderer, material, scene object or GPU resource is created here. */
 export function buildComposerSource(input: ComposerRecipe, options: ComposerSourceOptions = {}) {
   const recipe = normalizeComposerRecipe(input).recipe;
-  if (options.phenotype) assertComposerResolvedRecipe(recipe);
+  const phenotype = options.phenotype;
+  if (phenotype) assertComposerResolvedRecipe(recipe);
   const individual = deriveComposerIndividual(recipe);
-  const graph = buildComposerGraph(individual.recipe, {phenotype: options.phenotype});
+  const graph = buildComposerGraph(individual.recipe, {phenotype});
   const skin = buildComposerSkin(graph, options);
   if (skin.vertexCount > COMPOSER_BUDGET.maxVertices || skin.triangleCount > COMPOSER_BUDGET.maxTriangles)
     throw new Error(`Composer skin exceeds the desktop preview budget (${skin.vertexCount} vertices, ${skin.triangleCount} triangles).`);

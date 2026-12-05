@@ -499,9 +499,13 @@ export class FaunaComposerMergedBatch {
         if (this.disposed || !id || !Number.isInteger(row) || row < 0 || row >= this.options.maxActors)
             return 'full';
         let pending = this.copying.get(id);
-        if (pending && pending.skin !== skin) {
-            this.release(id);
-            pending = undefined;
+        if (!pending || pending.skin !== skin) {
+            if (!Number.isFinite(roughness) || !Number.isFinite(Math.fround(roughness)))
+                throw new Error('Invalid Composer merged roughness');
+            if (pending) {
+                this.release(id);
+                pending = undefined;
+            }
         }
         if (!pending) {
             if ([...this.records.values()].some(r => r.row === row) || [...this.copying.values()].some(p => p.record.row === row))
@@ -727,6 +731,8 @@ export class FaunaComposerMergedBatch {
         const r = this.records.get(id);
         if (!r || this.disposed)
             return false;
+        if (!Number.isFinite(shadowStrength) || shadowStrength < 0 || shadowStrength > 1)
+            throw new Error('Invalid Composer shadow strength');
         const at = r.row * 28, crisp = r.crisp, seed = crisp?.seed ?? 0;
         matrix.toArray(this.roots, at);
         this.roots[at + 16] = seed & 65535;
@@ -737,8 +743,6 @@ export class FaunaComposerMergedBatch {
         this.roots[at + 21] = crisp?.bellyLine ?? 0;
         this.roots[at + 22] = crisp?.code ?? 0;
         this.roots[at + 23] = 1;
-        if (!Number.isFinite(shadowStrength) || shadowStrength < 0 || shadowStrength > 1)
-            throw new Error('Invalid Composer shadow strength');
         this.roots[at + 24] = r.roughness;
         this.roots[at + 25] = shadowStrength;
         if (shadowStrength > 0)

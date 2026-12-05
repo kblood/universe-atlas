@@ -1,4 +1,4 @@
-import type { ComposerGraph, ComposerPose } from './fauna-composer-rig.ts';
+import { type ComposerGraph, type ComposerPose } from './fauna-composer-rig.ts';
 import type { ComposerSkin } from './fauna-composer-mesh.ts';
 /** Actual generated/skinned vertex bounds, kept distinct from nominal genome
  * dimensions. This audit helper never modifies source buffers or animation. */

@@ -834,6 +834,7 @@ function solveArm(limb: ComposerLimb, shoulder: THREE.Vector3, target: THREE.Vec
 
 // ------------------------------------------------------------------ pose
 const TAU = Math.PI * 2;
+const MEAN_COS_SINES = Object.freeze(Array.from({ length: 64 }, (_, k) => Math.sin(TAU * (k + 0.5) / 64)));
 /** Main authored cycle; secondary idle/look oscillations retain their legacy periods. */
 export function composerMotionPeriod(graph: ComposerGraph, motion: ComposerMotion): number {
   if (motion === 'run') return graph.locomotion.period * 0.64;
@@ -1330,7 +1331,7 @@ function crawl(graph: ComposerGraph, motion: ComposerMotion, t: number, world: {
   for (const bi of order) world[bi]!.p.add(shift);
   return advance * meanCos(amplitude);
 }
-function meanCos(amplitude: number) { let acc = 0; const steps = 64; for (let k = 0; k < steps; k++) acc += Math.cos(amplitude * Math.sin(TAU * (k + 0.5) / steps)); return acc / steps; }
+function meanCos(amplitude: number) { let acc = 0; for (let k = 0; k < 64; k++) acc += Math.cos(amplitude * MEAN_COS_SINES[k]!); return acc / 64; }
 
 /** Parent-child joint list (bone origin pairs) for skeleton display and tests. */
 export function composerSkeletonSegments(graph: ComposerGraph): [number, number][] {

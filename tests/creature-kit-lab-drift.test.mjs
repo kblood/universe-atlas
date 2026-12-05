@@ -16,13 +16,16 @@ test('Kit Lab drift detects new checkout sources and ignores build output',()=>{
   try{
     mkdirSync(kit);
     const source='export const panel=1;\n',sourcePath='apps/creature-lab/src/planet-main.ts';
+    // The Lab receipt must carry every required build input for this release (vite config and entry pages), not one module.
+    const required={'apps/creature-lab/vite.config.mjs':'export default {};\n','apps/creature-lab/planet-skin.html':'<html>planet</html>\n','apps/creature-lab/creature-lab.html':'<html>lab</html>\n'};
     write(kit,sourcePath,source);
+    for(const [path,text] of Object.entries(required))write(kit,path,text);
     write(kit,'.gitignore','apps/creature-lab/dist/\n');
     git(kit,'init');git(kit,'add','.');
     git(kit,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','fixture');
     // The checker must still see untracked sources if a local preference hides them.
     git(kit,'config','status.showUntrackedFiles','no');
-    const release={name:'creature-kit',version:'0.3.0',commit:git(kit,'rev-parse','HEAD'),license:'UNLICENSED'};
+    const release={name:'creature-kit',version:'0.3.0',commit:git(kit,'rev-parse','HEAD'),license:'MIT'};
     const artifactText={
       'planet-skin.html':'<script src="./assets/panel.js"></script>\n',
       'creature-lab.html':'<html></html>\n',
@@ -31,7 +34,7 @@ test('Kit Lab drift detects new checkout sources and ignores build output',()=>{
     const artifacts=Object.entries(artifactText).map(([path,text])=>({path,sha256:digest(text)}));
     for(const {path} of artifacts)write(repo,`public/animal-lab/${path}`,artifactText[path]);
     write(repo,'vendor/creature-kit/PACKAGE.json',JSON.stringify({kit:release}));
-    const receipt={schema:'creature-kit-lab-1',kit:{...release},entry:'planet-skin.html',sources:[{path:sourcePath,sha256:digest(source)}],files:artifacts};
+    const receipt={schema:'creature-kit-lab-1',kit:{...release},entry:'planet-skin.html',sources:[{path:sourcePath,sha256:digest(source)},...Object.entries(required).map(([path,text])=>({path,sha256:digest(text)}))],files:artifacts};
     const receiptPath=join(repo,'vendor/creature-kit/LAB.json');
     const saveReceipt=()=>writeFileSync(receiptPath,JSON.stringify(receipt));
     saveReceipt();
@@ -49,7 +52,7 @@ test('Kit Lab drift detects new checkout sources and ignores build output',()=>{
     write(repo,'public/animal-lab/assets/panel.js',artifactText['assets/panel.js']);
     assert.deepEqual(kitLabDrift(repo),[],'restoring the referenced artifact and receipt restores a clean check');
 
-    receipt.kit.license='MIT';saveReceipt();
+    receipt.kit.license='UNLICENSED';saveReceipt();
     assert.deepEqual(kitLabDrift(repo),['Kit Lab identity differs from runtime package'],'Lab license provenance must match the runtime package identity');
     receipt.kit.license=release.license;saveReceipt();
 

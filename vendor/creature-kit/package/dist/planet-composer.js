@@ -6,10 +6,12 @@ import { COMPOSER_BUILD_PHENOTYPE_VERSION, cloneComposerBuildPhenotype, assertCo
 import { buildComposerSource } from "./fauna-composer-source.js";
 import { createComposerCreature } from "./fauna-composer.js";
 import { FAUNA_JUVENILE_COAT_VERSION } from "./fauna-coat-juvenile.js";
+import { parseUniqueJson } from "./unique-json.js";
 export { COMPOSER_BUILD_PHENOTYPE_VERSION } from "./fauna-composer-phenotype.js";
 export { measurePlanetComposerSource } from "./planet-composer-measure.js";
 export { PLANET_COMPOSER_IDENTITY_VERSION, planetComposerSourceIdentity, assertPlanetComposerSourceIdentity } from "./planet-composer-identity.js";
 export const PLANET_COMPOSER_DEFINITION_VERSION = 'planet-composer-definition-1';
+export const PLANET_COMPOSER_DEFINITION_MAX_BYTES = 1024 * 1024;
 export const PLANET_COMPOSER_SOURCE_VERSION = 'planet-composer-source-2';
 function frozen(value) {
     if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -88,15 +90,28 @@ export function planetComposerDefinition(input, identity = {}) {
 /** Validate imported/edited definitions without losing source provenance or
  * rounding their phenotype to the authoring recipe's slider increments. */
 export function parsePlanetComposerDefinition(input) {
-    const value = typeof input === 'string' ? JSON.parse(input) : input;
+    if (typeof input === 'string' && (input.length > PLANET_COMPOSER_DEFINITION_MAX_BYTES
+        || new TextEncoder().encode(input).byteLength > PLANET_COMPOSER_DEFINITION_MAX_BYTES)) {
+        throw new Error(`Planet Composer definition must be no larger than ${PLANET_COMPOSER_DEFINITION_MAX_BYTES} bytes`);
+    }
+    const value = typeof input === 'string' ? parseUniqueJson(input) : input;
     if (!value || value.schema !== PLANET_COMPOSER_DEFINITION_VERSION || value.kind !== 'planet-composer')
         throw new Error('Unsupported planet Composer definition');
     const genome = validGenome(value.genome), phenotype = cloneComposerBuildPhenotype(value.phenotype), normalized = normalizeComposerRecipe(value.recipe);
     if (!value.recipe || value.recipe.version !== 4 || COMPOSER_RECIPE_KEYS.some(k => normalized.recipe[k] !== value.recipe[k]))
         throw new Error('Planet Composer recipe is not canonical v4; normalize edits explicitly');
     assertComposerResolvedRecipe(normalized.recipe);
-    if (!value.ledger || value.ledger.growth !== 'already-resolved-no-additional-growth' || !Array.isArray(value.ledger.mappings))
-        throw new Error('Planet Composer definition is missing its mapping ledger');
+    const ledger = value.ledger, expectedLedger = planetComposerDefinition(genome).ledger;
+    if (!ledger || ledger.units !== 'metres; radians for neckElevation; linear RGB for coat' ||
+        ledger.sourceGenomeVersion !== genome.version || ledger.sourceAppearanceVersion !== (genome.appearance?.version ?? null) ||
+        ledger.sourceMorphologyVersion !== (genome.morphology?.version ?? null) || ledger.family !== inheritedFaunaFamily(genome) ||
+        ledger.growth !== 'already-resolved-no-additional-growth' ||
+        ledger.coat !== (genome.appearance?.version === FAUNA_APPEARANCE_VERSION ? 'resolved-coat-exact' : 'legacy-colours-mapped') ||
+        !Array.isArray(ledger.mappings) || ledger.mappings.length === 0 || ledger.mappings.some(row => typeof row !== 'string' || !row.trim()) ||
+        JSON.stringify(ledger.mappings) !== JSON.stringify(expectedLedger.mappings) ||
+        !Array.isArray(ledger.recipeControlAdjustments) || ledger.recipeControlAdjustments.some(row => typeof row !== 'string' || !row.trim()) ||
+        JSON.stringify(ledger.recipeControlAdjustments) !== JSON.stringify(expectedLedger.recipeControlAdjustments))
+        throw new Error('Planet Composer definition has a missing or inconsistent source mapping ledger');
     return frozen({ ...structuredClone(value), genome, phenotype, recipe: normalized.recipe });
 }
 const canonicalCache = new WeakMap();
@@ -104,7 +119,7 @@ function sortedJson(value) {
     if (value === null || typeof value !== 'object')
         return JSON.stringify(value);
     if (Array.isArray(value))
-        return '[' + value.map(v => sortedJson(v === undefined ? null : v)).join(',') + ']';
+        return '[' + Array.from(value, v => sortedJson(v === undefined ? null : v)).join(',') + ']';
     return '{' + Object.keys(value).sort().filter(k => value[k] !== undefined).map(k => JSON.stringify(k) + ':' + sortedJson(value[k])).join(',') + '}';
 }
 const deeplyFrozen = (value) => !value || typeof value !== 'object' || Object.isFrozen(value) && Object.values(value).every(deeplyFrozen);

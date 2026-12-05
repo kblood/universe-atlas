@@ -13,10 +13,11 @@ const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) 
  * No previous frame is read and no quadruped body/pose factory is called. */
 export function posePlanetComposer(graph, member, activity, ground, rigSeconds, options = {}) {
     const source = [member.anchorOffsetX, member.anchorOffsetZ, member.orbitRadiusM, member.orbitAngularSpeed, member.orbitPhase,
-        activity.pose.x, activity.pose.z, activity.pose.yaw, activity.travel, activity.stateS, rigSeconds];
-    if (!member.id || !source.every(Number.isFinite) || member.orbitRadiusM < 0 || activity.travel < 0 || activity.travel >= 1 || rigSeconds < 0 || rigSeconds > 1e6)
+        member.gaitPeriodS, activity.pose.x, activity.pose.z, activity.pose.yaw, activity.travel, activity.stateS, rigSeconds];
+    if (!member.id || !source.every(Number.isFinite) || member.orbitRadiusM < 0 || member.gaitPeriodS <= 0
+        || activity.travel < 0 || activity.travel >= 1 || activity.stateS < 0 || rigSeconds < 0 || rigSeconds > 1e6)
         throw new Error('Invalid planetary Composer path');
-    if (!(activity.revolutionS > 0))
+    if (!Number.isFinite(activity.revolutionS) || activity.revolutionS <= 0)
         throw new Error('Invalid planetary Composer revolution');
     const sample = (x, z) => { const h = ground(x, z); if (!Number.isFinite(h))
         throw new Error('Nonfinite planetary Composer terrain'); return h; };
@@ -35,12 +36,13 @@ export function posePlanetComposer(graph, member, activity, ground, rigSeconds, 
     // wings and tucked legs above the caller's sampled surface.
     if (graph.dims.wingSemiSpan > 0) {
         // Raise the flight envelope over the nearby terrain as well as the root.
-        // A tilted hillside can otherwise intersect a fully spread wingtip.
+        // Sample mid-span points too, so narrow ridges between the wing root and
+        // tips do not pass below this clearance check.
         const reachX = graph.dims.bodyLength * 1.5;
         const reachZ = graph.dims.wingSemiSpan + graph.dims.torsoWidth;
         let ceiling = rootHeight;
         for (const x of [-reachX, 0, reachX])
-            for (const z of [-reachZ, 0, reachZ]) {
+            for (const z of [-reachZ, -reachZ * 0.5, 0, reachZ * 0.5, reachZ]) {
                 ceiling = Math.max(ceiling, sample(activity.pose.x + cos * x + sin * z, activity.pose.z + sin * x - cos * z));
             }
         const pose = poseComposer(graph, 'fly', rigSeconds, { ...options, environment: { clock: rigSeconds, rootHeight: ceiling - rootHeight } });
@@ -88,7 +90,7 @@ export function posePlanetComposer(graph, member, activity, ground, rigSeconds, 
         const x = px + Math.cos(heading) * limb.rest[0] + Math.sin(heading) * limb.rest[2], z = pz + Math.sin(heading) * limb.rest[0] - Math.cos(heading) * limb.rest[2];
         return { position: [x, sample(x, z), z], heading, stance: true, pitch: 0 };
     };
-    const contact = (limb, phase) => {
+    const computeContact = (limb, phase) => {
         let target = walkContact(limb, phase);
         if (speed <= 1e-9) {
             const [x, z] = toWorld(limb.rest[0], limb.rest[2]);
@@ -116,6 +118,15 @@ export function posePlanetComposer(graph, member, activity, ground, rigSeconds, 
         }
         const forward = [Math.cos(target.heading - yaw), 0, -Math.sin(target.heading - yaw)];
         return { position: toBody(...target.position), normal: terrainNormal(target.position[0], target.position[2]), forward, stance: target.stance, pitch: target.pitch };
+    };
+    const contactCache = new Map();
+    const contact = (limb, phase) => {
+        const cached = contactCache.get(limb);
+        if (cached && cached.phase === phase)
+            return cached.target;
+        const target = computeContact(limb, phase);
+        contactCache.set(limb, { phase, target });
+        return target;
     };
     const legs = graph.limbs.filter(l => l.kind === 'leg');
     const support = legs.map(l => contact(l, fraction(cycle + l.phase)).position);

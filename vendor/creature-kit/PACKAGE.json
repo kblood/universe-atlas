@@ -2,9 +2,9 @@
   "schema": "creature-kit-built-package-1",
   "kit": {
     "name": "creature-kit",
-    "version": "0.11.1",
-    "commit": "e79709e6b29e5dfd6b71c9b8789104ae6a27bd14",
-    "license": "UNLICENSED"
+    "version": "0.12.0",
+    "commit": "a79b079a4339899ae04f6f8f0d12849de898c1b8",
+    "license": "MIT"
   },
   "entrypoints": {
     "planet": {
@@ -19,11 +19,11 @@
   "sources": [
     {
       "path": "PROVENANCE.md",
-      "sha256": "eb6abb8a4ac48ec769251445fac0cee0e15acee4dcc7ee3a127fa525732dfe7a"
+      "sha256": "d2349d3ccb67962de48c0f95497e7f5902b6d9212aff031a74b72e0954a0d2e1"
     },
     {
       "path": "README.md",
-      "sha256": "7abb2cc0720e57e242a4c125143fd29387923e5df7be80181356b0f169bfd861"
+      "sha256": "4c1438a7073e0eb6acc176ffdf9ba912f3aa922fbfeb3aafb82a31013f2a5a8b"
     },
     {
       "path": "assets/briefs/creature-export-quest-3.json",
@@ -31,11 +31,11 @@
     },
     {
       "path": "package.json",
-      "sha256": "cff29594b68e5cdb327a5980496fe6ba0d92409cacbc0b53dd133f74478d7f6c"
+      "sha256": "69a41e4f5ab5d4a9fe14c82086426b632bf72f51575635c0a055509b70e015fe"
     },
     {
       "path": "scripts/export-creature.mjs",
-      "sha256": "731a86ff835515b89ad9cfc1772c2ab3374aa7b4cd2a52ec5bd45946a9751ff7"
+      "sha256": "3b0a7e2ffa1a0cf67439b9e76851908af059f376f8e34e316a976dac1a920b49"
     },
     {
       "path": "src/fauna-coat-crisp-glsl.ts",
@@ -43,39 +43,39 @@
     },
     {
       "path": "src/fauna-coat-fields.ts",
-      "sha256": "9bf567f0e013f9b3fe44c9ffbea2e9cbce1e7c776918f8be30cf5a2c4ddc4ea7"
+      "sha256": "f7331317f7328dca53378f6a801b985812b2c70de81dd91e0d398e0c7301b298"
     },
     {
       "path": "src/fauna-coat-juvenile.ts",
-      "sha256": "5a0c1363b7f5a8ee8f094057309291c38b6c4484066aa9a621b8d88331d2e3b1"
+      "sha256": "407c59b51e645ae1f201da9653b03b01905cc2d18e7ec4a45c9a65276efb0b0f"
     },
     {
       "path": "src/fauna-coat-vocab.ts",
-      "sha256": "4ffc73800d048c7f46a2c5452a18d5179cf9a17b5cbbc1bb3497989bf0f4cab7"
+      "sha256": "e38ca46218d342532ad74977a277d5eed1ff573e811c97e4c1c58141ed1b634d"
     },
     {
       "path": "src/fauna-composer-animation.ts",
-      "sha256": "ec40c2e7084f54475d65fe2af77218567f44821b1e22d82dae63c082f9c5b83b"
+      "sha256": "463bdb4dd572ab2d3ad70837f83a764d0b72c7eff1720455c614e5a97e731ef2"
     },
     {
       "path": "src/fauna-composer-build-receipt.ts",
-      "sha256": "e3278b6f0f0c652091e6efb317835a0873c9ba06b35dac2ff11a47faf46d66ae"
+      "sha256": "6b66e2b79e8cf28f0a9c2dbd0f5ba6d5c8f5e9992cfb80081ce6c85e52963082"
     },
     {
       "path": "src/fauna-composer-export.ts",
-      "sha256": "ccdacc057b725aa7a7d7c52357201728c29211650ce9128245f886afc1646152"
+      "sha256": "3323ac9d1c0c60e38d7f75e794101a036c13fdfc2d981aa3769b6dabf263c067"
     },
     {
       "path": "src/fauna-composer-eye-catalogue.ts",
-      "sha256": "8cfcb95cedced7e71a718a6f1c9c7f57899ed6decebdb9837faed187049aca2b"
+      "sha256": "cd8887380edad5fb423b8b3659e4cd5661bef32403cec5145a5f09a82a5d29d7"
     },
     {
       "path": "src/fauna-composer-eye.ts",
-      "sha256": "a408ca881912671fe5cae3407407753d6d62994deba28af9daa9df3602ef5162"
+      "sha256": "4832890b5aa0c2348c68760da534933401698070e647c87257277b405c78780a"
     },
     {
       "path": "src/fauna-composer-face-geometry.ts",
-      "sha256": "1eeac2392172a491ab183e051efdffd49a265570cc94420110c3da2e9800c54b"
+      "sha256": "1dbe3fd990559b435f0bd06b3346a6be7f39d31fa5bda3e48f754377d495434d"
     },
     {
       "path": "src/fauna-composer-face.ts",
@@ -83,27 +83,27 @@
     },
     {
       "path": "src/fauna-composer-gpu-buffers.ts",
-      "sha256": "65a54dc2a0f84dbb72577ff5f49ea30f3ea9fc3d910a385f8af84b1ae3b3dd03"
+      "sha256": "eaea19a7bdbb6137aca449730f3f876eb05e4b65620e7156baa6e6ef58cd1da6"
     },
     {
       "path": "src/fauna-composer-individual.ts",
-      "sha256": "369ba5f405b65ecd7ba3d7dd761fe07425205a7ce977783d20a774da33d62dea"
+      "sha256": "1db557cd0df3731a0bfcf61ede0c9f91fa57e92e7134a343e0ec620981dbf290"
     },
     {
       "path": "src/fauna-composer-instance-batch.ts",
-      "sha256": "3eb5a5a56c31890493f835742d700c691427e70fb6d4b9b378802b45ee4b7ee3"
+      "sha256": "32b306b11f51723056509d8d5e4d9c3a3166981eaea1fdb60f4bf2a4887f22e9"
     },
     {
       "path": "src/fauna-composer-lod-volume.ts",
-      "sha256": "03dc7a9f6d8a01b5e8168693a852a93a357cfb241358504d4f8a07d3467b8163"
+      "sha256": "1f32e57a50e0dd0ebf6af84fd83d05ddfc98ed355331241146fe80387e9ed482"
     },
     {
       "path": "src/fauna-composer-lod.ts",
-      "sha256": "ea02ef349ef403081e3f64de77a72296d882fb1bd4a58e9de3fdedf5e6037cd8"
+      "sha256": "339afd62caf62cabc554738c084394cb6ad15b933e6117410843ebdc5af917a5"
     },
     {
       "path": "src/fauna-composer-merged-batch.ts",
-      "sha256": "8e525905ccaf9f0399b5ca94261bd4f4be5404d555c9a982a93fec8fa17a4b01"
+      "sha256": "94ed181624566ffcdbfcc83b681ee88c3b28c31d6433bd9be35ccc0b361bd871"
     },
     {
       "path": "src/fauna-composer-mesh.ts",
@@ -111,19 +111,19 @@
     },
     {
       "path": "src/fauna-composer-palette-uploads.ts",
-      "sha256": "644e41437c4619487a5afc6ae662550af6fdd9e26a358d87bf378bf25fb7c8ea"
+      "sha256": "6a199e7abfbdf49996527b5e4ad7bbeda0ed664c93bea31fbaf1810b37222f30"
     },
     {
       "path": "src/fauna-composer-palette.ts",
-      "sha256": "40892f0de7c403cefb841007e205b31c09500b86087b3f8c7a939f857c64e305"
+      "sha256": "fdd6a3d2300dd71687b620b10ef543089a877ea5e4fea0f812258430b9e06019"
     },
     {
       "path": "src/fauna-composer-phenotype.ts",
-      "sha256": "5dc340e697890c23f34f6e6ec96a8043a8e39c98a7eec8e5e8de00f2d5a1a78f"
+      "sha256": "89b9eb8589591645150e003627228f0c1ed7a326020075778169d1c0f8f8d24d"
     },
     {
       "path": "src/fauna-composer-preview-lod.ts",
-      "sha256": "f02449173b4e1e03fb1e8ea75652a5f028126db0785465c8d1ac815d54e58080"
+      "sha256": "f3524b983489395082e5019c2a4493a3949807ab4d4e83241c249dc394016a19"
     },
     {
       "path": "src/fauna-composer-recipe.ts",
@@ -131,35 +131,35 @@
     },
     {
       "path": "src/fauna-composer-render-source.ts",
-      "sha256": "65d05acd922da6f728ee668b1bbb601b4d6af20270982724caf5fd0fda38431e"
+      "sha256": "6b5ac0a7dd97a4af8a6f2a950177c885f08816d974a9e953be25e1461eb847d1"
     },
     {
       "path": "src/fauna-composer-renderer.ts",
-      "sha256": "d3325e0c3a71c015c712115910a5794689f5b1994374b00ba32556f15ac99acc"
+      "sha256": "5cbcb4c67524a98cbc6a56b8055a691fbdae9dd38a7dd39fb04086348de15064"
     },
     {
       "path": "src/fauna-composer-rig.ts",
-      "sha256": "b5179ca10f08803c53a6c67eddfa3a5a918f9a7aac694040a60aa591fdb26a80"
+      "sha256": "eaef6417a84dabb1dd490d69744ece618bf1d3c025a81ea4d29a109648be5b22"
     },
     {
       "path": "src/fauna-composer-shadows.ts",
-      "sha256": "4c0140c88afbbfb123b7993f660c8c5ab53034d25958fcda7973df07ffd5ec47"
+      "sha256": "867c1e6f68b4f6df642c1c74341f28eae6601f1c80a2cdf4e3b0a2473b129281"
     },
     {
       "path": "src/fauna-composer-source.ts",
-      "sha256": "f3a79a345ead12616f75d8e6642fe397cf7fb98885998b9aa988727ad4f15b90"
+      "sha256": "7b25e98c7aed9359d520e500c77dd4a8fd9ef072688671d8c13daa24845c1400"
     },
     {
       "path": "src/fauna-composer-species.ts",
-      "sha256": "d756ddb1409edae98a28fc1072e55002c6504871cd5c9166dad43b3ff2af3ad0"
+      "sha256": "686039263f6e611c3fe81d14931afc2eb3ed7bb110d99de65b943a5d8e22e49d"
     },
     {
       "path": "src/fauna-composer-storage.ts",
-      "sha256": "8b5ca4111bfecf9149cb59f84ca05d13a8b569dc93161fb09cc12b19f551726b"
+      "sha256": "b071812868b631c1ba18df85ce2096775226b8ff48e411c681942a039a1e6111"
     },
     {
       "path": "src/fauna-composer.ts",
-      "sha256": "af066c361a3cb3bab67971e1a075590296762305b4d36ba29d3ded9d5837d78b"
+      "sha256": "227aa292a5ea75c7866d7f1176a6f700337c9bf4f54350fae51d01889688cae7"
     },
     {
       "path": "src/fauna-planet-composer-policy.ts",
@@ -171,15 +171,15 @@
     },
     {
       "path": "src/planet-composer-measure.ts",
-      "sha256": "e1734aefdff8ba74e5ece24f609003be82d93ab969aae23ab6af26166dde58cb"
+      "sha256": "81aa83d4b4b58a605bd5025f4844a51b865adacbf20ab3e05f15195766065f69"
     },
     {
       "path": "src/planet-composer-pose.ts",
-      "sha256": "bc053e802a2f9861e0bfa5d96c1622cfd4cb0cf5a5578e35136032a1c2a17049"
+      "sha256": "5c725cacad17d406fd7335e0f6964f516d15bed4508020f590947e9b364a1f25"
     },
     {
       "path": "src/planet-composer.ts",
-      "sha256": "b46d286191f90fa4fe07222ea3d367878a53ca2433c6053153e0b79253718735"
+      "sha256": "73a081f62066b23191a7ad4f011b22f56daaaedfa23f2ccc0cf15578bbee78dd"
     },
     {
       "path": "src/planet-v1/caller-contract.ts",
@@ -226,6 +226,10 @@
       "sha256": "6c4ccdb4aa9038e8861e25340edcf4f662d43cdcc061284598c99eef24d9e653"
     },
     {
+      "path": "src/unique-json.ts",
+      "sha256": "1c66345793999aa2ce908ceb848651c2bed6783b5d29199a86d1b11fc81fd9fb"
+    },
+    {
       "path": "tsconfig.build.json",
       "sha256": "a042c5debc15d534bd67adc448596e168bdaa2c53b180d64c6d5040b0da2c21b"
     },
@@ -237,11 +241,11 @@
   "files": [
     {
       "path": "PROVENANCE.md",
-      "sha256": "eb6abb8a4ac48ec769251445fac0cee0e15acee4dcc7ee3a127fa525732dfe7a"
+      "sha256": "d2349d3ccb67962de48c0f95497e7f5902b6d9212aff031a74b72e0954a0d2e1"
     },
     {
       "path": "README.md",
-      "sha256": "7abb2cc0720e57e242a4c125143fd29387923e5df7be80181356b0f169bfd861"
+      "sha256": "4c1438a7073e0eb6acc176ffdf9ba912f3aa922fbfeb3aafb82a31013f2a5a8b"
     },
     {
       "path": "assets/briefs/creature-export-quest-3.json",
@@ -261,7 +265,7 @@
     },
     {
       "path": "dist/fauna-coat-fields.js",
-      "sha256": "ebe674f0973002e3de9e9bf9ebfa2d9e2a9fed93f62b2535847a94f23463bc89"
+      "sha256": "b5d37cb60a0f44a9103123a4d4c481bbcc50f9b910006132f1c4b37a5ea18882"
     },
     {
       "path": "dist/fauna-coat-juvenile.d.ts",
@@ -269,7 +273,7 @@
     },
     {
       "path": "dist/fauna-coat-juvenile.js",
-      "sha256": "4d2e7cd98c2fd4659827cbc8d49af6dafe053276ca1992641233efe85951f207"
+      "sha256": "931e82579a57a2c658f901522d82c4830a50c4cb330db48efdc641a625cfc619"
     },
     {
       "path": "dist/fauna-coat-vocab.d.ts",
@@ -277,7 +281,7 @@
     },
     {
       "path": "dist/fauna-coat-vocab.js",
-      "sha256": "45ba9f83bc385ccb3a55e7292eb7f6737a6b7717efb386c412a12b1701e02d8d"
+      "sha256": "9e0bc011189f1664417e304521ffc019c6ccd1a16c31de13c51771aaf1b7ef2e"
     },
     {
       "path": "dist/fauna-composer-animation.d.ts",
@@ -285,7 +289,7 @@
     },
     {
       "path": "dist/fauna-composer-animation.js",
-      "sha256": "f26ad5f7f090fb052c2248c4e8596a83d62e97d28bb86556efa2e9935fd74333"
+      "sha256": "de6817b94930d1d5188cdd021272f3e9ea38b25811e4ea58c92cb401583f0ab6"
     },
     {
       "path": "dist/fauna-composer-build-receipt.d.ts",
@@ -293,7 +297,7 @@
     },
     {
       "path": "dist/fauna-composer-build-receipt.js",
-      "sha256": "4c4a1e3c072c4e279579e856d92e3a4b5e3216b89603ef8b3bfd3e28f7296087"
+      "sha256": "2a10fc2b7d9a3cc53bd448b39d5701725955da0f3b974821fab7e133276f1d86"
     },
     {
       "path": "dist/fauna-composer-export.d.ts",
@@ -301,7 +305,7 @@
     },
     {
       "path": "dist/fauna-composer-export.js",
-      "sha256": "1cbc6ee06add53b29c9ce87529c9f5b051d8d588fe2a39ec24780bc023b8c99b"
+      "sha256": "38d4f003e7f7b2a359c8c36af2bf6b17b4cd828081b128403c631177816983c2"
     },
     {
       "path": "dist/fauna-composer-eye-catalogue.d.ts",
@@ -309,7 +313,7 @@
     },
     {
       "path": "dist/fauna-composer-eye-catalogue.js",
-      "sha256": "4b0fb3957180fdb37faa3ff8645b6b4325a58634a65d9edb600f2b015905ba3e"
+      "sha256": "5cc80f3476f7f2a7efb18dc77ddc90a3184ff19ed5318b604016ce92d9bff446"
     },
     {
       "path": "dist/fauna-composer-eye.d.ts",
@@ -317,7 +321,7 @@
     },
     {
       "path": "dist/fauna-composer-eye.js",
-      "sha256": "6449a5a00464a7669314221fbb5c055e630f2feb00c40562bd87041b6a135a9d"
+      "sha256": "9809494f93117487554fc0a5a33c7fb62d140c52c307f2a58ed84e8c20663524"
     },
     {
       "path": "dist/fauna-composer-face-geometry.d.ts",
@@ -325,7 +329,7 @@
     },
     {
       "path": "dist/fauna-composer-face-geometry.js",
-      "sha256": "bae15b1fa304eade38ee1dca0fde4cfe60570413bb04645df8070b1655e86d4d"
+      "sha256": "ae3c59397cdcbba54c6af62a5335036881fd70c28a5a6e15f4225015ce59738b"
     },
     {
       "path": "dist/fauna-composer-face.d.ts",
@@ -341,7 +345,7 @@
     },
     {
       "path": "dist/fauna-composer-gpu-buffers.js",
-      "sha256": "0c930c6a0aad849f64344c6523f6f0d11e4d17ec096a19b3ed8aa985d4fcbc03"
+      "sha256": "ef6baf5da7ab9974e52b3846bc369bcf7cf8bb1d0dce395159c9fb39f4906b50"
     },
     {
       "path": "dist/fauna-composer-individual.d.ts",
@@ -349,15 +353,15 @@
     },
     {
       "path": "dist/fauna-composer-individual.js",
-      "sha256": "18456fd165508064c140c26d260ff8df49e27d16fde177bc2a232887489c657e"
+      "sha256": "d99e0159f665e84b916a79150ecc463f8c6956b4d7d1488c3048f55f2f2e16dc"
     },
     {
       "path": "dist/fauna-composer-instance-batch.d.ts",
-      "sha256": "a5d18784cfca228705b09fb92d6be713a890570efdf966a347219f3397aeda30"
+      "sha256": "5c6e9863af9d5dcec1bd4a8fe5351691eb660d277b2383a60454499e60b487a2"
     },
     {
       "path": "dist/fauna-composer-instance-batch.js",
-      "sha256": "fbf6027cb127b9ce40c5c6e8cda20b318b526b1abc0352c4da89361092c93d84"
+      "sha256": "c86dea2229ec87d5cdc6a63e3acb0dfa4647dc82d392ddfc4680b5d2bbb56fe6"
     },
     {
       "path": "dist/fauna-composer-lod-volume.d.ts",
@@ -365,7 +369,7 @@
     },
     {
       "path": "dist/fauna-composer-lod-volume.js",
-      "sha256": "e056e0bc14ae615f0bc11d6f61416dd5123b8b3bf858eb4007b190433aaed45b"
+      "sha256": "0d4c2e1b15b68459658f5db611282cc665814d8f280cebcde2082ed674693f5f"
     },
     {
       "path": "dist/fauna-composer-lod.d.ts",
@@ -373,7 +377,7 @@
     },
     {
       "path": "dist/fauna-composer-lod.js",
-      "sha256": "477037f069f1f2848eb8778978d90b412d6ae304815ce3dd6d3d0b2558c2e077"
+      "sha256": "cf34944d5ec75bda6b41db9a21942f592ef6a0a435c422c76553da5dbdce8cde"
     },
     {
       "path": "dist/fauna-composer-merged-batch.d.ts",
@@ -381,7 +385,7 @@
     },
     {
       "path": "dist/fauna-composer-merged-batch.js",
-      "sha256": "f466950ed6b69631547155295b2b92ecab19c91d22287643c91dca9d4ff4bab3"
+      "sha256": "e319c8cd37cf271124601ae48606ce2e5cd522894aeb09ec421573fa0994c288"
     },
     {
       "path": "dist/fauna-composer-mesh.d.ts",
@@ -393,11 +397,11 @@
     },
     {
       "path": "dist/fauna-composer-palette-uploads.d.ts",
-      "sha256": "db5ae7162252828962d66f475115a5e1658e5df255f294c18d63c5e0c7f0cf8c"
+      "sha256": "25ac4cdf30bff6b343ac3315546cc43af01d7a968088243753003bb0687efe80"
     },
     {
       "path": "dist/fauna-composer-palette-uploads.js",
-      "sha256": "f710130b513d690b8747286053bc65e94fe5dbe439e6851911e75ac34a13b69d"
+      "sha256": "b3ea3ee58422bea603bf702b2ff177ffeeb826e5ed010b46e10b132e431f3da2"
     },
     {
       "path": "dist/fauna-composer-palette.d.ts",
@@ -405,7 +409,7 @@
     },
     {
       "path": "dist/fauna-composer-palette.js",
-      "sha256": "377d882cdbbc0b418d6f37c7529fa2e411bbaed8c0b060bfd56c48d06469f1c6"
+      "sha256": "a5ef5bb9da7ba88092ace0b1b57b762882ff6b23665dd8d80b56a61322de2201"
     },
     {
       "path": "dist/fauna-composer-phenotype.d.ts",
@@ -413,7 +417,7 @@
     },
     {
       "path": "dist/fauna-composer-phenotype.js",
-      "sha256": "50dd97647cc09e4caaf47b6936cf2b64df9df86324ce473f2f8ea27b39999823"
+      "sha256": "91b9152bc1ae7330238be1e160c4a2e57c3e63fece75c20387ed12eeff4b67ac"
     },
     {
       "path": "dist/fauna-composer-preview-lod.d.ts",
@@ -421,7 +425,7 @@
     },
     {
       "path": "dist/fauna-composer-preview-lod.js",
-      "sha256": "a64991f9cc4657f93c0aa084fd615ef829733cae0c7076a47ad25da4d98e0fce"
+      "sha256": "19ecf81d071414232e1245ab170f09431884ac6a454521f34d3870a483e4f2e5"
     },
     {
       "path": "dist/fauna-composer-recipe.d.ts",
@@ -437,15 +441,15 @@
     },
     {
       "path": "dist/fauna-composer-render-source.js",
-      "sha256": "f0beb2998b954a7b1954fa9e3e40bb1997704de28eabadf84ec6ecb82f5a6b42"
+      "sha256": "c50d13cbf29c93c816c6416993263bc52c011c428c72a703b08fe305f3ee180f"
     },
     {
       "path": "dist/fauna-composer-renderer.d.ts",
-      "sha256": "56f04cf864d5a1c7f46bd19cadc7ca72eab0a6287ffcba602fcbc9f3601a52ba"
+      "sha256": "e88af18935a2234012cf557409d2a535d8c425eb243110fe104b60f8e974677f"
     },
     {
       "path": "dist/fauna-composer-renderer.js",
-      "sha256": "0d6149c41cbe8d9f9dd683a6f4c917addebf78558b2c0434b8ee178a28d35c9b"
+      "sha256": "ced0f80ebff30d492b752cce356c0925b4f828fb57048d12b68dd66c6aaeb7cf"
     },
     {
       "path": "dist/fauna-composer-rig.d.ts",
@@ -453,7 +457,7 @@
     },
     {
       "path": "dist/fauna-composer-rig.js",
-      "sha256": "b3d400109a5599d078c096ea5d080a649f832fcaec1133131dfdf26f669cd682"
+      "sha256": "21442b5024236d519aeb75c59c11cc9364ca4fc97981bdf26545ce448465420b"
     },
     {
       "path": "dist/fauna-composer-shadows.d.ts",
@@ -461,7 +465,7 @@
     },
     {
       "path": "dist/fauna-composer-shadows.js",
-      "sha256": "b33fdb3255e2c9a11775cdecf274e9b80bef6b9b0e9efc3939e6ebf667b52e17"
+      "sha256": "fd00a489a17d8d28cde49f7ab906d60beeb49df8586baec05c6039180dd212a4"
     },
     {
       "path": "dist/fauna-composer-source.d.ts",
@@ -469,7 +473,7 @@
     },
     {
       "path": "dist/fauna-composer-source.js",
-      "sha256": "6700a28e42ec0c8f84abfdb980bfe5bfacbc04c98de93aff8a124b6eeb1c8e50"
+      "sha256": "c52a480b7eef1ab28a313d65cd776d8f86b7a59cd4cbd843b614527de3ccffa1"
     },
     {
       "path": "dist/fauna-composer-species.d.ts",
@@ -477,7 +481,7 @@
     },
     {
       "path": "dist/fauna-composer-species.js",
-      "sha256": "eb392d1c69f01e70b18f7c2c8f7cc32915827f7af54f6667a80864b7b79768b5"
+      "sha256": "ffc1f9269f0d6899ae9ab01c27b528d7b852cd5d40c807cc13be19aaaaf4da80"
     },
     {
       "path": "dist/fauna-composer-storage.d.ts",
@@ -485,7 +489,7 @@
     },
     {
       "path": "dist/fauna-composer-storage.js",
-      "sha256": "069801e0e19b43af51a8b1f7815c011258f20ef3393715953ad63f4448ca28e7"
+      "sha256": "c73ff9154e64c0797c984fead714e182db56d996f09ce1cb1b79518630364c0d"
     },
     {
       "path": "dist/fauna-composer.d.ts",
@@ -493,7 +497,7 @@
     },
     {
       "path": "dist/fauna-composer.js",
-      "sha256": "5bf83116a94db4d2cfd15b625003af7095217e7cb938618ae2545e66f9921e27"
+      "sha256": "69391918a917defdb2a6661cd6c6888ef8af850b229410f0ab17aea30aab874f"
     },
     {
       "path": "dist/fauna-planet-composer-policy.d.ts",
@@ -513,11 +517,11 @@
     },
     {
       "path": "dist/planet-composer-measure.d.ts",
-      "sha256": "fb5e9cda4a08e34bd1a35dbb980ea2d1bc4ae0eb3b2174e0f37ac999355c10e0"
+      "sha256": "5e859adf6806feb242f1a68038b91e701899dcb494722ed0208db1c62d2e8285"
     },
     {
       "path": "dist/planet-composer-measure.js",
-      "sha256": "f44d3d1a882e082348d639ae7a6bccf6ef3c5646c1f5c92fe720cdd6419545f0"
+      "sha256": "4a8fd65ce12cfbcb5bcb668e4f8a2c927ea42848ca9423b7766a2b5ad6248758"
     },
     {
       "path": "dist/planet-composer-pose.d.ts",
@@ -525,15 +529,15 @@
     },
     {
       "path": "dist/planet-composer-pose.js",
-      "sha256": "c09c9f5c3384fe977c6b96e121fbe6214a8fcf41c81060710d0e3169fb17401c"
+      "sha256": "60d6b52734518e51a8c99d98a0bdd50569f2e0c9fdbfae3559d203566aedbc6b"
     },
     {
       "path": "dist/planet-composer.d.ts",
-      "sha256": "3e36bddde318f0ba240ee0f407db807490f3e2fe705d29470e7e6f663db49f06"
+      "sha256": "2b0e6a8e9ffe3446f7300a9f9b4930f4bba84d376e4a5fa2f5fee4975e856863"
     },
     {
       "path": "dist/planet-composer.js",
-      "sha256": "3d26f14f4b4bdcaee5aacf20aa66706beaafb431e2d8187a7c2894859a372d4a"
+      "sha256": "c373efdd375f7d71bd806a0eac8813a4e5cd4c0ae7abe524fb068b003c181e60"
     },
     {
       "path": "dist/planet-v1/caller-contract.d.ts",
@@ -624,12 +628,20 @@
       "sha256": "6fdf5c25e272985f1bc56a5997ab4406d42a2b1bde964dd9a02050cddfcd46c7"
     },
     {
+      "path": "dist/unique-json.d.ts",
+      "sha256": "8065a8e99ca36334a0edcd84c958d33663b0c5c865385bfad272e2957a38d66c"
+    },
+    {
+      "path": "dist/unique-json.js",
+      "sha256": "aac782fd0269680107d1a0fbadcc72b2e1692653524d80e6b63d72fd910af153"
+    },
+    {
       "path": "package.json",
-      "sha256": "cff29594b68e5cdb327a5980496fe6ba0d92409cacbc0b53dd133f74478d7f6c"
+      "sha256": "69a41e4f5ab5d4a9fe14c82086426b632bf72f51575635c0a055509b70e015fe"
     },
     {
       "path": "scripts/export-creature.mjs",
-      "sha256": "731a86ff835515b89ad9cfc1772c2ab3374aa7b4cd2a52ec5bd45946a9751ff7"
+      "sha256": "3b0a7e2ffa1a0cf67439b9e76851908af059f376f8e34e316a976dac1a920b49"
     },
     {
       "path": "src/fauna-coat-crisp-glsl.ts",
@@ -637,39 +649,39 @@
     },
     {
       "path": "src/fauna-coat-fields.ts",
-      "sha256": "9bf567f0e013f9b3fe44c9ffbea2e9cbce1e7c776918f8be30cf5a2c4ddc4ea7"
+      "sha256": "f7331317f7328dca53378f6a801b985812b2c70de81dd91e0d398e0c7301b298"
     },
     {
       "path": "src/fauna-coat-juvenile.ts",
-      "sha256": "5a0c1363b7f5a8ee8f094057309291c38b6c4484066aa9a621b8d88331d2e3b1"
+      "sha256": "407c59b51e645ae1f201da9653b03b01905cc2d18e7ec4a45c9a65276efb0b0f"
     },
     {
       "path": "src/fauna-coat-vocab.ts",
-      "sha256": "4ffc73800d048c7f46a2c5452a18d5179cf9a17b5cbbc1bb3497989bf0f4cab7"
+      "sha256": "e38ca46218d342532ad74977a277d5eed1ff573e811c97e4c1c58141ed1b634d"
     },
     {
       "path": "src/fauna-composer-animation.ts",
-      "sha256": "ec40c2e7084f54475d65fe2af77218567f44821b1e22d82dae63c082f9c5b83b"
+      "sha256": "463bdb4dd572ab2d3ad70837f83a764d0b72c7eff1720455c614e5a97e731ef2"
     },
     {
       "path": "src/fauna-composer-build-receipt.ts",
-      "sha256": "e3278b6f0f0c652091e6efb317835a0873c9ba06b35dac2ff11a47faf46d66ae"
+      "sha256": "6b66e2b79e8cf28f0a9c2dbd0f5ba6d5c8f5e9992cfb80081ce6c85e52963082"
     },
     {
       "path": "src/fauna-composer-export.ts",
-      "sha256": "ccdacc057b725aa7a7d7c52357201728c29211650ce9128245f886afc1646152"
+      "sha256": "3323ac9d1c0c60e38d7f75e794101a036c13fdfc2d981aa3769b6dabf263c067"
     },
     {
       "path": "src/fauna-composer-eye-catalogue.ts",
-      "sha256": "8cfcb95cedced7e71a718a6f1c9c7f57899ed6decebdb9837faed187049aca2b"
+      "sha256": "cd8887380edad5fb423b8b3659e4cd5661bef32403cec5145a5f09a82a5d29d7"
     },
     {
       "path": "src/fauna-composer-eye.ts",
-      "sha256": "a408ca881912671fe5cae3407407753d6d62994deba28af9daa9df3602ef5162"
+      "sha256": "4832890b5aa0c2348c68760da534933401698070e647c87257277b405c78780a"
     },
     {
       "path": "src/fauna-composer-face-geometry.ts",
-      "sha256": "1eeac2392172a491ab183e051efdffd49a265570cc94420110c3da2e9800c54b"
+      "sha256": "1dbe3fd990559b435f0bd06b3346a6be7f39d31fa5bda3e48f754377d495434d"
     },
     {
       "path": "src/fauna-composer-face.ts",
@@ -677,27 +689,27 @@
     },
     {
       "path": "src/fauna-composer-gpu-buffers.ts",
-      "sha256": "65a54dc2a0f84dbb72577ff5f49ea30f3ea9fc3d910a385f8af84b1ae3b3dd03"
+      "sha256": "eaea19a7bdbb6137aca449730f3f876eb05e4b65620e7156baa6e6ef58cd1da6"
     },
     {
       "path": "src/fauna-composer-individual.ts",
-      "sha256": "369ba5f405b65ecd7ba3d7dd761fe07425205a7ce977783d20a774da33d62dea"
+      "sha256": "1db557cd0df3731a0bfcf61ede0c9f91fa57e92e7134a343e0ec620981dbf290"
     },
     {
       "path": "src/fauna-composer-instance-batch.ts",
-      "sha256": "3eb5a5a56c31890493f835742d700c691427e70fb6d4b9b378802b45ee4b7ee3"
+      "sha256": "32b306b11f51723056509d8d5e4d9c3a3166981eaea1fdb60f4bf2a4887f22e9"
     },
     {
       "path": "src/fauna-composer-lod-volume.ts",
-      "sha256": "03dc7a9f6d8a01b5e8168693a852a93a357cfb241358504d4f8a07d3467b8163"
+      "sha256": "1f32e57a50e0dd0ebf6af84fd83d05ddfc98ed355331241146fe80387e9ed482"
     },
     {
       "path": "src/fauna-composer-lod.ts",
-      "sha256": "ea02ef349ef403081e3f64de77a72296d882fb1bd4a58e9de3fdedf5e6037cd8"
+      "sha256": "339afd62caf62cabc554738c084394cb6ad15b933e6117410843ebdc5af917a5"
     },
     {
       "path": "src/fauna-composer-merged-batch.ts",
-      "sha256": "8e525905ccaf9f0399b5ca94261bd4f4be5404d555c9a982a93fec8fa17a4b01"
+      "sha256": "94ed181624566ffcdbfcc83b681ee88c3b28c31d6433bd9be35ccc0b361bd871"
     },
     {
       "path": "src/fauna-composer-mesh.ts",
@@ -705,19 +717,19 @@
     },
     {
       "path": "src/fauna-composer-palette-uploads.ts",
-      "sha256": "644e41437c4619487a5afc6ae662550af6fdd9e26a358d87bf378bf25fb7c8ea"
+      "sha256": "6a199e7abfbdf49996527b5e4ad7bbeda0ed664c93bea31fbaf1810b37222f30"
     },
     {
       "path": "src/fauna-composer-palette.ts",
-      "sha256": "40892f0de7c403cefb841007e205b31c09500b86087b3f8c7a939f857c64e305"
+      "sha256": "fdd6a3d2300dd71687b620b10ef543089a877ea5e4fea0f812258430b9e06019"
     },
     {
       "path": "src/fauna-composer-phenotype.ts",
-      "sha256": "5dc340e697890c23f34f6e6ec96a8043a8e39c98a7eec8e5e8de00f2d5a1a78f"
+      "sha256": "89b9eb8589591645150e003627228f0c1ed7a326020075778169d1c0f8f8d24d"
     },
     {
       "path": "src/fauna-composer-preview-lod.ts",
-      "sha256": "f02449173b4e1e03fb1e8ea75652a5f028126db0785465c8d1ac815d54e58080"
+      "sha256": "f3524b983489395082e5019c2a4493a3949807ab4d4e83241c249dc394016a19"
     },
     {
       "path": "src/fauna-composer-recipe.ts",
@@ -725,35 +737,35 @@
     },
     {
       "path": "src/fauna-composer-render-source.ts",
-      "sha256": "65d05acd922da6f728ee668b1bbb601b4d6af20270982724caf5fd0fda38431e"
+      "sha256": "6b5ac0a7dd97a4af8a6f2a950177c885f08816d974a9e953be25e1461eb847d1"
     },
     {
       "path": "src/fauna-composer-renderer.ts",
-      "sha256": "d3325e0c3a71c015c712115910a5794689f5b1994374b00ba32556f15ac99acc"
+      "sha256": "5cbcb4c67524a98cbc6a56b8055a691fbdae9dd38a7dd39fb04086348de15064"
     },
     {
       "path": "src/fauna-composer-rig.ts",
-      "sha256": "b5179ca10f08803c53a6c67eddfa3a5a918f9a7aac694040a60aa591fdb26a80"
+      "sha256": "eaef6417a84dabb1dd490d69744ece618bf1d3c025a81ea4d29a109648be5b22"
     },
     {
       "path": "src/fauna-composer-shadows.ts",
-      "sha256": "4c0140c88afbbfb123b7993f660c8c5ab53034d25958fcda7973df07ffd5ec47"
+      "sha256": "867c1e6f68b4f6df642c1c74341f28eae6601f1c80a2cdf4e3b0a2473b129281"
     },
     {
       "path": "src/fauna-composer-source.ts",
-      "sha256": "f3a79a345ead12616f75d8e6642fe397cf7fb98885998b9aa988727ad4f15b90"
+      "sha256": "7b25e98c7aed9359d520e500c77dd4a8fd9ef072688671d8c13daa24845c1400"
     },
     {
       "path": "src/fauna-composer-species.ts",
-      "sha256": "d756ddb1409edae98a28fc1072e55002c6504871cd5c9166dad43b3ff2af3ad0"
+      "sha256": "686039263f6e611c3fe81d14931afc2eb3ed7bb110d99de65b943a5d8e22e49d"
     },
     {
       "path": "src/fauna-composer-storage.ts",
-      "sha256": "8b5ca4111bfecf9149cb59f84ca05d13a8b569dc93161fb09cc12b19f551726b"
+      "sha256": "b071812868b631c1ba18df85ce2096775226b8ff48e411c681942a039a1e6111"
     },
     {
       "path": "src/fauna-composer.ts",
-      "sha256": "af066c361a3cb3bab67971e1a075590296762305b4d36ba29d3ded9d5837d78b"
+      "sha256": "227aa292a5ea75c7866d7f1176a6f700337c9bf4f54350fae51d01889688cae7"
     },
     {
       "path": "src/fauna-planet-composer-policy.ts",
@@ -765,15 +777,15 @@
     },
     {
       "path": "src/planet-composer-measure.ts",
-      "sha256": "e1734aefdff8ba74e5ece24f609003be82d93ab969aae23ab6af26166dde58cb"
+      "sha256": "81aa83d4b4b58a605bd5025f4844a51b865adacbf20ab3e05f15195766065f69"
     },
     {
       "path": "src/planet-composer-pose.ts",
-      "sha256": "bc053e802a2f9861e0bfa5d96c1622cfd4cb0cf5a5578e35136032a1c2a17049"
+      "sha256": "5c725cacad17d406fd7335e0f6964f516d15bed4508020f590947e9b364a1f25"
     },
     {
       "path": "src/planet-composer.ts",
-      "sha256": "b46d286191f90fa4fe07222ea3d367878a53ca2433c6053153e0b79253718735"
+      "sha256": "73a081f62066b23191a7ad4f011b22f56daaaedfa23f2ccc0cf15578bbee78dd"
     },
     {
       "path": "src/planet-v1/caller-contract.ts",
@@ -818,6 +830,10 @@
     {
       "path": "src/planet-v1/inspector.ts",
       "sha256": "6c4ccdb4aa9038e8861e25340edcf4f662d43cdcc061284598c99eef24d9e653"
+    },
+    {
+      "path": "src/unique-json.ts",
+      "sha256": "1c66345793999aa2ce908ceb848651c2bed6783b5d29199a86d1b11fc81fd9fb"
     }
   ]
 }

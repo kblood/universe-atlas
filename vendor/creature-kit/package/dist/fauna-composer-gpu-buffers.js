@@ -105,17 +105,42 @@ export class FaunaComposerGpuBuffers {
     copyVertices(source, from, to, count) {
         if (source.gl !== this.gl || source.packed !== this.packed)
             throw new Error('Composer GPU arena copy context/storage mismatch');
-        const gl = this.gl;
-        for (const [name, a] of this.attributes) {
-            if (name === 'composerActor')
-                continue;
-            const stride = a.width * a.ArrayType.BYTES_PER_ELEMENT;
-            gl.bindBuffer(gl.COPY_READ_BUFFER, source.attributes.get(name).buffer);
-            gl.bindBuffer(gl.COPY_WRITE_BUFFER, a.buffer);
-            gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, from * stride, to * stride, count * stride);
+        const gl = this.gl, read = gl.getParameter(gl.COPY_READ_BUFFER_BINDING), write = gl.getParameter(gl.COPY_WRITE_BUFFER_BINDING);
+        let failed = false, firstError;
+        try {
+            for (const [name, a] of this.attributes) {
+                if (name === 'composerActor')
+                    continue;
+                const stride = a.width * a.ArrayType.BYTES_PER_ELEMENT;
+                gl.bindBuffer(gl.COPY_READ_BUFFER, source.attributes.get(name).buffer);
+                gl.bindBuffer(gl.COPY_WRITE_BUFFER, a.buffer);
+                gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, from * stride, to * stride, count * stride);
+            }
         }
-        gl.bindBuffer(gl.COPY_READ_BUFFER, null);
-        gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+        catch (error) {
+            failed = true;
+            firstError = error;
+        }
+        try {
+            gl.bindBuffer(gl.COPY_READ_BUFFER, read);
+        }
+        catch (error) {
+            if (!failed) {
+                failed = true;
+                firstError = error;
+            }
+        }
+        try {
+            gl.bindBuffer(gl.COPY_WRITE_BUFFER, write);
+        }
+        catch (error) {
+            if (!failed) {
+                failed = true;
+                firstError = error;
+            }
+        }
+        if (failed)
+            throw firstError;
     }
     /** Overlapping VBO copies are illegal in WebGL2. Two bounded copies through
      * independent scratch implement memmove, including palette-row ownership. */
@@ -173,20 +198,41 @@ export class FaunaComposerGpuBuffers {
     }
     /** Explicit inspection only. No draw/admission/pose path performs readback. */
     read(name, vertex, count) {
-        const gl = this.gl, a = this.attributes.get(name), out = new a.ArrayType(count * a.width);
-        gl.bindBuffer(gl.COPY_READ_BUFFER, a.buffer);
-        gl.getBufferSubData(gl.COPY_READ_BUFFER, vertex * a.width * a.ArrayType.BYTES_PER_ELEMENT, out);
-        gl.bindBuffer(gl.COPY_READ_BUFFER, null);
-        return out;
+        const gl = this.gl;
+        if (gl.isContextLost())
+            throw new Error('Composer GPU readback unavailable after context loss');
+        const a = this.attributes.get(name), out = new a.ArrayType(count * a.width);
+        const previous = gl.getParameter(gl.COPY_READ_BUFFER_BINDING);
+        try {
+            gl.bindBuffer(gl.COPY_READ_BUFFER, a.buffer);
+            gl.getBufferSubData(gl.COPY_READ_BUFFER, vertex * a.width * a.ArrayType.BYTES_PER_ELEMENT, out);
+            if (gl.isContextLost())
+                throw new Error('Composer GPU readback unavailable after context loss');
+            return out;
+        }
+        finally {
+            gl.bindBuffer(gl.COPY_READ_BUFFER, previous);
+        }
     }
     readIndices(index, count) {
-        const gl = this.gl, out = new Uint32Array(count);
-        gl.bindBuffer(gl.COPY_READ_BUFFER, this.indexBuffer);
-        gl.getBufferSubData(gl.COPY_READ_BUFFER, index * 4, out);
-        gl.bindBuffer(gl.COPY_READ_BUFFER, null);
-        return out;
+        const gl = this.gl;
+        if (gl.isContextLost())
+            throw new Error('Composer GPU readback unavailable after context loss');
+        const out = new Uint32Array(count), previous = gl.getParameter(gl.COPY_READ_BUFFER_BINDING);
+        try {
+            gl.bindBuffer(gl.COPY_READ_BUFFER, this.indexBuffer);
+            gl.getBufferSubData(gl.COPY_READ_BUFFER, index * 4, out);
+            if (gl.isContextLost())
+                throw new Error('Composer GPU readback unavailable after context loss');
+            return out;
+        }
+        finally {
+            gl.bindBuffer(gl.COPY_READ_BUFFER, previous);
+        }
     }
     restore() {
+        if (this.disposed)
+            throw new Error('Composer GPU buffers are disposed');
         // Lost-context WebGL objects are already destroyed. Passing those old
         // generation handles to deleteBuffer in a restored context is invalid.
         const pending = [];

@@ -1,5 +1,6 @@
 import { composerTypedBytes, validateComposerRenderSkin, validateComposerRenderLod } from "./fauna-composer-render-source.js";
 const verified = new WeakSet();
+const verificationAttempts = new WeakMap();
 /** Stable JSON identity independent of insertion order. Definitions are plain
  * replay data; non-finite numbers and cycles are rejected, never normalized. */
 export function canonicalComposerJson(value) {
@@ -27,11 +28,11 @@ export function canonicalComposerJson(value) {
     return JSON.stringify(sort(value));
 }
 export function freezeComposerDefinition(value) {
-    if (!value || typeof value !== 'object')
-        return;
-    for (const v of Object.values(value))
-        freezeComposerDefinition(v);
-    Object.freeze(value);
+    const seen = new WeakSet();
+    const visit = (current) => { if (!current || typeof current !== 'object' || seen.has(current))
+        return; seen.add(current); for (const child of Object.values(current))
+        visit(child); Object.freeze(current); };
+    visit(value);
 }
 const hex = (array) => [...new Uint8Array(array)].map(x => x.toString(16).padStart(2, '0')).join('');
 async function sha(bytes) { return hex(await crypto.subtle.digest('SHA-256', bytes)); }
@@ -57,7 +58,7 @@ export async function composerContentDigest(value) {
             result = out;
         }
         else {
-            const out = {};
+            const out = Object.create(null);
             for (const key of Object.keys(v).sort())
                 out[key] = await describe(v[key]);
             result = out;
@@ -84,6 +85,9 @@ export async function createComposerBuildReceipt(job, result) {
 /** Main-side integrity check. A matching string/tag alone never authorizes
  * adoption: both the real definition and all returned data are rehashed. */
 export async function verifyComposerBuildReceipt(job, result) {
+    const attempt = {};
+    verificationAttempts.set(result, attempt);
+    verified.delete(result);
     const r = result.receipt;
     if (!r || r.schema !== 'composer-source-verification-1' || r.key !== job.key || result.key !== job.key ||
         r.skinVersion !== result.source.skin.version || r.graphVersion !== result.source.graph.version ||
@@ -92,6 +96,7 @@ export async function verifyComposerBuildReceipt(job, result) {
         throw new Error('Composer verification receipt metadata mismatch');
     if (await composerContentDigest(job.definition) !== r.definitionDigest || await composerContentDigest(payload(result)) !== r.payloadDigest || await composerContentDigest(result.source.graph) !== r.graphDigest || await composerContentDigest(result.source.skin) !== r.skinDigest)
         throw new Error('Composer verification receipt digest mismatch');
-    verified.add(result);
+    if (verificationAttempts.get(result) === attempt)
+        verified.add(result);
 }
 export function isVerifiedComposerBuild(result) { return verified.has(result); }

@@ -31,6 +31,7 @@ export interface ComposerBuildPhenotype {
 
 /** Fail closed on malformed resolved data; never repair or silently clamp it. */
 export function cloneComposerBuildPhenotype(input: ComposerBuildPhenotype): ComposerBuildPhenotype {
+  input = structuredClone(input);
   if (!input || input.version !== COMPOSER_BUILD_PHENOTYPE_VERSION || input.units !== 'm') throw new Error('Unsupported Composer build phenotype');
   const finite = (v: number, lo: number, hi: number, label: string) => {if (!Number.isFinite(v) || v < lo || v > hi) throw new Error(`Invalid Composer phenotype ${label}`);};
   const d = input.dimensions;
@@ -49,7 +50,7 @@ export function cloneComposerBuildPhenotype(input: ComposerBuildPhenotype): Comp
   if (!Number.isInteger(c.seed) || c.seed < 0 || c.seed > 0xffffffff || !Number.isInteger(c.marks)) throw new Error('Invalid Composer resolved coat seed/marks');
   for (const [key, range] of Object.entries(COAT_GENOME_RANGES)) finite(c[key as keyof typeof COAT_GENOME_RANGES], range[0], range[1], `coat.${key}`);
   for (const role of COAT_ROLES) {const rgb = c.colours?.[role]; if (!Array.isArray(rgb) || rgb.length !== 3) throw new Error(`Invalid Composer coat role ${role}`); for (const x of rgb) finite(x, 0, 1, `coat.${role}`);}
-  return structuredClone(input);
+  return input;
 }
 
 /** Resolved dimensions already include sex, age and individual variation. */

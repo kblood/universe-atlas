@@ -60,7 +60,9 @@ export class FaunaComposerInstanceBatch {
   private shadowAllowed:boolean|undefined;private shadowActors=0;
   readonly skin: FaunaComposerRenderSkin;
   readonly capacity: number;
-  constructor(skin: FaunaComposerRenderSkin, private readonly palette: {value: THREE.DataTexture}, capacity: number, roughness = .82) {
+  private readonly palette: {value: THREE.DataTexture};
+  constructor(skin: FaunaComposerRenderSkin, palette: {value: THREE.DataTexture}, capacity: number, roughness = .82) {
+    this.palette = palette;
     if(!Number.isSafeInteger(capacity)||capacity<0)throw new Error('Invalid Composer instance capacity');
     this.skin = skin; this.capacity = capacity;
     const geometry = faunaComposerGeometry(skin);

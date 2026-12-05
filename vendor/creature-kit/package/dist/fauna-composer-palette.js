@@ -16,6 +16,8 @@ export class FaunaComposerPaletteWriter {
         this.inverses = graph.bones.map(b => new THREE.Matrix4().compose(new THREE.Vector3().fromArray(b.restPosition), new THREE.Quaternion().fromArray(b.restQuaternion), this.scale).invert());
     }
     write(pose, out, offset = 0, activeBones, fast = false) {
+        if (!Number.isSafeInteger(offset) || offset < 0)
+            throw new Error('Invalid Composer palette offset');
         const n = this.boneCount;
         if (pose.positions.length !== n * 3 || pose.quaternions.length !== n * 4 || pose.radialScale.length !== n ||
             pose.chordScale.length !== n || out.length < offset + n * 16)
@@ -31,13 +33,14 @@ export class FaunaComposerPaletteWriter {
             this.position.fromArray(pose.positions, i * 3);
             this.quaternion.fromArray(pose.quaternions, i * 4);
             const radial = pose.radialScale[i], chord = pose.chordScale[i];
+            const longitudinal = radial * chord;
             const finite = this.reuse ?
                 Number.isFinite(this.position.x) && Number.isFinite(this.position.y) && Number.isFinite(this.position.z) &&
                     Number.isFinite(this.quaternion.x) && Number.isFinite(this.quaternion.y) && Number.isFinite(this.quaternion.z) && Number.isFinite(this.quaternion.w) && Number.isFinite(radial) && Number.isFinite(chord) :
                 [this.position.x, this.position.y, this.position.z, this.quaternion.x, this.quaternion.y, this.quaternion.z, this.quaternion.w, radial, chord].every(Number.isFinite);
-            if (!finite || radial <= 0 || chord <= 0)
+            if (!finite || radial <= 0 || chord <= 0 || !Number.isFinite(longitudinal) || longitudinal <= 0)
                 throw new Error('Invalid Composer bone pose');
-            this.scale.set(1, radial, radial * chord);
+            this.scale.set(1, radial, longitudinal);
             this.matrix.compose(this.position, this.quaternion, this.scale).multiply(this.inverses[i]);
             this.matrix.toArray(out, offset + i * 16);
         }

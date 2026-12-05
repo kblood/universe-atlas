@@ -78,7 +78,7 @@ export function raycastLine(tris, origin, dir) {
         const o = i * 9, ax = tris[o], ay = tris[o + 1], az = tris[o + 2];
         const e1x = tris[o + 3] - ax, e1y = tris[o + 4] - ay, e1z = tris[o + 5] - az, e2x = tris[o + 6] - ax, e2y = tris[o + 7] - ay, e2z = tris[o + 8] - az;
         const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
-        if (Math.abs(det) < 1e-18)
+        if (!Number.isFinite(det) || Math.abs(det) < 1e-18)
             continue;
         const inv = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) * inv;
         if (u < -1e-9 || u > 1 + 1e-9)

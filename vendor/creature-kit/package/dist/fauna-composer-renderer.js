@@ -56,6 +56,7 @@ export class FaunaComposerRenderer {
     epoch = 0;
     context = '';
     disposed = false;
+    suspended = false;
     coldJobs = 0;
     maxSources;
     maxBytes;
@@ -63,8 +64,9 @@ export class FaunaComposerRenderer {
     now;
     stats = { builds: 0, failures: 0, evictions: 0, stale: 0, budgetDrops: 0, pending: 0, poseFailures: 0,
         buildMs: 0, adoptionMs: 0, adoptionOverruns: 0, preparationMs: 0, geometryCopyMs: 0, copySliceMaxMs: 0, verificationOnMain: 0, completedOutOfView: 0,
-        stagedEvictions: 0, blockedAdmissions: 0, upgradesPending: 0, active: 0, draws: 0, triangles: 0, poseBuilds: 0, temporalSamples: 0, temporalFrames: 0, temporalBudgetFallbacks: 0, boneMatricesWritten: 0, boneMatricesAvailable: 0, fastBoneMatrices: 0, uploadBytes: 0 };
+        stagedEvictions: 0, blockedAdmissions: 0, upgradesPending: 0, active: 0, draws: 0, triangles: 0, poseBuilds: 0, temporalSamples: 0, temporalFrames: 0, temporalBudgetFallbacks: 0, boneMatricesWritten: 0, boneMatricesAvailable: 0, fastBoneMatrices: 0, uploadBytes: 0, readyCallbackFailures: 0 };
     lastError = null;
+    lastReadyCallbackError = null;
     contextLost = false;
     onContextLost = (event) => { event.preventDefault(); this.contextLost = true; this.group.visible = false; this.setContext(this.context, true); for (const batch of this.merged.values())
         batch.loseContext(); };
@@ -78,7 +80,7 @@ export class FaunaComposerRenderer {
         this.paletteUniform.value.needsUpdate = true;
         this.contextLost = false;
         this.group.visible = true;
-        this.options.onReady?.();
+        this.notifyReady();
     };
     constructor(options) {
         this.options = options;
@@ -95,8 +97,9 @@ export class FaunaComposerRenderer {
             throw new Error('Invalid Composer middle source limit');
         if (![this.capacity, this.maxBones, this.maxSources, this.maxBytes, this.maxResultBytes, this.workerReserveBytes].every(positive) ||
             this.capacity > 512 || this.maxBones > COMPOSER_BUDGET.maxBones || this.maxSources > 512 ||
+            !Number.isFinite(options.nearM ?? 35) || !Number.isFinite(options.middleM ?? 140) || !Number.isFinite(options.maxDistanceM ?? 600) ||
             (options.nearM ?? 35) <= 0 || (options.middleM ?? 140) <= (options.nearM ?? 35) ||
-            (options.maxDistanceM ?? 600) < (options.middleM ?? 140) || (options.adoptionBudgetMs ?? 3) <= 0)
+            (options.maxDistanceM ?? 600) < (options.middleM ?? 140) || !Number.isFinite(options.adoptionBudgetMs ?? 3) || (options.adoptionBudgetMs ?? 3) <= 0)
             throw new Error('Invalid Composer renderer budgets');
         this.actorRows = new Uint8Array(this.capacity);
         this.paletteUploads = new ComposerPaletteUploads(this.capacity, options.partialPaletteUploads ?? false);
@@ -195,6 +198,16 @@ export class FaunaComposerRenderer {
         this.stats.triangles = 0;
         this.resizePalette(Math.min(16, this.maxBones));
     }
+    /** Pause background worker admission while preserving completed resident sources. */
+    setSuspended(suspended) {
+        if (this.disposed || this.suspended === suspended)
+            return;
+        this.suspended = suspended;
+        if (suspended) {
+            this.running?.abort.abort();
+            this.running = null;
+        }
+    }
     shadowStrength(c, graph) {
         if (!this.options.distanceShadows || !graph)
             return 1;
@@ -203,7 +216,7 @@ export class FaunaComposerRenderer {
     }
     update(candidates, origin) {
         this.drawn.clear();
-        if (this.disposed || this.contextLost)
+        if (this.disposed || this.contextLost || this.suspended)
             return this.drawn;
         if (origin)
             this.group.position.copy(origin);
@@ -588,6 +601,7 @@ export class FaunaComposerRenderer {
         if (!this.room(bytes, protectedKeys, false))
             return null;
         existing?.dispose();
+        delete entry.batches[tier];
         const batch = new FaunaComposerInstanceBatch(skin, this.paletteUniform, instances, sourceRoughness(entry.graph));
         try {
             this.options.onMeshAdopted?.(batch.mesh);
@@ -752,7 +766,7 @@ export class FaunaComposerRenderer {
             this.stats.adoptionOverruns++;
     }
     startNext() {
-        if (this.running || this.disposed)
+        if (this.running || this.disposed || this.suspended)
             return;
         // Bounded near refinement prevents a large cold census from leaving the
         // closest animals coarse for minutes. Only already retained originals qualify;
@@ -813,7 +827,7 @@ export class FaunaComposerRenderer {
                         if (this.running === run)
                             this.running = null;
                         if (!this.disposed)
-                            this.options.onReady?.();
+                            this.notifyReady();
                     });
                 }
                 catch (error) {
@@ -830,6 +844,7 @@ export class FaunaComposerRenderer {
                 entry.batches.near?.dispose();
                 delete entry.batches.near;
                 delete entry.levels.near;
+                delete entry.activeBones.near;
                 entry.source = null;
                 this.recount(entry, key);
             }
@@ -848,6 +863,7 @@ export class FaunaComposerRenderer {
             entry.batches.middle?.dispose();
             delete entry.batches.middle;
             delete entry.levels.middle;
+            delete entry.activeBones.middle;
             this.recount(entry, key);
         }
     }
@@ -857,6 +873,16 @@ export class FaunaComposerRenderer {
             this.failed.delete(this.failed.keys().next().value);
         this.stats.failures++;
         this.lastError = error instanceof Error ? error.message : String(error);
+    }
+    /** Ready notifications are observers; their exceptions must not reject a completed build chain. */
+    notifyReady() {
+        try {
+            this.options.onReady?.();
+        }
+        catch (error) {
+            this.stats.readyCallbackFailures++;
+            this.lastReadyCallbackError = error instanceof Error ? error.message : String(error);
+        }
     }
     evict(key) {
         const entry = this.entries.get(key);
@@ -889,8 +915,10 @@ export class FaunaComposerRenderer {
                     this.levelOwners.set(ownerKey, replacement[0]);
                 }
                 else {
-                    if (entry)
+                    if (entry) {
                         delete entry.levels[kind];
+                        delete entry.activeBones[kind];
+                    }
                     this.levelOwners.delete(ownerKey);
                 }
                 if (entry)
@@ -915,7 +943,7 @@ export class FaunaComposerRenderer {
     }
     poseOf(id) { return this.actors.get(id)?.pose ?? null; }
     diagnostics() {
-        return { version: FAUNA_COMPOSER_RENDER_VERSION, ...this.stats, contextLost: this.contextLost, capacity: this.capacity, sources: this.entries.size,
+        return { version: FAUNA_COMPOSER_RENDER_VERSION, ...this.stats, contextLost: this.contextLost, suspended: this.suspended, capacity: this.capacity, sources: this.entries.size,
             middleSourceLimit: this.options.middleSourceCache ?? this.maxSources, middleSourcesEligible: this.middleSourceKeys.size,
             farTierBudgetFallbacks: [...this.desired.values()].filter(c => this.tier(c.distanceM, this.actors.get(c.id)?.tier) !== 'far' && this.candidateTier(c, this.actors.get(c.id)?.tier) === 'far').length,
             actors: [...this.drawn].map(id => { const actor = this.actors.get(id), entry = this.entries.get(actor.key); return { id, key: actor.key, tier: actor.tier, bones: entry.graph.bones.length, skin: entry.levels[actor.tier].version, activeBones: entry.activeBones[actor.tier]?.length ?? entry.graph.bones.length, presentation: actor.temporal?.metadata() ?? null }; }),
@@ -929,7 +957,7 @@ export class FaunaComposerRenderer {
             pendingResultBytes: this.stagedBytes, stagedSources: this.ready.size, blockedSources: this.blocked.size, receivingReserveBytes: this.running ? this.maxResultBytes : 0,
             poseCpuBytes: [...this.actors.values()].reduce((n, a) => n + a.poseBytes, 0),
             mergedTiers: Object.fromEntries([...this.merged].map(([tier, batch]) => [tier, batch.diagnostics()])),
-            running: this.running?.key ?? null, lastError: this.lastError,
+            running: this.running?.key ?? null, lastError: this.lastError, readyCallbackError: this.lastReadyCallbackError,
             workerDiagnosticBytes: this.options.provider.diagnosticBytes ?? 0, workerDiagnostics: this.options.provider.diagnostics?.() ?? null };
     }
     dispose() {
@@ -946,26 +974,30 @@ export class FaunaComposerRenderer {
             this.evict(key);
         this.paletteUploads.dispose();
         this.paletteUniform.value.dispose();
-        this.options.provider.dispose?.();
-        for (const batch of this.merged.values())
-            batch.dispose();
-        this.merged.clear();
-        this.mergedBindings.clear();
-        this.levelOwners.clear();
-        this.arenaBuffers.clear();
-        this.paletteData = new Float32Array(0);
-        this.scratch = new Float32Array(0);
-        this.paletteUniform.value.image.data = this.paletteData;
-        this.actorRows = new Uint8Array(0);
-        this.frameSourceKeys.clear();
-        this.priorSourceKeys.clear();
-        this.actors.clear();
-        this.desired.clear();
-        this.members.clear();
-        this.drawn.clear();
-        this.failed.clear();
-        this.group.removeFromParent();
-        this.fullSourceKeys.clear();
-        this.middleSourceKeys.clear();
+        try {
+            this.options.provider.dispose?.();
+        }
+        finally {
+            for (const batch of this.merged.values())
+                batch.dispose();
+            this.merged.clear();
+            this.mergedBindings.clear();
+            this.levelOwners.clear();
+            this.arenaBuffers.clear();
+            this.paletteData = new Float32Array(0);
+            this.scratch = new Float32Array(0);
+            this.paletteUniform.value.image.data = this.paletteData;
+            this.actorRows = new Uint8Array(0);
+            this.frameSourceKeys.clear();
+            this.priorSourceKeys.clear();
+            this.actors.clear();
+            this.desired.clear();
+            this.members.clear();
+            this.drawn.clear();
+            this.failed.clear();
+            this.group.removeFromParent();
+            this.fullSourceKeys.clear();
+            this.middleSourceKeys.clear();
+        }
     }
 }

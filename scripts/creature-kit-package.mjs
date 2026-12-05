@@ -45,7 +45,7 @@ export function prepareKitPackage(repo,kit){
   if(dirty)throw new Error('kit package source must be committed before updating:\n'+dirty);
   const pkg=JSON.parse(lf(join(kit,'package.json'))),planet=pkg.exports?.['./planet'];
   const [major,minor]=String(pkg.version).split('.').map(Number);
-  if(pkg.name!=='creature-kit'||pkg.license!=='UNLICENSED'||!/^\d+\.\d+\.\d+$/.test(pkg.version)||(major===0&&minor<2)||planet?.default!=='./dist/planet-v1/index.js'||planet?.types!=='./dist/planet-v1/index.d.ts')throw new Error('creature-kit >=0.2.0 with the versioned planet-v1 entry is required');
+  if(pkg.name!=='creature-kit'||pkg.license!=='MIT'||!/^\d+\.\d+\.\d+$/.test(pkg.version)||(major===0&&minor<2)||planet?.default!=='./dist/planet-v1/index.js'||planet?.types!=='./dist/planet-v1/index.d.ts')throw new Error('creature-kit >=0.2.0 with the versioned planet-v1 entry is required');
   const atlas=JSON.parse(lf(join(repo,'package.json'))),peer=JSON.parse(lf(join(kit,'node_modules/three/package.json')));
   const binding=atlas.imports?.['#creature-kit/planet'];
   if(binding?.default!==`./${KIT_PACKAGE_ROOT}/dist/planet-v1/index.js`||binding?.types!==`./${KIT_PACKAGE_ROOT}/dist/planet-v1/index.d.ts`)throw new Error('Atlas must bind the public built planet entry before updating');

@@ -883,6 +883,7 @@ function solveArm(limb, shoulder, target, heading, wrist, curl, raise = 0) {
 }
 // ------------------------------------------------------------------ pose
 const TAU = Math.PI * 2;
+const MEAN_COS_SINES = Object.freeze(Array.from({ length: 64 }, (_, k) => Math.sin(TAU * (k + 0.5) / 64)));
 /** Main authored cycle; secondary idle/look oscillations retain their legacy periods. */
 export function composerMotionPeriod(graph, motion) {
     if (motion === 'run')
@@ -1506,8 +1507,8 @@ function crawl(graph, motion, t, world, radialScale, neckTurn = 0) {
         world[bi].p.add(shift);
     return advance * meanCos(amplitude);
 }
-function meanCos(amplitude) { let acc = 0; const steps = 64; for (let k = 0; k < steps; k++)
-    acc += Math.cos(amplitude * Math.sin(TAU * (k + 0.5) / steps)); return acc / steps; }
+function meanCos(amplitude) { let acc = 0; for (let k = 0; k < 64; k++)
+    acc += Math.cos(amplitude * MEAN_COS_SINES[k]); return acc / 64; }
 /** Parent-child joint list (bone origin pairs) for skeleton display and tests. */
 export function composerSkeletonSegments(graph) {
     return graph.bones.filter(b => b.parent >= 0).map(b => [b.parent, b.index]);

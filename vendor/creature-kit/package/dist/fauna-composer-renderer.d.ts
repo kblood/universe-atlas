@@ -113,6 +113,7 @@ export declare class FaunaComposerRenderer<D, C extends FaunaComposerCandidate<D
     private epoch;
     private context;
     private disposed;
+    private suspended;
     private coldJobs;
     private readonly maxSources;
     private readonly maxBytes;
@@ -120,6 +121,7 @@ export declare class FaunaComposerRenderer<D, C extends FaunaComposerCandidate<D
     private readonly now;
     private stats;
     private lastError;
+    private lastReadyCallbackError;
     private contextLost;
     private readonly onContextLost;
     private readonly onContextRestored;
@@ -130,6 +132,8 @@ export declare class FaunaComposerRenderer<D, C extends FaunaComposerCandidate<D
     /** Fail before rendering on unsupported devices; 15 slots include full crisp coat and matrix instancing. */
     assertCapabilities(renderer: THREE.WebGLRenderer): void;
     setContext(context: string, forceReset?: boolean): void;
+    /** Pause background worker admission while preserving completed resident sources. */
+    setSuspended(suspended: boolean): void;
     private shadowStrength;
     update(candidates: readonly C[], origin?: THREE.Vector3): ReadonlySet<string>;
     private tier;
@@ -156,6 +160,8 @@ export declare class FaunaComposerRenderer<D, C extends FaunaComposerCandidate<D
     private trimFullSources;
     private trimFarOnly;
     private fail;
+    /** Ready notifications are observers; their exceptions must not reject a completed build chain. */
+    private notifyReady;
     private evict;
     private releaseMerged;
     sourceOf(id: string): FaunaComposerSource | null;
@@ -185,6 +191,7 @@ export declare class FaunaComposerRenderer<D, C extends FaunaComposerCandidate<D
     poseOf(id: string): ComposerPose | null;
     diagnostics(): {
         contextLost: boolean;
+        suspended: boolean;
         capacity: number;
         sources: number;
         middleSourceLimit: number;
@@ -261,6 +268,7 @@ export declare class FaunaComposerRenderer<D, C extends FaunaComposerCandidate<D
         };
         running: string | null;
         lastError: string | null;
+        readyCallbackError: string | null;
         workerDiagnosticBytes: number;
         workerDiagnostics: {} | null;
         builds: number;
@@ -292,6 +300,7 @@ export declare class FaunaComposerRenderer<D, C extends FaunaComposerCandidate<D
         boneMatricesAvailable: number;
         fastBoneMatrices: number;
         uploadBytes: number;
+        readyCallbackFailures: number;
         version: string;
     };
     dispose(): void;

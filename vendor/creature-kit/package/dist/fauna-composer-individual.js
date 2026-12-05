@@ -29,7 +29,7 @@ import { composerAnatomyProjection } from "./fauna-composer-face.js";
 export const COMPOSER_INDIVIDUAL_VERSION = 'fauna-composer-individual-2';
 /** Anatomical choice keys: the only species keys the individual stream depends on. Frozen: eyes and iris are
  * deliberately NOT here (an eye or iris choice never re-rolls a herd). */
-export const COMPOSER_ANATOMY_CHOICE_KEYS = ['layout', 'torso', 'head', 'horns', 'legs', 'feet', 'arms', 'hands', 'tail', 'armor', 'wings', 'trunk'];
+export const COMPOSER_ANATOMY_CHOICE_KEYS = Object.freeze(['layout', 'torso', 'head', 'horns', 'legs', 'feet', 'arms', 'hands', 'tail', 'armor', 'wings', 'trunk']);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** 1e-9 rounding keeps traits compact and never produces -0. */
 const c9 = (x) => { const y = Math.round(x * 1e9) / 1e9; return y === 0 ? 0 : y; };

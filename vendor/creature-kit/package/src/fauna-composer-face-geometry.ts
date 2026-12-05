@@ -30,13 +30,13 @@ export interface ComposerFaceGeometry {
 /** The numbers the rig used per skull before this module (rig.ts HEAD_SCALE, cranium ratios and snout factor),
  * unchanged for the six legacy faces; proboscis is new (HEAD_SCALE 1.05, cranium .40, snout 0.4 x the muzzle's). */
 export const COMPOSER_FACE_GEOMETRY: Readonly<Record<ComposerFace, Readonly<ComposerFaceGeometry>>> = Object.freeze({
-  muzzle: {headScale: 1, craniumHeight: 0.34, craniumWidth: 0.9, snout: 0.62},
-  jaws: {headScale: 1.15, craniumHeight: 0.34, craniumWidth: 0.95, snout: 0.62},
-  beak: {headScale: 0.9, craniumHeight: 0.34, craniumWidth: 0.9, snout: 0.62},
-  'flat-face': {headScale: 0.9, craniumHeight: 0.42, craniumWidth: 0.9, snout: 0.62},
-  blunt: {headScale: 0.6, craniumHeight: 0.5, craniumWidth: 0.9, snout: 0.62},
-  mandibles: {headScale: 0.7, craniumHeight: 0.3, craniumWidth: 1.4, snout: 0.62},
-  proboscis: {headScale: 1.05, craniumHeight: 0.40, craniumWidth: 0.9, snout: 0.62 * 0.4},
+  muzzle: Object.freeze({headScale: 1, craniumHeight: 0.34, craniumWidth: 0.9, snout: 0.62}),
+  jaws: Object.freeze({headScale: 1.15, craniumHeight: 0.34, craniumWidth: 0.95, snout: 0.62}),
+  beak: Object.freeze({headScale: 0.9, craniumHeight: 0.34, craniumWidth: 0.9, snout: 0.62}),
+  'flat-face': Object.freeze({headScale: 0.9, craniumHeight: 0.42, craniumWidth: 0.9, snout: 0.62}),
+  blunt: Object.freeze({headScale: 0.6, craniumHeight: 0.5, craniumWidth: 0.9, snout: 0.62}),
+  mandibles: Object.freeze({headScale: 0.7, craniumHeight: 0.3, craniumWidth: 1.4, snout: 0.62}),
+  proboscis: Object.freeze({headScale: 1.05, craniumHeight: 0.40, craniumWidth: 0.9, snout: 0.62 * 0.4}),
 });
 
 /** Rest head pitch (radians, before the individual's carriage) for a face on a body plan. Unchanged from graph-2

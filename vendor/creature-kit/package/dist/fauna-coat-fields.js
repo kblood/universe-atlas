@@ -38,7 +38,7 @@ export const COAT_GENOME_RANGES = {
     greying: [0, 1],
 };
 /** Pattern cells (or stripe periods) per body length at scale 1. */
-export const COAT_CELLS_PER_BODY = {
+export const COAT_CELLS_PER_BODY = Object.freeze({
     plain: 0,
     spots: 11,
     rosettes: 8,
@@ -51,7 +51,7 @@ export const COAT_CELLS_PER_BODY = {
     piebald: 2.2,
     roan: 60,
     brindle: 9,
-};
+});
 // ------------------------------------------------------------------ small math
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -1354,7 +1354,7 @@ export function normalizeCoatGenome(input) {
     const colours = {};
     for (const role of COAT_ROLES) {
         const c = input.colours?.[role];
-        if (!c || c.length !== 3 || !c.every(Number.isFinite))
+        if (!c || c.length !== 3 || !Number.isFinite(c[0]) || !Number.isFinite(c[1]) || !Number.isFinite(c[2]))
             throw new RangeError(`Coat colour '${role}' is missing or invalid`);
         colours[role] = [clamp01(c[0]), clamp01(c[1]), clamp01(c[2])];
     }

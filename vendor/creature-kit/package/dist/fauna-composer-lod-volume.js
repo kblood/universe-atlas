@@ -4,7 +4,7 @@ const OCTAGON = [[1, 0], [Math.SQRT1_2, Math.SQRT1_2], [0, 1], [-Math.SQRT1_2, M
 export function applyComposerVolumeConstraints(source, graph, base) {
     const keep = base.protectedVertices, importance = base.vertexImportance, p = source.positions;
     const parts = source.parts ?? [], count = p.length / 3;
-    const idsOf = (part) => [...new Set(source.index.slice(part.firstTriangle * 3, (part.firstTriangle + part.triangles) * 3))];
+    const idsOf = (part) => [...new Set(source.index.subarray(part.firstTriangle * 3, (part.firstTriangle + part.triangles) * 3))];
     const axes = (q) => {
         const [x, y, z, w] = q;
         return [[1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)],
@@ -62,7 +62,11 @@ export function applyComposerVolumeConstraints(source, graph, base) {
     const components = (part) => {
         const ids = idsOf(part), parent = new Map(ids.map(v => [v, v]));
         const find = (v) => { let r = v; while (parent.get(r) !== r)
-            r = parent.get(r); return r; };
+            r = parent.get(r); while (v !== r) {
+            const next = parent.get(v);
+            parent.set(v, r);
+            v = next;
+        } return r; };
         const join = (a, b) => { a = find(a); b = find(b); if (a !== b)
             parent.set(b, a); };
         for (let t = part.firstTriangle * 3; t < (part.firstTriangle + part.triangles) * 3; t += 3) {

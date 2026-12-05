@@ -117,6 +117,18 @@ export const VENDORED_PATHS = Object.freeze([
   'tests/helpers/planet-core-corpus.mjs',
   'tests/tools/measure-composer-trunk-motion.mjs',
   'tests/fixtures/planet-core-f96a8c1.json',
+  // Hardening ported upstream from Atlas (creature-kit docs/ATLAS_UPSTREAM_2026-12.md).
+  'src/unique-json.ts',
+  'tests/unique-json.test.mjs',
+  'tests/fauna-composer-merged.test.mjs',
+  'tests/fauna-composer-packed.test.mjs',
+  'tests/fauna-composer-renderer.test.mjs',
+  'tests/fauna-composer-shared-tier.test.mjs',
+  'tests/fauna-composer-temporal.test.mjs',
+  'tests/planet-composer-measure-motion.test.mjs',
+  'tests/planet-composer-measure-weight-integrity.test.mjs',
+  'tests/planet-composer-definition-json.test.mjs',
+  'tests/planet-composer-measure.test.mjs',
 ]);
 
 export const lfText = path => readFileSync(path, 'utf8').replace(/\r+\n/g, '\n');
@@ -217,7 +229,7 @@ export function writeVendor(repo, kitDir) {
   const vendor = {
     schema: VENDOR_SCHEMA,
     kit: {name: pkg.name, version: pkg.version, commit, license: pkg.license},
-    note: 'Files owned by creature-kit (C:/LLM/IWSDK/creature-kit), vendored at their original paths. Edit them in the kit, then run node scripts/sync-creature-kit.mjs --write --kit <dir>. sha256 is over LF-normalised text.',
+    note: 'Files owned by creature-kit (https://github.com/kblood/creature-kit), vendored at their original paths. Edit them in the kit, then run node scripts/sync-creature-kit.mjs --write --kit <dir>. sha256 is over LF-normalised text.',
     files,
     builtPackage:{schema:builtPackage.schema,manifest:'vendor/creature-kit/PACKAGE.json',planetEntry:builtPackage.entrypoints.planet.default},
   };

@@ -6,6 +6,7 @@ import { FAUNA_JUVENILE_COAT_VERSION } from "./fauna-coat-juvenile.js";
 export const COMPOSER_BUILD_PHENOTYPE_VERSION = 'fauna-composer-phenotype-1';
 /** Fail closed on malformed resolved data; never repair or silently clamp it. */
 export function cloneComposerBuildPhenotype(input) {
+    input = structuredClone(input);
     if (!input || input.version !== COMPOSER_BUILD_PHENOTYPE_VERSION || input.units !== 'm')
         throw new Error('Unsupported Composer build phenotype');
     const finite = (v, lo, hi, label) => { if (!Number.isFinite(v) || v < lo || v > hi)
@@ -51,7 +52,7 @@ export function cloneComposerBuildPhenotype(input) {
         for (const x of rgb)
             finite(x, 0, 1, `coat.${role}`);
     }
-    return structuredClone(input);
+    return input;
 }
 /** Resolved dimensions already include sex, age and individual variation. */
 export function assertComposerResolvedRecipe(recipe) {

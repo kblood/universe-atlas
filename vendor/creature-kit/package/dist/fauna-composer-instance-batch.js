@@ -62,7 +62,11 @@ export class FaunaComposerInstanceBatch {
     shadowActors = 0;
     skin;
     capacity;
+    palette;
     constructor(skin, palette, capacity, roughness = .82) {
+        this.palette = palette;
+        if (!Number.isSafeInteger(capacity) || capacity < 0)
+            throw new Error('Invalid Composer instance capacity');
         this.skin = skin;
         this.capacity = capacity;
         const geometry = faunaComposerGeometry(skin);
@@ -94,6 +98,8 @@ export class FaunaComposerInstanceBatch {
             throw new Error('Composer instance capacity exceeded');
         if (!Number.isFinite(shadowStrength) || shadowStrength < 0 || shadowStrength > 1)
             throw new Error('Invalid Composer shadow strength');
+        if (!Number.isSafeInteger(paletteRow) || paletteRow < 0 || paletteRow >= this.palette.value.image.height)
+            throw new Error('Invalid Composer palette row');
         this.mesh.setMatrixAt(i, matrix);
         this.actors.setX(i, paletteRow + (1 - shadowStrength) * .25);
         if (shadowStrength > 0)

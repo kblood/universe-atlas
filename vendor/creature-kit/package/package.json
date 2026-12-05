@@ -1,9 +1,9 @@
 {
   "name": "creature-kit",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "private": true,
   "description": "Procedural fauna composer: recipe links -> species -> individual -> rig graph -> skinned vertex-coloured mesh, plus a headless GLB exporter with an LOD chain. Extracted from universe-atlas.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -57,6 +57,7 @@
   },
   "devDependencies": {
     "@types/three": "0.181.0",
+    "playwright": "1.61.1",
     "three": "npm:super-three@0.181.0",
     "typescript": "5.9.3",
     "vite": "7.3.6"

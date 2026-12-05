@@ -10,10 +10,10 @@
  */
 
 /** Coat pattern ids. 'auto' resolves per palette through AUTO_PATTERN. */
-export const COAT_PATTERNS = [
+export const COAT_PATTERNS = Object.freeze([
   'auto', 'plain', 'spots', 'rosettes', 'reticulated', 'stripes', 'bands', 'saddle',
   'dorsal-stripe', 'dapple', 'piebald', 'roan', 'brindle',
-] as const;
+] as const);
 export type CoatPattern = typeof COAT_PATTERNS[number];
 /** A pattern after 'auto' has been resolved. */
 export type ResolvedCoatPattern = Exclude<CoatPattern, 'auto'>;

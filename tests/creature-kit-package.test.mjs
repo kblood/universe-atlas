@@ -23,7 +23,7 @@ function fixture(){
   write(repo,'src/creature-model.ts',"export {generateCreatureGenome} from '#creature-kit/planet';\n");
   for(const p of VENDORED_PATHS)write(kit,p,p.endsWith('.ts')?'export const placeholder=1;\n':p.endsWith('.json')?'{}\n':'// fixture\n');
   write(kit,'src/planet-v1/index.ts',"export function generateCreatureGenome(){return {version:'original-fixture'};}\n");
-  write(kit,'package.json',JSON.stringify({name:'creature-kit',version:'0.2.0',type:'module',license:'UNLICENSED',peerDependencies:{three:alias},devDependencies:{typescript:'5.9.3'},exports:{'./planet':{types:'./dist/planet-v1/index.d.ts',default:'./dist/planet-v1/index.js'}}}));
+  write(kit,'package.json',JSON.stringify({name:'creature-kit',version:'0.2.0',type:'module',license:'MIT',peerDependencies:{three:alias},devDependencies:{typescript:'5.9.3'},exports:{'./planet':{types:'./dist/planet-v1/index.d.ts',default:'./dist/planet-v1/index.js'}}}));
   for(const p of ['tsconfig.json','tsconfig.build.json'])write(kit,p,'{}\n');
   for(const p of ['README.md','PROVENANCE.md'])write(kit,p,'fixture provenance\n');
   write(kit,'.gitignore','node_modules/\ndist/\n');
@@ -232,7 +232,7 @@ test('offline package drift rejects malformed, unsafe and case-colliding artifac
 
 function offlineLabFixture(version,entries){
   const repo=resolve(mkdtempSync(join(tmpdir(),'kit-lab-ledger-test-')));
-  const kit={name:'creature-kit',version,commit:'1'.repeat(40),license:'UNLICENSED'};
+  const kit={name:'creature-kit',version,commit:'1'.repeat(40),license:'MIT'};
   const sourcePaths=['apps/creature-lab/vite.config.mjs','apps/creature-lab/src/planet-main.ts',...entries.map(entry=>`apps/creature-lab/${entry}`)];
   const receipt={schema:'creature-kit-lab-1',kit,entry:entries.includes('index.html')?'index.html':entries[0],
     sources:sourcePaths.map(path=>({path,sha256:'a'.repeat(64)})),files:[]};

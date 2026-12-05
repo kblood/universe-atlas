@@ -94,6 +94,20 @@ export class ComposerExportBudgetError extends Error {
 }
 /** Checks measured export numbers against a budget; `levels[i].target` is that level's requested triangle target. */
 export function checkComposerExportBudget(budget, actual) {
+    if (!actual || typeof actual !== 'object')
+        throw new TypeError('Composer export measurements must be an object');
+    const requireCount = (name, value) => {
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+            throw new RangeError(`Composer export measurement ${name} must be a non-negative safe integer`);
+    };
+    requireCount('bones', actual.bones);
+    requireCount('materials', actual.materials);
+    requireCount('textureBytes', actual.textureBytes);
+    requireCount('drawCallsPerLevel', actual.drawCallsPerLevel);
+    if (!Array.isArray(actual.levels) || actual.levels.length === 0)
+        throw new TypeError('Composer export measurements require a nonempty levels array');
+    for (let i = 0; i < actual.levels.length; i++)
+        requireCount(`levels[${i}].triangles`, actual.levels[i]?.triangles);
     const reasons = [];
     const level0 = actual.levels[0]?.triangles ?? 0;
     if (level0 > budget.maxTriangles)
@@ -225,6 +239,8 @@ export function composerClipWindow(graph, motion, fps = COMPOSER_EXPORT_DEFAULT_
  * kept in one hemisphere from key to key so slerp playback never takes the long way round. */
 export function bakeComposerClip(graph, motion, window, poseOptions = {}) {
     const n = graph.bones.length, keys = window.keys;
+    if (!Number.isSafeInteger(keys) || keys < 1)
+        throw new Error('composer export: a clip needs at least 1 key');
     const times = new Float32Array(keys);
     const translation = Array.from({ length: n }, () => new Float32Array(keys * 3));
     const rotation = Array.from({ length: n }, () => new Float32Array(keys * 4));
@@ -239,7 +255,9 @@ export function bakeComposerClip(graph, motion, window, poseOptions = {}) {
         if (k === keys - 1 && t > 0)
             travelSpeed = pose.travel / t;
         for (let i = 0; i < n; i++) {
-            translation[i].set([pose.positions[i * 3], pose.positions[i * 3 + 1], pose.positions[i * 3 + 2]], k * 3);
+            translation[i][k * 3] = pose.positions[i * 3];
+            translation[i][k * 3 + 1] = pose.positions[i * 3 + 1];
+            translation[i][k * 3 + 2] = pose.positions[i * 3 + 2];
             let x = pose.quaternions[i * 4], y = pose.quaternions[i * 4 + 1], z = pose.quaternions[i * 4 + 2], w = pose.quaternions[i * 4 + 3];
             const len = Math.hypot(x, y, z, w);
             x /= len;
@@ -252,10 +270,18 @@ export function bakeComposerClip(graph, motion, window, poseOptions = {}) {
                 z = -z;
                 w = -w;
             }
-            prev.set([x, y, z, w], i * 4);
-            rotation[i].set([x, y, z, w], k * 4);
+            prev[i * 4] = x;
+            prev[i * 4 + 1] = y;
+            prev[i * 4 + 2] = z;
+            prev[i * 4 + 3] = w;
+            rotation[i][k * 4] = x;
+            rotation[i][k * 4 + 1] = y;
+            rotation[i][k * 4 + 2] = z;
+            rotation[i][k * 4 + 3] = w;
             const radial = pose.radialScale[i], sy = radial, sz = radial * pose.chordScale[i];
-            scaleRaw[i].set([1, sy, sz], k * 3);
+            scaleRaw[i][k * 3] = 1;
+            scaleRaw[i][k * 3 + 1] = sy;
+            scaleRaw[i][k * 3 + 2] = sz;
             if (Math.fround(sy) !== 1 || Math.fround(sz) !== 1)
                 scaleUsed[i] = true;
         }
@@ -271,8 +297,10 @@ export function bakeComposerClip(graph, motion, window, poseOptions = {}) {
  * opposite quaternion hemisphere (it never does for an idle sway; a throw beats a silent long-way slerp). */
 export function bakeComposerLoopClip(graph, motion, window, blend, poseOptions = {}) {
     const n = graph.bones.length, keys = window.keys, D = window.duration;
-    if (keys < 3)
+    if (!Number.isSafeInteger(keys) || keys < 3)
         throw new Error('composer export: a seamless loop needs at least 3 keys');
+    if (!Number.isFinite(D) || D <= 0)
+        throw new Error('composer export: seamless loop duration must be finite and positive');
     if (!(Number.isFinite(blend) && blend > 0 && blend <= D / 2))
         throw new Error(`composer export: crossfade ${blend} s outside (0, ${D / 2}]`);
     const times = new Float32Array(keys);

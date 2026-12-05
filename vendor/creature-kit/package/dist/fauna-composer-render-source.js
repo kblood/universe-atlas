@@ -11,19 +11,31 @@ export function composerRenderSkin(skin) {
         skinIndex: skin.skinIndex, skinWeight: skin.skinWeight, index: skin.index, gloss: skin.gloss,
         coatCrisp: skin.coatCrisp, coatLayers: skin.coatLayers, sourceVertex: null };
 }
-function take(source, vertex, width) {
-    const out = new Float32Array(vertex.length * width);
-    for (let i = 0; i < vertex.length; i++)
-        for (let k = 0; k < width; k++)
-            out[i * width + k] = source[vertex[i] * width + k];
-    return out;
-}
 export function composerRenderLod(skin, level) {
     if (!level.normals || !level.gloss)
         throw new Error('Composer LOD lost normals or gloss');
     const layers = skin.coatLayers;
-    const coatLayers = layers ? { c0: take(layers.c0, level.sourceVertex, 3),
-        c1: take(layers.c1, level.sourceVertex, 3), c2: take(layers.c2, level.sourceVertex, 3), sample: take(layers.sample, level.sourceVertex, 4) } : null;
+    let coatLayers = null;
+    if (layers) {
+        const count = level.sourceVertex.length, c0 = new Float32Array(count * 3), c1 = new Float32Array(count * 3), c2 = new Float32Array(count * 3), sample = new Float32Array(count * 4);
+        for (let i = 0; i < count; i++) {
+            const vertex = level.sourceVertex[i], from3 = vertex * 3, to3 = i * 3, from4 = vertex * 4, to4 = i * 4;
+            c0[to3] = layers.c0[from3];
+            c0[to3 + 1] = layers.c0[from3 + 1];
+            c0[to3 + 2] = layers.c0[from3 + 2];
+            c1[to3] = layers.c1[from3];
+            c1[to3 + 1] = layers.c1[from3 + 1];
+            c1[to3 + 2] = layers.c1[from3 + 2];
+            c2[to3] = layers.c2[from3];
+            c2[to3 + 1] = layers.c2[from3 + 1];
+            c2[to3 + 2] = layers.c2[from3 + 2];
+            sample[to4] = layers.sample[from4];
+            sample[to4 + 1] = layers.sample[from4 + 1];
+            sample[to4 + 2] = layers.sample[from4 + 2];
+            sample[to4 + 3] = layers.sample[from4 + 3];
+        }
+        coatLayers = { c0, c1, c2, sample };
+    }
     return { version: skin.version, positions: level.positions, normals: level.normals, colors: level.colors,
         skinIndex: level.skinIndex, skinWeight: level.skinWeight, index: level.index, gloss: level.gloss,
         coatCrisp: skin.coatCrisp, coatLayers, sourceVertex: level.sourceVertex };
@@ -53,6 +65,11 @@ export function composerTypedBytes(value, externallyOwned = new Set()) {
         if (!v || typeof v !== 'object' || seen.has(v))
             return;
         seen.add(v);
+        if (v instanceof ArrayBuffer || (typeof SharedArrayBuffer !== 'undefined' && v instanceof SharedArrayBuffer)) {
+            if (!externallyOwned.has(v))
+                buffers.add(v);
+            return;
+        }
         if (ArrayBuffer.isView(v)) {
             if (!externallyOwned.has(v.buffer))
                 buffers.add(v.buffer);
@@ -79,13 +96,14 @@ export function validateComposerRenderSkin(skin, bones) {
             if (!Number.isFinite(x))
                 throw new Error('Non-finite Composer render attribute');
     for (const index of skin.index)
-        if (index >= n)
+        if (!Number.isInteger(index) || index < 0 || index >= n)
             throw new Error('Composer index exceeds vertices');
     for (let v = 0; v < n; v++) {
         let sum = 0;
         for (let k = 0; k < 4; k++) {
             const j = v * 4 + k;
-            if (skin.skinIndex[j] >= bones || skin.skinWeight[j] < 0)
+            const bone = skin.skinIndex[j];
+            if (!Number.isInteger(bone) || bone < 0 || bone >= bones || skin.skinWeight[j] < 0)
                 throw new Error('Composer weight references invalid bone');
             sum += skin.skinWeight[j];
         }
@@ -94,11 +112,16 @@ export function validateComposerRenderSkin(skin, bones) {
     }
     if (!!skin.coatCrisp !== !!skin.coatLayers)
         throw new Error('Composer crisp coat layers missing');
-    if (skin.coatLayers)
+    if (skin.coatLayers) {
+        for (const name of ['c0', 'c1', 'c2', 'sample']) {
+            if (!Object.prototype.hasOwnProperty.call(skin.coatLayers, name))
+                throw new Error('Composer crisp coat attribute missing');
+        }
         for (const [name, data] of Object.entries(skin.coatLayers)) {
-            if (data.length !== n * (name === 'sample' ? 4 : 3) || data.some((x) => !Number.isFinite(x)))
+            if (!data || typeof data.some !== 'function' || data.length !== n * (name === 'sample' ? 4 : 3) || data.some((x) => !Number.isFinite(x)))
                 throw new Error('Invalid Composer crisp coat attribute');
         }
+    }
 }
 /** Proof of identity through reduction: every rendered attribute is an exact
  * surviving original vertex. Positions, joints and appearance cannot come from another animal. */
@@ -122,8 +145,8 @@ export function validateComposerRenderLod(source, level) {
     if (!comparisons.length && level.sourceVertex === null)
         return;
     for (let v = 0; v < n; v++) {
-        const sv = level.sourceVertex?.[v] ?? v;
-        if (sv >= original)
+        const sv = level.sourceVertex === null ? v : level.sourceVertex[v];
+        if (typeof sv !== 'number' || !Number.isInteger(sv) || sv < 0 || sv >= original)
             throw new Error('LOD source vertex outside original animal');
         for (const [a, b, width] of comparisons)
             for (let k = 0; k < width; k++)

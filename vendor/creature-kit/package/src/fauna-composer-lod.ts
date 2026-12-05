@@ -665,7 +665,12 @@ export function buildComposerLodChain(source: ComposerLodSource, targets: readon
  * posed level is the posed source restricted to `sourceVertex`. Growth from rest to posed is the skinning cost of the
  * reduction. Brute force with a box early-out; meant for tests and evidence, not for the runtime. */
 export function composerLodDeviation(sourcePositions: Float32Array, level: Pick<ComposerLodLevel, 'index' | 'sourceVertex'>, options: {posed?: ArrayLike<number>; stride?: number} = {}): {max: number; mean: number; p95: number; samples: number} {
-  const X = options.posed ?? sourcePositions, stride = Math.max(1, Math.floor(options.stride ?? 1));
+  const X = options.posed ?? sourcePositions, requestedStride = options.stride ?? 1;
+  if (!Number.isFinite(requestedStride)) throw new Error('Composer LOD deviation stride must be finite');
+  const stride = Math.max(1, Math.floor(requestedStride));
+  const coordinateCount = X.length;
+  if (coordinateCount !== sourcePositions.length || coordinateCount % 3 !== 0) throw new Error('Composer LOD deviation positions must match source xyz length');
+  for (let i = 0; i < coordinateCount; i++) if (!Number.isFinite(X[i])) throw new Error('Composer LOD deviation positions must be finite');
   const nT = level.index.length / 3, sv = level.sourceVertex, idx = level.index;
   const T = new Float64Array(nT * 9), box = new Float64Array(nT * 6);
   for (let t = 0; t < nT; t++) for (let k = 0; k < 3; k++) {
@@ -677,7 +682,7 @@ export function composerLodDeviation(sourcePositions: Float32Array, level: Pick<
     }
   }
   const out: number[] = [];
-  const n = X.length / 3;
+  const n = coordinateCount / 3;
   for (let v = 0; v < n; v += stride) {
     const px = X[v * 3]!, py = X[v * 3 + 1]!, pz = X[v * 3 + 2]!;
     let best2 = Infinity;

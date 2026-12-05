@@ -11,6 +11,7 @@ export class ComposerPaletteUploads {
     partial;
     queued = 0;
     changedSinceFlush = false;
+    disposed = false;
     uploadedBytes = 0;
     uploadCount = 0;
     capacity;
@@ -30,13 +31,15 @@ export class ComposerPaletteUploads {
         this.queued = 0;
         this.changedSinceFlush = false;
         if (this.texture)
-            this.priorUpdate?.(this.texture);
+            this.priorUpdate?.call(this.texture, this.texture);
     };
     attach(texture) {
-        this.detach();
+        if (this.disposed)
+            throw new Error('Composer palette uploads are disposed');
         const image = texture.image;
-        if (image.height !== this.capacity || image.data.length !== image.width * image.height * 4)
+        if (!Number.isSafeInteger(image.width) || image.width <= 0 || !(image.data instanceof Float32Array) || image.height !== this.capacity || image.data.length !== image.width * image.height * 4)
             throw new Error('Invalid palette texture layout');
+        this.detach();
         this.texture = texture;
         this.rowStride = image.width * 4;
         this.priorUpdate = texture.onUpdate;
@@ -116,5 +119,6 @@ export class ComposerPaletteUploads {
         this.queued = 0;
         this.changedSinceFlush = false;
     }
-    dispose() { this.detach(); this.pending = new Uint8Array(0); this.ranges.length = 0; }
+    dispose() { if (this.disposed)
+        return; this.disposed = true; this.detach(); this.pending = new Uint8Array(0); this.ranges.length = 0; }
 }

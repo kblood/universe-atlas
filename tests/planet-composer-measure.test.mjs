@@ -4,7 +4,7 @@ import { buildComposerSource } from '../src/fauna-composer-source.ts';
 import { composerPreset } from '../src/fauna-composer-recipe.ts';
 import { poseComposer } from '../src/fauna-composer-rig.ts';
 import { measurePlanetComposerSource } from '../src/planet-composer-measure.ts';
-import { generateCreatureGenome } from '../src/creature-model.ts';
+import { generateCreatureGenome } from '../src/planet-v1/creature-model.ts';
 import { planetComposerDefinition, parsePlanetComposerDefinition, assertPlanetComposerSourceIdentity, planetComposerSourceIdentity } from '../src/planet-composer.ts';
 
 test('Planet Composer measurements reject non-finite and structurally invalid source data', () => {

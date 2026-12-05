@@ -10,7 +10,7 @@ const OCTAGON = [[1, 0], [Math.SQRT1_2, Math.SQRT1_2], [0, 1], [-Math.SQRT1_2, M
 export function applyComposerVolumeConstraints(source: ComposerLodSource, graph: ComposerLodAnatomyGraph, base: Constraints): Constraints {
   const keep = base.protectedVertices!, importance = base.vertexImportance!, p = source.positions;
   const parts = source.parts ?? [], count = p.length / 3;
-  const idsOf = (part: ComposerLodPart) => [...new Set(source.index.slice(part.firstTriangle * 3, (part.firstTriangle + part.triangles) * 3))];
+  const idsOf = (part: ComposerLodPart) => [...new Set(source.index.subarray(part.firstTriangle * 3, (part.firstTriangle + part.triangles) * 3))];
   const axes = (q: readonly number[]): readonly V3[] => {
     const [x, y, z, w] = q as [number, number, number, number];
     return [[1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)],
@@ -56,7 +56,7 @@ export function applyComposerVolumeConstraints(source: ComposerLodSource, graph:
   // per wing are sampled, irrespective of tessellation density.
   const components = (part: ComposerLodPart): number[][] => {
     const ids = idsOf(part), parent = new Map(ids.map(v => [v, v]));
-    const find = (v: number) => { let r = v; while (parent.get(r) !== r) r = parent.get(r)!; return r; };
+    const find = (v: number) => { let r = v; while (parent.get(r) !== r) r = parent.get(r)!; while(v!==r){const next=parent.get(v)!;parent.set(v,r);v=next;} return r; };
     const join = (a: number, b: number) => { a = find(a); b = find(b); if (a !== b) parent.set(b, a); };
     for (let t = part.firstTriangle * 3; t < (part.firstTriangle + part.triangles) * 3; t += 3) {
       join(source.index[t]!, source.index[t + 1]!); join(source.index[t]!, source.index[t + 2]!);

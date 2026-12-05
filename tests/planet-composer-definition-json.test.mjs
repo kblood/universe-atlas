@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateCreatureGenome } from '../src/creature-model.ts';
+import { generateCreatureGenome } from '../src/planet-v1/creature-model.ts';
 import { PLANET_COMPOSER_DEFINITION_MAX_BYTES, planetComposerDefinition, parsePlanetComposerDefinition, serializePlanetComposerDefinition } from '../src/planet-composer.ts';
 
 test('Planet Composer definition text rejects duplicate keys after JSON escape decoding', () => {

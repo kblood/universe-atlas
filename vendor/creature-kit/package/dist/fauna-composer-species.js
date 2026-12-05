@@ -256,12 +256,12 @@ function drawSpecies(stream, archetype) {
  * Limbless bodies rest on their belly and always pass. */
 export function composerStaticBalance(graph) {
     let mass = 0;
-    const com = new THREE.Vector3(), q = new THREE.Quaternion(), mid = new THREE.Vector3();
+    const com = new THREE.Vector3(), q = new THREE.Quaternion(), mid = new THREE.Vector3(), rest = new THREE.Vector3();
     for (const bone of graph.bones) {
         const a0 = Math.PI * bone.start.w * bone.start.h, a1 = Math.PI * bone.end.w * bone.end.h;
         const volume = bone.length * (a0 + a1 + Math.sqrt(a0 * a1)) / 3;
         q.fromArray(bone.restQuaternion);
-        mid.set(bone.length / 2, (bone.start.yc + bone.end.yc) / 2, 0).applyQuaternion(q).add(new THREE.Vector3().fromArray(bone.restPosition));
+        mid.set(bone.length / 2, (bone.start.yc + bone.end.yc) / 2, 0).applyQuaternion(q).add(rest.fromArray(bone.restPosition));
         com.addScaledVector(mid, volume);
         mass += volume;
     }

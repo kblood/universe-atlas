@@ -31,7 +31,7 @@ export const CATALOGUE_IRIS_IDS = ['blue', 'copper', 'grey-green'];
 export const EYE_IRIS_IDS = [...FACE_ROUND_IRIS_IDS, ...CATALOGUE_IRIS_IDS];
 /** Linear RGB of the appended iris colours (the face round's nine stay in fauna-composer-face.ts, frozen). */
 export const CATALOGUE_IRIS_RGB = Object.freeze({
-    blue: [0.10, 0.22, 0.40], copper: [0.48, 0.13, 0.02], 'grey-green': [0.26, 0.30, 0.13],
+    blue: Object.freeze([0.10, 0.22, 0.40]), copper: Object.freeze([0.48, 0.13, 0.02]), 'grey-green': Object.freeze([0.26, 0.30, 0.13]),
 });
 // ---- trait vocabulary ---------------------------------------------------------------------------------------------
 /** camera = lidded vertebrate or cephalopod eye; compound = facet dome; ocellus = simple lens bead (spider eyes, insect

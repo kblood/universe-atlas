@@ -24,11 +24,12 @@ export class ComposerTemporalPose {
   needsSample(clock:number,context:string,interval:number){return this.context!==context||this.interval!==interval||clock<this.bTime||clock-this.bTime>Math.max(.25,interval*3)||clock-this.bTime>=interval;}
   accept(pose:ComposerPose,clock:number,context:string,interval:number){
     if(!Number.isFinite(clock)||!Number.isFinite(interval)||interval<=0)throw new Error('Invalid temporal pose clock');
+    if(pose.positions.length!==this.a.positions.length||pose.quaternions.length!==this.a.quaternions.length||pose.radialScale.length!==this.a.radialScale.length||pose.chordScale.length!==this.a.chordScale.length)throw new Error('Temporal pose buffer lengths do not match the existing rig');
     const reset=this.context!==context||this.interval!==interval||clock<this.bTime||clock-this.bTime>Math.max(.25,interval*3);
     if(reset){this.copy(pose,this.a);this.aTime=clock;this.resets++;}else{const old=this.a;this.a=this.b;this.b=old;this.aTime=this.bTime;}
     this.copy(pose,this.b);this.bTime=clock;this.context=context;this.interval=interval;this.samples++;
     this.output.motion=pose.motion;this.output.travel=pose.travel;this.output.contacts=pose.contacts;this.output.diagnostics=pose.diagnostics;
-    if(reset){this.output.positions.set(pose.positions);this.output.quaternions.set(pose.quaternions);this.output.radialScale.set(pose.radialScale);this.output.chordScale.set(pose.chordScale);}
+    if(reset||this.aTime===this.bTime){this.output.positions.set(pose.positions);this.output.quaternions.set(pose.quaternions);this.output.radialScale.set(pose.radialScale);this.output.chordScale.set(pose.chordScale);}
   }
   interpolate(clock:number):ComposerPose{
     if(!Number.isFinite(clock))throw new Error('Invalid temporal pose clock');
@@ -51,6 +52,7 @@ export class ComposerTemporalPose {
 /** Stable list of original joints actually weighted by surviving vertices.
  * Compact codecs may round tiny weights to zero; including those is conservative. */
 export function composerActiveBones(skin:{skinIndex:ArrayLike<number>;skinWeight:ArrayLike<number>},bones:number):Uint16Array{
+  if(!Number.isInteger(bones)||bones<0||bones>65536)throw new Error('Active bone count must fit Uint16 indices');
   const used=new Uint8Array(bones);for(let i=0;i<skin.skinWeight.length;i++)if(skin.skinWeight[i]!>0){const bone=skin.skinIndex[i]!;if(!Number.isInteger(bone)||bone<0||bone>=bones)throw new Error('LOD references invalid bone');used[bone]=1;}
   const indices:number[]=[];for(let i=0;i<bones;i++)if(used[i])indices.push(i);return Uint16Array.from(indices);
 }

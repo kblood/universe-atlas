@@ -7,6 +7,7 @@ export { COMPOSER_BUILD_PHENOTYPE_VERSION, type ComposerBuildPhenotype } from '.
 export { measurePlanetComposerSource } from './planet-composer-measure.ts';
 export { PLANET_COMPOSER_IDENTITY_VERSION, planetComposerSourceIdentity, assertPlanetComposerSourceIdentity, type PlanetComposerSourceIdentity, type PlanetComposerSourceIdentityOptions } from './planet-composer-identity.ts';
 export declare const PLANET_COMPOSER_DEFINITION_VERSION = "planet-composer-definition-1";
+export declare const PLANET_COMPOSER_DEFINITION_MAX_BYTES: number;
 export declare const PLANET_COMPOSER_SOURCE_VERSION = "planet-composer-source-2";
 export interface PlanetComposerIdentity {
     individualId?: string;

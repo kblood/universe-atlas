@@ -12,6 +12,7 @@ export declare class ComposerPaletteUploads {
     private partial;
     private queued;
     private changedSinceFlush;
+    private disposed;
     uploadedBytes: number;
     uploadCount: number;
     readonly capacity: number;

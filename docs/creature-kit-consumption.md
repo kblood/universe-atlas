@@ -152,3 +152,21 @@ it: the sync script and `VENDOR.json` carry over, only the vendored paths change
 - `needs: package.json` "test": register `tests/creature-kit-vendor.test.mjs` (package.json is merger-owned). Until then
   `npm run test:affected` selects it, `npm test` does not.
 - `needs: tests/tiers.json`: put `tests/creature-kit-vendor.test.mjs` in the fastest tier (it reads 46 small files, < 1 s).
+
+## 2026-12 re-sync: Atlas edits moved upstream, kit 0.12.0 (MIT)
+
+- Commit `8c1b783` had edited 34 vendored files inside Atlas, so `creature-kit-vendor`, `creature-kit-vendor-head` and
+  `creature-kit-lab-drift` failed. Every edit was merged into creature-kit (see the kit's
+  `docs/ATLAS_UPSTREAM_2026-12.md`, one row per file with its category) and Atlas was re-synced from kit commit
+  `a79b079` (`node scripts/sync-creature-kit.mjs --write --kit <dir>`). All vendored composer sources came back
+  byte-identical to Atlas's previous copies except `src/fauna-composer-instance-batch.ts`, whose constructor parameter
+  property became a field so the file loads under Node type stripping.
+- `VENDORED_PATHS` grew by 11: `src/unique-json.ts` (now kit-owned, same path) and ten kit-owned unit tests that used to
+  live only in Atlas (`unique-json`, `fauna-composer-merged/packed/renderer/shared-tier/temporal`,
+  `planet-composer-measure`, `-measure-motion`, `-measure-weight-integrity`, `-definition-json`).
+- The kit is public and MIT-licensed; `sync-creature-kit` now requires `license: "MIT"` (it required `UNLICENSED`, which
+  superseded the A13 wording above). The kit's exported GLB provenance string (`CREATURE_EXPORT_LICENSE` in
+  `scripts/export-creature.mjs`) still says `UNLICENSED` and was deliberately left unchanged here.
+- `tests/creature-kit-lab-drift.test.mjs` fixture: the Lab receipt now carries every required source for the release
+  (`apps/creature-lab/vite.config.mjs`, `planet-skin.html`, `creature-lab.html`, `src/planet-main.ts`); the checks
+  themselves are unchanged.

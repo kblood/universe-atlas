@@ -7,14 +7,21 @@ import type {ComposerGraph} from './fauna-composer-rig.ts';
 export function composerPreviewLod(skin:ComposerSkin,graph:ComposerGraph,target:number):ComposerSkin {
   if(!Number.isInteger(target)||target<1)throw new Error('LOD target must be a positive integer');
   const level=buildComposerLodChain(skin,[target],composerAnatomyLodConstraints(skin,graph)).levels[0]!;
-  const take=(source:Float32Array,width:number)=>{
-    const out=new Float32Array(level.vertices*width);
-    for(let i=0;i<level.vertices;i++)for(let k=0;k<width;k++)out[i*width+k]=source[level.sourceVertex[i]!*width+k]!;
-    return out;
-  };
-  const coatLayers:ComposerCoatLayers|null=skin.coatLayers?{c0:take(skin.coatLayers.c0,3),c1:take(skin.coatLayers.c1,3),c2:take(skin.coatLayers.c2,3),sample:take(skin.coatLayers.sample,4)}:null;
+  let coatLayers:ComposerCoatLayers|null=null;
+  if(skin.coatLayers){
+    const source=skin.coatLayers,c0=new Float32Array(level.vertices*3),c1=new Float32Array(level.vertices*3),c2=new Float32Array(level.vertices*3),sample=new Float32Array(level.vertices*4);
+    for(let i=0;i<level.vertices;i++){
+      const vertex=level.sourceVertex[i]!,destination3=i*3,origin3=vertex*3;
+      for(let k=0;k<3;k++){c0[destination3+k]=source.c0[origin3+k]!;c1[destination3+k]=source.c1[origin3+k]!;c2[destination3+k]=source.c2[origin3+k]!;}
+      const destination4=i*4,origin4=vertex*4;
+      for(let k=0;k<4;k++)sample[destination4+k]=source.sample[origin4+k]!;
+    }
+    coatLayers={c0,c1,c2,sample};
+  }
+  const sourceParts=new Map<string,Map<string,ComposerSkin['parts'][number]>>();
+  for(const part of skin.parts){let labels=sourceParts.get(part.part);if(!labels){labels=new Map();sourceParts.set(part.part,labels);}if(!labels.has(part.label))labels.set(part.label,part);}
   return {...skin,positions:level.positions,normals:level.normals!,colors:level.colors,skinIndex:level.skinIndex,skinWeight:level.skinWeight,index:level.index,gloss:level.gloss!,
     regions:Uint8Array.from(level.sourceVertex,i=>skin.regions[i]!),coatLayers,
-    parts:level.parts.map(p=>({...p,part:p.part as ComposerSkin['parts'][number]['part'],bones:[...(skin.parts.find(s=>s.part===p.part&&s.label===p.label)?.bones??[])]})),
+    parts:level.parts.map(p=>({...p,part:p.part as ComposerSkin['parts'][number]['part'],bones:[...(sourceParts.get(p.part)?.get(p.label)?.bones??[])]})),
     vertexCount:level.vertices,triangleCount:level.triangles,debug:undefined};
 }

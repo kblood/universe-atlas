@@ -20,6 +20,7 @@ export declare class FaunaComposerInstanceBatch {
     private shadowActors;
     readonly skin: FaunaComposerRenderSkin;
     readonly capacity: number;
+    private readonly palette;
     constructor(skin: FaunaComposerRenderSkin, palette: {
         value: THREE.DataTexture;
     }, capacity: number, roughness?: number);
